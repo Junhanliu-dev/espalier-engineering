@@ -20,7 +20,8 @@ route into it rather than through it:
 - `--simple` (a MODE of `/espalier` and `/espalier-fix`, not a lane) — the
   human-review run: Stages 1–4 as below (the gate asks one question, Stage 4
   is the reviewer alone), Stages 5/6 as SKIPPED rows, then a Final Gate in
-  place of 7–10: whole-tree exit gate, an assembled brief, Approve /
+  place of 7–10: the full suite (`full_gate` — build, typecheck, lint, every
+  test), an assembled brief, Approve /
   Request Changes / Abort. The code stays UNCOMMITTED for a human to commit
   by hand; the records live in `espalier/.simple/{slug}/` (gitignored) and
   Approve deletes them. No Stage 0 pre-flight, no certificate, no
@@ -66,14 +67,14 @@ Protocol). The eleven headings below are frozen: `pre-push-gate.sh`,
 - **Load:** espalier/skills/espalier-review/SKILL.md (main agent reviews)
 - **Gate:** no P0/P1 findings; a heading outside the requirements contract set is a P2 with Fix = "move to requirements-notes.md"
 - **Limit:** `max-req-rounds` (default 3, `espalier/.espalier-config`) — at the cap escalate: `- Status: ESCALATED`, `| 2 | ESCALATED | {ts} | {reason, round count} |`
-- **Human checkpoint (BLOCKING):** the user approves `requirements.md` before ANY coding — a Stage 2 PASS alone never starts Stage 3. Auto-approved only when `interactivity_mode` = unattended (CI / ESPALIER_UNATTENDED / ESPALIER_LOOP / ESPALIER_HEADLESS), never off a TTY test. The gate also collects `- Push-Target:` (Stage 7), `- Session-Boundary:` (the fresh-session preference for the Stage 2 and Stage 4 boundaries, read there — never asked again), and, when deploy is configured, `- Deploy-Target:` (Stage 9).
+- **Human checkpoint (BLOCKING):** the user approves `requirements.md` before ANY coding — a Stage 2 PASS alone never starts Stage 3. Auto-approved only when `interactivity_mode` = unattended (CI / ESPALIER_UNATTENDED / ESPALIER_LOOP / ESPALIER_HEADLESS), never off a TTY test. The gate also collects `- Push-Target:` (Stage 7), `- Session-Boundary:` (the fresh-session preference for the Stage 2 and Stage 4 boundaries, read there — never asked again), and, when `deploy-verify: on` and deploy is configured, `- Deploy-Target:` (Stage 9).
 - **Output:** espalier/changes/{type}/{slug}/review-record.md (append); `| 2 | PASSED | {ts} | Requirements approved by user |`
 - **Procedure:** espalier skill → stages/1-2-requirements.md
 
 ### 3. Coding Implementation
 - **Trigger:** Requirements approved
 - **Load:** the context pack (`context-pack.md` — paths and facts only, written in the approval-gate turn), then spawn `harness-coder` (espalier/agents/harness-coder.md); under `test-mode: folded` (default) the coder also writes the change's interface and failure-mode tests and the abuse test for every sensitive field it classifies, and verifies each cycle with the gate's own `exit_gate` call
-- **Gate (PROGRAMMATIC, every coder return):** `- HANDOFF: true` on the report → archive it to `coding-log/` and continue with a fresh coder (the panel never sees a handoff report); `- BLOCKED-ON-REQUIREMENT:` → archive, the HUMAN resolves the criterion (conservative option ratified via `open_question_append`, or the criterion edited and its section re-reviewed; unattended: the conservative option, `(default — revisit)`), continue with a fresh coder carrying `RESOLUTION:` — the coder never edits requirements.md; then `exit_gate` — the discovered build and lint exit 0 and, folded, the discovered tests scoped to the report's listed test files pass (exit 1 = red → back to the coder without a panel round; exit 2 / 3 = run the gate by hand). The coder's self-reported "Build status: pass" is a claim, not the gate.
+- **Gate (PROGRAMMATIC, every coder return):** `- HANDOFF: true` on the report → archive it to `coding-log/` and continue with a fresh coder (the panel never sees a handoff report); `- BLOCKED-ON-REQUIREMENT:` → archive, the HUMAN resolves the criterion (conservative option ratified via `open_question_append`, or the criterion edited and its section re-reviewed; unattended: the conservative option, `(default — revisit)`), continue with a fresh coder carrying `RESOLUTION:` — the coder never edits requirements.md; then `exit_gate` — the discovered build, typecheck and lint exit 0 and, folded, the discovered tests scoped to the report's listed test files pass (exit 1 = red → back to the coder without a panel round; exit 2 / 3 = run the gate by hand). The coder's self-reported "Build status: pass" is a claim, not the gate.
 - **Constraint:** one spawn per sub-task; sub-tasks with pairwise-disjoint planned file sets may run concurrently, any overlap → serial; `report_archive` before every coder spawn after the first (`coding-report.md` is the CURRENT spawn's report)
 - **Commits:** the coder commits each bounded unit at a clean point (one seam per commit, message per `espalier/rules/development-process.md` → Commit Conventions, staged by path — harness-coder.md → Commit Discipline); under PARALLEL DISPATCH no coder runs git — the orchestrator commits each part's files as one commit after the wave
 - **Baseline (first entry only):** `Base-Ref: $(git rev-parse HEAD)` in pipeline-state.md — never overwritten on a re-spawn
@@ -112,7 +113,8 @@ Protocol). The eleven headings below are frozen: `pre-push-gate.sh`,
 
 ### 7. Code Push
 - **Trigger:** Stage 6 done
-- **Gate (PROGRAMMATIC):** clean working tree OUTSIDE `espalier/` (`espalier/` is expected dirty — it is the projection's source); branch name matches convention; no merge conflicts; the pre-push hook (`espalier/hooks/pre-push-gate.sh`) passes — `Current Stage:` ≥ 7 and `Reviewed-Diff` matches
+- **Full suite (PROGRAMMATIC, first — before anything is committed, projected or pushed):** `full_gate` — the discovered build, typecheck and lint exit 0 and the WHOLE test suite passes with a count > 0 (exit 1 = red → Stage 3 under the Rollback Rules, the fix re-certified by a full Stage 4 panel round; exit 2 / 3 = run the gate by hand). Written to `verify-result.md`, recorded `| 7 | VERIFIED | {ts} | full suite: … |`. This is the verification a human review waits on: no pull request opens on a tree that has not passed it, and it does not depend on CI
+- **Gate (PROGRAMMATIC):** `verify-result.md` reads `- Result: PASS` for the current tree; clean working tree OUTSIDE `espalier/` (`espalier/` is expected dirty — it is the projection's source); branch name matches convention; no merge conflicts; the pre-push hook (`espalier/hooks/pre-push-gate.sh`) passes — `Current Stage:` ≥ 7, `Reviewed-Diff` matches, and its own build / typecheck / lint / test run is green (the backstop: it re-runs what `full_gate` ran)
 - **Human checkpoint:** confirm the push target — SKIPPED when `- Push-Target:` was pre-authorized at the approval gate (`ASK` or missing → prompt here)
 - **Commits:** the coder's commits are pushed as made — the pipeline never squashes or rebases them (squash-merge is the pull request's policy; the post-merge hook maps it back); code left uncommitted is committed by path under the report's message. The change's `espalier/` paths do NOT ride the code branch: they are projected onto a sibling branch (`{type}/{slug}-espalier`) by `espalier/hooks/espalier-pr.sh project`
 - **Doc sweep:** `harness-reviewer` in `WIKI SWEEP:` mode (`espalier/agents/modes/wiki-sweep.md`) reads this change's diff against `espalier/wiki/` + `espalier/rules/` and patches what the diff falsified — additive only, every patch citing a hunk, deletions proposed in `doc-patches.md` and never applied; skipped when the diff touches no source file
@@ -122,30 +124,32 @@ Protocol). The eleven headings below are frozen: `pre-push-gate.sh`,
 
 ### 8. CI Verification
 - **Trigger:** pushed
-- **Gate (PROGRAMMATIC — all true):** `ci_status == "success"`, `total_tests > 0`, `tests_passed == total_tests`, `lint_errors == 0` — verified by running the CI command or reading CI output
+- **Opt-in (v0.31):** runs only when `ci-verify: on` in `espalier/.espalier-config` (`stage_opt ci-verify`). Off or absent (the default) → `| 8 | SKIPPED | {ts} | ci-verify off |` and advance — a clean pass: the Stage 7 full suite already verified the tree, and the repo's CI still runs on the pull request for whoever merges it
+- **Gate (PROGRAMMATIC when on — all true):** `ci_status == "success"`, `total_tests > 0`, `tests_passed == total_tests`, `lint_errors == 0` — verified by running the CI command or reading CI output
 - **Wait protocol (remote CI):** never poll across messages — one BLOCKING watch per bash call (`gh run watch <run-id> --exit-status` or the provider's equivalent), chunked at ~9 minutes per call; the Stage 8.5 bash may ride the first watch call
 - **Rollback:** `total_tests == 0` → Stage 3 (folded — tests are a Stage 3 duty; serial → Stage 5); build or lint failure → Stage 3
 - **Output:** espalier/changes/{type}/{slug}/ci-result.md
 - **Procedure:** espalier skill → stages/7-10-delivery.md
 
 ### 8.5 Doc Drift Check (notify-only)
-- **Trigger:** Stage 8 passed
+- **Trigger:** Stage 8 passed or SKIPPED
 - **Gate:** none — `stage85_drift` reads `espalier/.drift-state.tsv`, appends a notify table to the change's `doc-patches.md`, surfaces one line; edits no rule/wiki/spec, prompts nothing, never blocks
 - **Note:** "8.5" is a label, NOT a numeric stage — `Current Stage:` never holds `8.5` (the push gate's integer parse); recorded in Stage History notes only
 - **Output:** espalier/changes/{type}/{slug}/doc-patches.md (on demand)
 - **Procedure:** espalier skill → stages/7-10-delivery.md
 
 ### 9. Deployment Verification
-- **Trigger:** CI passed
-- **Load:** the `## Deploy & Verification` section of `espalier/rules/development-process.md`
-- **Modes:** no deploy configured → `| 9 | SKIPPED | {ts} | no-deploy-config |` and advance (a clean pass); configured → confirm the target (SKIPPED when `- Deploy-Target:` was pre-authorized; `ASK` or missing → prompt), run the discovered deploy command (or confirm the automatic deploy), then the discovered health check. Unattended: pre-authorized → proceed; `ASK`/missing → `| 9 | SKIPPED | {ts} | deploy needs-human (unattended) |` — an unauthorized target is NEVER auto-deployed
-- **Gate (PROGRAMMATIC when configured):** health check succeeds (HTTP 2xx on the health path, or the health command exits 0)
+- **Trigger:** Stage 8 passed or SKIPPED
+- **Opt-in (v0.31):** runs only when `deploy-verify: on` in `espalier/.espalier-config` (`stage_opt deploy-verify`). Off or absent (the default) → `| 9 | SKIPPED | {ts} | deploy-verify off |` and advance, whether or not a deploy was discovered — the pipeline never deploys unless the repo asked it to
+- **Load (when on):** the `## Deploy & Verification` section of `espalier/rules/development-process.md`
+- **Modes (when on):** no deploy configured → `| 9 | SKIPPED | {ts} | no-deploy-config |` and advance (a clean pass); configured → confirm the target (SKIPPED when `- Deploy-Target:` was pre-authorized; `ASK` or missing → prompt), run the discovered deploy command (or confirm the automatic deploy), then the discovered health check. Unattended: pre-authorized → proceed; `ASK`/missing → `| 9 | SKIPPED | {ts} | deploy needs-human (unattended) |` — an unauthorized target is NEVER auto-deployed
+- **Gate (PROGRAMMATIC when on and configured):** health check succeeds (HTTP 2xx on the health path, or the health command exits 0)
 - **Rollback:** health check fails → do NOT proceed; surface it, follow the project's rollback/redeploy procedure, record it
 - **Output:** espalier/changes/{type}/{slug}/deploy-result.md (on demand)
 - **Procedure:** espalier skill → stages/7-10-delivery.md
 
 ### 10. User Confirmation
-- **Human checkpoint:** final delivery acceptance — present `delivery-brief.md` (`delivery_brief`: requirement, ratified decisions, deviations, verdicts, rounds, commits, CI / deploy — assembled from the records, never authored) and offer the quiz (interactive only, default no); Approve / Request Changes via `AskUserQuestion`. Push and deploy pre-authorization NEVER extend here
+- **Human checkpoint:** final delivery acceptance — present `delivery-brief.md` (`delivery_brief`: requirement, ratified decisions, deviations, verdicts, rounds, commits, the full-suite result, CI / deploy when they ran — assembled from the records, never authored) and offer the quiz (interactive only, default no); Approve / Request Changes via `AskUserQuestion`. Push and deploy pre-authorization NEVER extend here
 - **Non-interactive exception:** unattended → record `delivery auto-accepted (non-interactive)` and mark COMPLETE — do not hang
 - **Output:** espalier/changes/{type}/{slug}/delivery-brief.md (carrying `## Pull Requests` and, when the sweep wrote anything, `## Doc Refresh`); pipeline-state.md `- Status: COMPLETE`; both PRs left OPEN — merging is a human act the pipeline never performs; deviations copied to requirements-notes.md `## Settled for next time`; the bookkeeping projected and pushed onto the espalier PR (`espalier-pr.sh {type} {slug} close 'chore(espalier): close {slug}'` — never a commit on the code branch; the local copies the pushed branch holds are then retired); both PR links presented
 - **Procedure:** espalier skill → Completion

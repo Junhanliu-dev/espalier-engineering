@@ -87,13 +87,17 @@ sign-off on `requirements.md` before Stage 3.
    isolated `docs:` commit) — relocated, not altered, and still before any
    code is written.
 
-3c. ONLY when the discovered `## Deploy & Verification` section of
+3c. ONLY when deploy verification is switched on
+   (`. espalier/hooks/drift-helpers.sh && stage_opt deploy-verify` prints
+   `on` — `deploy-verify: on` in `espalier/.espalier-config`; off or absent
+   is the default and Stage 9 then records a clean SKIPPED row) AND the
+   discovered `## Deploy & Verification` section of
    `espalier/rules/development-process.md` is configured (it does NOT read
    "No deploy configuration discovered"), add a deploy question to the same
    call:
 
    ```
-   When Stage 9 (deploy verify) is reached and CI is green, deploy with the
+   When Stage 9 (deploy verify) is reached, deploy with the
    discovered command to:
      1. {discovered target/environment}   (pre-authorize)
      2. Somewhere else — specify

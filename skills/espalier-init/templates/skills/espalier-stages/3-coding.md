@@ -25,7 +25,7 @@ re-asking; on **Abort** it is harmless dead weight:
 - References: {requirements.md `## References` entries — path and what to take from it, one per line; or "none"} — the requester's model for this change, read before the reference files
 - Grep-only: {`grep_only_files` output — path (size), one per line; or "none"} — searched, never Read; grep for the symbol
 - Scoped docs: {`scoped_docs <reference files>` output — nearest last; or "none"} — workspace docs on the path from each reference file up to the repo root (root instruction file excluded — always loaded). Grep each for the files you touch; Read the matching sections (offset/limit). A claim there is a trap, an invariant, a deliberate stub, or a rejected alternative: verify it against the code before relying on it, as with the pack.
-- Verify: `. espalier/hooks/drift-helpers.sh && exit_gate espalier/changes/{type}/{slug} {test files}` — one call, the gate's own commands (build ∥ lint, then the tests named)
+- Verify: `. espalier/hooks/drift-helpers.sh && exit_gate espalier/changes/{type}/{slug} {test files}` — one call, the gate's own commands (build ∥ typecheck ∥ lint, then the tests named)
 - Build: {build command} · Lint: {lint command} · Tests: {test command}
 ```
 
@@ -197,17 +197,18 @@ report is archived before anything overwrites or appends to it:
    handoffs); append `| 3 | HANDOFF {n} | {ts} | {remaining item count};
    next: {file} |` to Stage History.
 3. **Gate.** `exit_gate "espalier/changes/{type}/{slug}"` (drift-helpers.sh)
-   runs the discovered build and lint as two concurrent jobs, then — folded
+   runs the discovered build, typecheck and lint as concurrent jobs, then — folded
    mode — the discovered test command scoped to the coding report's listed
    test files where the runner supports path filtering (full suite where it
    does not), and prints one line per job plus the log path of any failure.
-   The commands have one source: the `run_build` / `run_lint` / `run_tests`
+   The commands have one source: the `run_build` / `run_typecheck` /
+   `run_lint` / `run_tests`
    bodies init substituted into `espalier/hooks/pre-push-gate.sh`. Exit
    codes: `0` green; `1` a job failed — red; `2` a `run_*` function is
    missing or unparseable in a
    customised gate; `3` the greenfield placeholder gate. Only `1` is red.
-   On `2` or `3` run the gate by hand exactly as before: build + lint as
-   two concurrent background jobs in ONE bash call (`$BUILD & $LINT &`,
+   On `2` or `3` run the gate by hand exactly as before: build, typecheck
+   and lint as concurrent background jobs in ONE bash call (`$BUILD & $TYPECHECK & $LINT &`,
    per-pid `wait`s, each job's output to its own temp file) — UNLESS the
    discovered commands plainly depend on each other, then serial — then the
    scoped test run; concurrency changes the wait, never the gate. The
