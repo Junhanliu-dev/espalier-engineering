@@ -244,18 +244,19 @@ if _audit_should_run; then
 fi
 
 # Parallel gate mode (opt-in): `hook-parallel-gates: yes` in
-# espalier/.espalier-config runs build/lint/tests as concurrent jobs
-# (sum → max wall-clock). The key is written at init only when discovery
-# judged the three commands independent AND the human confirmed. Every check
+# espalier/.espalier-config runs build/typecheck/lint/tests as concurrent
+# jobs (sum → max wall-clock). The key is written at init only when discovery
+# judged the commands independent AND the human confirmed. Every check
 # still runs and still blocks on failure — only the overlap changes. Key
-# absent (the default): build and lint overlap, tests follow a green build.
+# absent (the default): build, typecheck and lint overlap, tests follow a
+# green build.
 HOOK_PARALLEL=$(grep '^hook-parallel-gates:' espalier/.espalier-config 2>/dev/null | awk '{print $2}')
 
-# The three {command} placeholders below were substituted from
+# The four {command} placeholders below were substituted from
 # DISCOVERY.ci_checks at init. A kind the repo did not have (null) was
-# substituted as a clean no-op for build/lint (`true  # none discovered`) or a
-# fail-closed, actionable stub for test — never an invented command. Refresh
-# via /espalier-prune when the project gains one.
+# substituted as a clean no-op for build/lint/typecheck (`true  # none
+# discovered`) or a fail-closed, actionable stub for test — never an invented
+# command. Refresh via /espalier-prune when the project gains one.
 
 # Run build check
 # Each {..._command} is substituted into a FUNCTION BODY, so the value may be a
@@ -272,31 +273,48 @@ run_build() {
 run_lint() {
   {lint_command}
 }
+
+# Run typecheck (v0.31) — the fourth discovered kind. A stack whose build IS
+# its type check (a compiler) has none: the body is then the clean no-op and
+# the job costs nothing. Same body rules as run_build.
+run_typecheck() {
+  {typecheck_command}
+}
 # Pipeline-only gate: wrapped in a function so a no-state-file push can skip
 # it with a single-line guard while the secret scan above still ran.
-# Build and lint overlap by default (v0.26) — the same pair `exit_gate`
-# runs concurrently on every coder return; both must still pass, the build
-# failure reports first so multi-failure output stays deterministic. Tests
+# Build, typecheck and lint overlap by default (build ∥ lint since v0.26,
+# typecheck joined them in v0.31) — the same jobs `exit_gate` runs
+# concurrently on every coder return; all must still pass, and failures
+# report in a fixed order (build, typecheck, lint) so multi-failure output
+# stays deterministic. Tests
 # wait for a green build (a compiled stack needs its output); the three-way
 # overlap stays behind `hook-parallel-gates: yes`, the pairing discovery
 # proposed and the human confirmed at init. bash-3.2 safe: per-pid `wait`,
 # per-job temp-file output.
 gate_build_lint_section() {
-  _bl_b=$(mktemp); _bl_l=$(mktemp)
-  run_build > "$_bl_b" 2>&1 & _bl_pid_b=$!
-  run_lint  > "$_bl_l" 2>&1 & _bl_pid_l=$!
+  # A gate that predates v0.31 has no run_typecheck: nothing to check.
+  type run_typecheck >/dev/null 2>&1 || run_typecheck() { :; }
+  _bl_b=$(mktemp); _bl_y=$(mktemp); _bl_l=$(mktemp)
+  run_build     > "$_bl_b" 2>&1 & _bl_pid_b=$!
+  run_typecheck > "$_bl_y" 2>&1 & _bl_pid_y=$!
+  run_lint      > "$_bl_l" 2>&1 & _bl_pid_l=$!
   wait "$_bl_pid_b"; _bl_rc_b=$?
+  wait "$_bl_pid_y"; _bl_rc_y=$?
   wait "$_bl_pid_l"; _bl_rc_l=$?
   if [ "$_bl_rc_b" -ne 0 ]; then
     # Show why. A gate that blocks without printing the failure gets disabled.
     { echo "BLOCKED: Build fails"; tail -20 "$_bl_b"; } >&2
-    rm -f "$_bl_b" "$_bl_l"; exit 2
+    rm -f "$_bl_b" "$_bl_y" "$_bl_l"; exit 2
+  fi
+  if [ "$_bl_rc_y" -ne 0 ]; then
+    { echo "BLOCKED: Typecheck fails"; tail -20 "$_bl_y"; } >&2
+    rm -f "$_bl_b" "$_bl_y" "$_bl_l"; exit 2
   fi
   if [ "$_bl_rc_l" -ne 0 ]; then
     { echo "BLOCKED: Lint fails"; tail -20 "$_bl_l"; } >&2
-    rm -f "$_bl_b" "$_bl_l"; exit 2
+    rm -f "$_bl_b" "$_bl_y" "$_bl_l"; exit 2
   fi
-  rm -f "$_bl_b" "$_bl_l"
+  rm -f "$_bl_b" "$_bl_y" "$_bl_l"
 }
 if [ "${PIPELINE_TRACKED:-yes}" = "yes" ] && [ "$HOOK_PARALLEL" != "yes" ]; then gate_build_lint_section; fi
 
@@ -344,29 +362,36 @@ gate_tests_section() {
 }
 if [ "${PIPELINE_TRACKED:-yes}" = "yes" ] && [ "$HOOK_PARALLEL" != "yes" ]; then gate_tests_section; fi
 
-# Parallel gate execution (hook-parallel-gates: yes) — the SAME three checks
-# with the SAME messages and the same exit-2 blocking; build/lint/tests
-# overlap instead of queue. Failures report in the serial order (build first)
+# Parallel gate execution (hook-parallel-gates: yes) — the SAME four checks
+# with the SAME messages and the same exit-2 blocking; build/typecheck/lint/
+# tests overlap instead of queue. Failures report in the serial order (build first)
 # so multi-failure output stays deterministic. bash-3.2 safe: per-pid `wait`
 # (no `wait -n`), per-job temp-file output.
 gate_parallel_section() {
-  _pb=$(mktemp); _pl=$(mktemp); _pt=$(mktemp)
-  run_build  > "$_pb" 2>&1 & _pid_b=$!
-  run_lint   > "$_pl" 2>&1 & _pid_l=$!
-  run_tests  > "$_pt" 2>&1 & _pid_t=$!
+  type run_typecheck >/dev/null 2>&1 || run_typecheck() { :; }
+  _pb=$(mktemp); _py=$(mktemp); _pl=$(mktemp); _pt=$(mktemp)
+  run_build      > "$_pb" 2>&1 & _pid_b=$!
+  run_typecheck  > "$_py" 2>&1 & _pid_y=$!
+  run_lint       > "$_pl" 2>&1 & _pid_l=$!
+  run_tests      > "$_pt" 2>&1 & _pid_t=$!
   wait "$_pid_b"; _rc_b=$?
+  wait "$_pid_y"; _rc_y=$?
   wait "$_pid_l"; _rc_l=$?
   wait "$_pid_t"; _rc_t=$?
   if [ "$_rc_b" -ne 0 ]; then
     { echo "BLOCKED: Build fails"; tail -20 "$_pb"; } >&2
-    rm -f "$_pb" "$_pl" "$_pt"; exit 2
+    rm -f "$_pb" "$_py" "$_pl" "$_pt"; exit 2
+  fi
+  if [ "$_rc_y" -ne 0 ]; then
+    { echo "BLOCKED: Typecheck fails"; tail -20 "$_py"; } >&2
+    rm -f "$_pb" "$_py" "$_pl" "$_pt"; exit 2
   fi
   if [ "$_rc_l" -ne 0 ]; then
     { echo "BLOCKED: Lint fails"; tail -20 "$_pl"; } >&2
-    rm -f "$_pb" "$_pl" "$_pt"; exit 2
+    rm -f "$_pb" "$_py" "$_pl" "$_pt"; exit 2
   fi
   TEST_OUTPUT=$(cat "$_pt")
-  rm -f "$_pb" "$_pl" "$_pt"
+  rm -f "$_pb" "$_py" "$_pl" "$_pt"
   if [ "$_rc_t" -ne 0 ]; then
     { echo "BLOCKED: Tests fail"; printf '%s\n' "$TEST_OUTPUT" | tail -20; } >&2
     exit 2

@@ -25,12 +25,12 @@ Do NOT use for:
 | 4 | Code Review | Same |
 | 5 | Contract Phase (folded) / Test Writing (serial) | Same |
 | 6 | Contract Delta Review (folded) / Test Review (serial) | Same |
-| 7 | Push | Same + back-link write |
+| 7 | Push | Same (the full suite first — `full_gate`) + back-link write |
 
 Skipped from full pipeline:
 - **Stage 2** (standalone reqs review — merged into Stage 4 code review)
-- **Stage 8** (CI verify — fix lane defers to repo CI hook)
-- **Stage 9** (deploy verify — fix lane assumes same deploy as next normal release)
+- **Stage 8** (CI verify — never run in this lane; the Stage 7 full suite verifies the fix, and the repo's CI runs on the pull request. `ci-verify:` is a full-pipeline key)
+- **Stage 9** (deploy verify — fix lane assumes same deploy as next normal release; `deploy-verify:` is a full-pipeline key)
 - **Stage 10** (user confirm — bug reporter confirms via the regression test, not a separate gate)
 
 ## Flags
@@ -841,8 +841,8 @@ to it:
    `CONTINUATION:` naming `coding-log/NN-blocked-{n}.md` and a
    `RESOLUTION:` line. The panel never sees a blocked report;
 1. **gate:** `exit_gate "espalier/changes/fix/{slug}"` (drift-helpers.sh —
-   the `run_build` / `run_lint` / `run_tests` bodies from the installed
-   `pre-push-gate.sh`: build + lint as two concurrent jobs, then — folded —
+   the `run_build` / `run_typecheck` / `run_lint` / `run_tests` bodies from the installed
+   `pre-push-gate.sh`: build, typecheck and lint as concurrent jobs, then — folded —
    the discovered test command scoped to the coding report's listed test
    files where the runner supports path filtering, full suite where it
    does not; the old Stage 5 "tests pass" gate, moved earlier so the panel
@@ -850,7 +850,7 @@ to it:
    report (`report_archive … "exit-gate-fix"`) and return to the coder with
    the failing job's log; `2` / `3` (a customised gate missing a `run_*`
    function; the greenfield placeholder) mean "helper unavailable" — run
-   the gate by hand as before: build + lint as two concurrent background
+   the gate by hand as before: build + typecheck + lint as concurrent background
    jobs in ONE bash call (per-pid `wait`s, per-job temp-file output) unless
    the discovered commands plainly depend on each other, then the scoped
    test run — never red;
@@ -1236,7 +1236,7 @@ tests; the push gate compares against this.
 ## Stage 7: Push (with back-link)
 
 **Simple mode: Stage 7 is REPLACED by the Final Gate of
-`espalier/skills/espalier/stages/simple.md`** — a whole-tree `exit_gate`,
+`espalier/skills/espalier/stages/simple.md`** — the full suite (`full_gate`),
 `simple_brief`, one Approve / Request Changes / Abort question; nothing
 below (sweep, `record_commits`, `backlink_all`, `espalier-pr.sh`) runs, and
 a partial fix is stated in the brief rather than filed. Otherwise:
@@ -1266,9 +1266,19 @@ Commit code the coder left uncommitted under the message its report carries;
 the coder's commits are pushed as made, never squashed or rebased. The full
 procedure — including the two invariants that keep the checkout on the code
 branch and push both refs safely past the gate — is the espalier skill's
-`stages/7-10-delivery.md` → "Stage 7: The Split". Four steps, in this order —
+`stages/7-10-delivery.md` → "Stage 7: The Split". Five steps, in this order —
 each one's output is the next one's input:
 
+0. **The full suite — before anything is committed, projected or pushed.**
+   `. espalier/hooks/drift-helpers.sh && full_gate "espalier/changes/fix/${SLUG}"`
+   — build, typecheck, lint and EVERY test (not the scoped run the Stage 3
+   gate did), written to `verify-result.md`. Exit `0` → row
+   `| 7 | VERIFIED | {ts} | full suite: {the four job lines} |` and continue;
+   `1` (red) → back to Stage 3 with the failing job's log, a full Stage 4
+   panel round re-certifies the fix, and Stage 7 starts again here; `2` / `3`
+   → run the gate's commands by hand, same rule. This is what a reviewer of
+   the fix PR relies on — the lane has no CI stage after it. Full procedure:
+   `stages/7-10-delivery.md` → step 0.
 1. **Sweep.** Spawn `harness-reviewer` with `WIKI SWEEP:` on the prompt line
    (`espalier/agents/modes/wiki-sweep.md`) over this fix's diff, `espalier/wiki/`
    and `espalier/rules/`. It edits the files it patches, records its verdicts

@@ -213,7 +213,7 @@ the same day; the merge shows add/add conflicts inside it. All in ONE commit:
 | `wiki/external-services.md` | 1.10 |
 | `skills/espalier-coding/specs/{layer}.md` | per-layer spec scout |
 | `hooks/check-layer-boundaries.sh` | 1.2 → regenerate the `case` block |
-| `hooks/pre-push-gate.sh` | 1.5 → re-substitute build/lint/test commands |
+| `hooks/pre-push-gate.sh` | 1.5 → re-substitute build/typecheck/lint/test commands |
 
 `development-process.md` is a mixed file too: its `## Maintenance Commits`
 section (the `ESPALIER MAINTENANCE COMMITS v2` marker) is fixed policy text —
@@ -241,8 +241,9 @@ must show them unchanged.
 
 A hook is not a prose doc. For `check-layer-boundaries.sh` regenerate the layer
 `case` block from scout 1.2's `layers`; for `pre-push-gate.sh` re-substitute the
-`{build_command}` / `{lint_command}` / `{test_command}` placeholders from scout
-1.5's `ci_checks`. Always dry-run a refreshed hook (`bash -n <hook>`) before the
+`{build_command}` / `{typecheck_command}` / `{lint_command}` / `{test_command}`
+placeholders from scout 1.5's `ci_checks` (a null `typecheck` is the clean
+no-op `true  # none discovered`, never a guessed command). Always dry-run a refreshed hook (`bash -n <hook>`) before the
 apply gate.
 
 ## Scout Prompts (shipped file)

@@ -1364,6 +1364,8 @@ stage_merge_decision() {
     _append_config_key canonical-branch "$CANON_BRANCH"
     _append_config_key max-open-tickets 9
     _append_config_key grep-only-paths "__generated__/ schema.graphql schema.prisma"
+    _append_config_key ci-verify off
+    _append_config_key deploy-verify off
   else
     cat > espalier/.espalier-config << 'ESPALIERCFG'
 # Espalier pipeline tuning. Key-value, one per line: `<key>: <integer>`.
@@ -1384,6 +1386,13 @@ max-test-rounds: 3
 # Whole-pipeline safety: total cross-stage rollbacks allowed before human takeover.
 # (Separate from the fixed "no more than 3 stages in a single rollback" span guard.)
 max-rollbacks: 3
+
+# Optional delivery stages (v0.31) — `on` or `off`, both OFF by default. The
+# Stage 7 full suite (build, typecheck, lint, every test) is what verifies a
+# change before its pull requests open. Turn one on to have the pipeline also
+# wait on CI (Stage 8) or deploy and health-check (Stage 9).
+ci-verify: off
+deploy-verify: off
 
 # /espalier-map anti-waterfall cap: max OPEN decision tickets per map before
 # charting must narrow the destination, split the map, or raise this value.
@@ -1680,11 +1689,11 @@ stage_validate() {
   # greenfield Pass 1 (espalier/.greenfield present) renders every
   # Phase-2-artifact check (5, 9, 15-16, 30-32, 34-36, 38-45) as a
   # pending-skip — count and numbering unchanged.
-  local TOTAL_CHECKS=62
+  local TOTAL_CHECKS=63
   if want_copilot; then
-    TOTAL_CHECKS=72
+    TOTAL_CHECKS=73
   elif want_codex; then
-    TOTAL_CHECKS=67
+    TOTAL_CHECKS=68
   fi
   log "Stage 11: validation ($TOTAL_CHECKS checks — R6; platforms: $PLATFORMS)"
   if [ "$DRY_RUN" = "yes" ]; then
@@ -2031,10 +2040,19 @@ stage_validate() {
   # migrated install keeps one of the pre-v0.29 fix SKILL.
   run_check 72 "retired-turn-economy" '! grep -rE --exclude="*.bak" -- "7\.0 \+ 7\.1 \+ 7\.2 as ONE bash invocation|with 7\.1 \+ 7\.2 as ONE invocation" espalier/ >/dev/null 2>&1' &
 
+  # 73 (v0.31 local verification): the full-suite gate and the opt-in read
+  # for Stages 8 / 9 exist (pure copies — present from greenfield Pass 1),
+  # both lanes call `full_gate` before anything is pushed, and a real gate
+  # (one with run_build — the greenfield placeholder has none) carries a
+  # substituted run_typecheck. A customised gate the migration could not
+  # patch is accepted on its skip record: exit_gate / full_gate report
+  # `typecheck: none` there instead of failing.
+  run_check 73 "local-verify" 'grep -q "^full_gate()" espalier/hooks/drift-helpers.sh && grep -q "^stage_opt()" espalier/hooks/drift-helpers.sh && grep -qF "full_gate \"espalier/changes/\$TYPE/\$SLUG\"" espalier/skills/espalier/stages/7-10-delivery.md && grep -qF "full_gate \"espalier/changes/fix/" espalier/skills/espalier-fix/SKILL.md && grep -qF "stage_opt ci-verify" espalier/pipeline.md && grep -qF "stage_opt deploy-verify" espalier/pipeline.md && { ! grep -q "^run_build()" espalier/hooks/pre-push-gate.sh || { grep -q "^run_typecheck()" espalier/hooks/pre-push-gate.sh && ! grep -qF "{typecheck_command}" espalier/hooks/pre-push-gate.sh; } || grep -qF "v0.31.0-gate-typecheck" espalier/.migrations-skipped 2>/dev/null; }' &
+
   wait
 
   # Emit deterministic order: 1-24 (sorted), then #25 (serial — its tier table
-  # must reach stdout, which the run_check harness discards), then 26-72.
+  # must reach stdout, which the run_check harness discards), then 26-73.
   cat "$tmpdir"/0? "$tmpdir"/1? "$tmpdir"/2[0-4] 2>/dev/null
   run_check_25 || echo "fail" > "$tmpdir/25.fail"
   cat "$tmpdir"/2[6-9] "$tmpdir"/3? "$tmpdir"/4[0-9] "$tmpdir"/5[0-9] "$tmpdir"/6[0-9] "$tmpdir"/7[0-9] 2>/dev/null

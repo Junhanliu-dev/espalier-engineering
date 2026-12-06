@@ -97,6 +97,12 @@ target, or CI step). A kind with no command — no lint configured, no build
 step, no test runner — is null, never guessed: an invented command lands in
 the pre-push gate and blocks every push.
 
+`typecheck` is the repo's STANDALONE type check, when it has one that is not
+already its build: a `typecheck` / `type-check` / `check-types` manifest
+script, `tsc --noEmit`, `mypy`, `pyright`, `go vet ./...`, `cargo check`.
+A stack whose build command already type-checks (a compiler whose build IS
+the check) gets null — never the build command twice.
+
 Return JSON ONLY:
 {
   "scout_id": "1.5",
@@ -107,6 +113,7 @@ Return JSON ONLY:
     "ci_checks": {
       "build": "<exact command, e.g. 'npm run build'> | null",
       "lint": "<exact command> | null",
+      "typecheck": "<exact command, e.g. 'npx tsc --noEmit'> | null",
       "test": "<exact command> | null"
     },
     "deploy": {

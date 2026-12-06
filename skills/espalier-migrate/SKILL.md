@@ -1,6 +1,6 @@
 ---
 name: espalier-migrate
-description: Migrate an existing harness/espalier install to the current Espalier version — auto-detects which of v0.1→v0.2, v0.3→v0.4, v0.4→v0.5, the v0.5.3 coder-agent patch, v0.5→v0.6 (Stage 1 grill), v0.6→v0.7 (read-only /espalier-ask lane), v0.7→v0.8 (requirements approval gate), the v0.8.1 impact-analysis agent patch, the v0.8.2 re-review fixpoint loop, the v0.9.0 security audit, the v0.9.1 configurable escalation caps, the v0.9.2 correctness patch, the v0.9.3 skill-clarity patch, the v0.9.4 security-skill patch, the v0.9.6→v0.10.0 push-gate reshape, the v0.10.0→v0.11.0 hook exit-code release, the v0.11.0→v0.12.0 grill blind-spot pass (Stage 1 rules/wiki cross-check), the v0.12.0→v0.13.0 minimalism release (coder Solution Selection Ladder + reviewer advisory Minimalism Review), the v0.13.0→v0.13.1 polish patch (stage-conditional coding guidance + reviewer step-7 abuse-test duty + code-review gate line), the v0.13.1→v0.13.2 readability release (coder clarity-then-brevity tie-break + comment-convention discovery + reviewer advisory Readability Review with the cryptic-public-name P1), the v0.13.2→v0.14.0 Codex platform release (platform-neutral hook wrappers + optional .agents/skills + AGENTS.md + .codex wiring), the v0.14.0→v0.15.0 Copilot platform release (camelCase hook adapter + optional .github/skills + copilot-instructions + .github/agents + .github/hooks wiring), the v0.15.0→v0.16.0 multi-dev maintenance floor (conv_fold conventions reader + maintenance lanes + canonical-ref keys + .gitattributes union entry + optional CODEOWNERS), the v0.16.0→v0.17.0 B-team release (weekly gardener rota + tracked single-line .doctor-stamp with clean/dirty semantics + conventions file-per-key), the v0.17.0→v0.18.0 map-lane release (/espalier-map multi-session planning + map-guard plan-don't-do hook + grill decision mode + greenfield decide-then-bind init), the v0.18.0→v0.19.0 run-lane release (/espalier-maprun map executor — interactive master + headless stage-1–6 workers in push-blocked worktrees + the maprun state engine), the v0.19.0→v0.20.0 slice-PR release (opt-in maprun-pr.sh forge surface — one reviewable slice PR per ticket + final assembly PR + the worktree-scoped push-block fix), and the v0.20.0→v0.21.0 pipeline-speed release (per-change context pack reused by every spawn + delta-scoped re-review rounds + parallel disjoint sub-tasks + push-target pre-authorization + light-tier grill batching — same gates, fewer redundant reads and waits), the v0.21.1 comment-brevity patch (coder/reviewer/coding-standards gain a short-comments default — one plain line, project conventions still outrank it), and the v0.21.1→v0.22.0 pipeline-speed release (speculative Stage 5 — the test-coder rides the round-1 panel, quarantine-on-FAIL keeps every later gate tree clean — + Stage 6 delta re-review rounds + stage-duration stats + the non-critical pre-flight fold + Stage 9 deploy pre-authorization + the Stage 8 CI wait protocol + opt-in parallel push-gate sections and a dependency-audit cache — same gates, fewer waits), and the v0.22.0→v0.22.1 comment-diet patch (coder/reviewer/coding-standards move to a default-NO-comment stance — one plain line only for what the code cannot show; project conventions still outrank it), and the v0.22.1→v0.23.0 round-economy release (the Stage 3/5 fold — tests ride the coder under `test-mode: folded`, the Stage 3 exit gate runs build+lint+scoped tests, the 2-agent panel reviews code+tests in one verdict, Stages 5/6 become the security-contract phase or SKIPPED rows with stage numbers intact; contract-FAIL code fixes route back to a full panel; findings digest + map crispness gate + grill tier verdicts; the speculative dispatch is retired and `test-mode: serial` keeps the pre-v0.22 flow), and the v0.23.0→v0.23.1 class-sweep patch (fix rounds fix the defect CLASS — the coder enumerates and fixes every in-scope sibling of each P0/P1 and reports a `### Class Sweep` block that both panel agents re-verify; `FIX ROUND {n}:` header on every Stage 4 re-spawn), and the v0.23.1→v0.24.0 simplify-lane release (/espalier-simplify — a read-only, evidence-first simplification survey of the existing code that files proven cuts as refactor skeletons the pipeline runs; the coder retires the whole boundary, the reviewer re-proves every retired name, and Completion flags the docs that described it for /espalier-prune), and the v0.24.0→v0.25.0 quality-first context release (every agent works with its instructions at full strength on current inputs, no budget anywhere — coders hand off at clean points with a cited `## Handoff`, the orchestrator archives prior reports to `coding-log/`, offers a fresh session at the Stage 2 / Stage 4 boundaries, runs the exit gate as one `exit_gate` call, extracts the security contract, and names Grep-only files and scoped docs in the pack; the grill's code reads are unlimited; rules get a Writing Contract, a Removed-rules ledger at the prune gate, a doctor contract-drift line, and a `## Not Precedent` anchor; `espalier-stats.sh` reports spawn shape), and the v0.25.1→v0.26.0 turn-economy release (coders write the abuse tests for the fields they classify with the code and verify in one `exit_gate` call; the auditor's contract carries `covered_by:` so a covered contract spawns no contract-phase coder — the delta review still proves every entry; the session-boundary preference is asked once at the approval gate; the orchestrator's retyped bash blocks become helpers — `regression_verify`, `record_commits`, `certificate_write`, `drift_index`, `stage85_drift`, `backlink_all`; `exit_gate` scopes monorepo and uv/poetry test bodies and starts tests as soon as the build is green; the push hook runs build ∥ lint by default), the v0.26.0→v0.27.0 unknowns release (the coder logs every departure from the approved contract under `### Deviations` or stops with `- BLOCKED-ON-REQUIREMENT:` for the human; the panel's Deviation Review; the Stage 10 delivery brief + quiz; the grill's requester brief, shown candidates and `## References`), and the v0.27.0→v0.28.0 ceiling-ledger release (the `ceiling: <limit>; <trigger>` marker at every deliberate shortcut, the reviewer's `[ceiling]` / `[no-trigger]` / `shrink:` P3 rows, the ladder's rung-4 platform-native lookup, the grill's over-specified-mechanism signal, the stats ledger, simplify reads markers as leads), and the v0.28.0→v0.28.1 trim patch (the shipped agent, skill, rule, and stage files say the same rules in fewer lines — contract-equal; the release's exact template diff is applied per file with `git apply`, a customised file is left untouched with a record), the v0.28.1→v0.29.0 PR split (code PR / espalier PR + Stage 7 doc sweep), and the v0.29.0→v0.30.0 human-review lane + outside install (`--simple` on both pipelines — grill, spec, approval, code, review, tests, then stop with the code uncommitted and no record kept; `--outside` on init + `/espalier-repot` — the whole espalier/ tree in a sibling espalier-main/<project>/ with its own local git, nothing tracked by the project repo) you need and applies them in order.
+description: Migrate an existing harness/espalier install to the current Espalier version — auto-detects which of v0.1→v0.2, v0.3→v0.4, v0.4→v0.5, the v0.5.3 coder-agent patch, v0.5→v0.6 (Stage 1 grill), v0.6→v0.7 (read-only /espalier-ask lane), v0.7→v0.8 (requirements approval gate), the v0.8.1 impact-analysis agent patch, the v0.8.2 re-review fixpoint loop, the v0.9.0 security audit, the v0.9.1 configurable escalation caps, the v0.9.2 correctness patch, the v0.9.3 skill-clarity patch, the v0.9.4 security-skill patch, the v0.9.6→v0.10.0 push-gate reshape, the v0.10.0→v0.11.0 hook exit-code release, the v0.11.0→v0.12.0 grill blind-spot pass (Stage 1 rules/wiki cross-check), the v0.12.0→v0.13.0 minimalism release (coder Solution Selection Ladder + reviewer advisory Minimalism Review), the v0.13.0→v0.13.1 polish patch (stage-conditional coding guidance + reviewer step-7 abuse-test duty + code-review gate line), the v0.13.1→v0.13.2 readability release (coder clarity-then-brevity tie-break + comment-convention discovery + reviewer advisory Readability Review with the cryptic-public-name P1), the v0.13.2→v0.14.0 Codex platform release (platform-neutral hook wrappers + optional .agents/skills + AGENTS.md + .codex wiring), the v0.14.0→v0.15.0 Copilot platform release (camelCase hook adapter + optional .github/skills + copilot-instructions + .github/agents + .github/hooks wiring), the v0.15.0→v0.16.0 multi-dev maintenance floor (conv_fold conventions reader + maintenance lanes + canonical-ref keys + .gitattributes union entry + optional CODEOWNERS), the v0.16.0→v0.17.0 B-team release (weekly gardener rota + tracked single-line .doctor-stamp with clean/dirty semantics + conventions file-per-key), the v0.17.0→v0.18.0 map-lane release (/espalier-map multi-session planning + map-guard plan-don't-do hook + grill decision mode + greenfield decide-then-bind init), the v0.18.0→v0.19.0 run-lane release (/espalier-maprun map executor — interactive master + headless stage-1–6 workers in push-blocked worktrees + the maprun state engine), the v0.19.0→v0.20.0 slice-PR release (opt-in maprun-pr.sh forge surface — one reviewable slice PR per ticket + final assembly PR + the worktree-scoped push-block fix), and the v0.20.0→v0.21.0 pipeline-speed release (per-change context pack reused by every spawn + delta-scoped re-review rounds + parallel disjoint sub-tasks + push-target pre-authorization + light-tier grill batching — same gates, fewer redundant reads and waits), the v0.21.1 comment-brevity patch (coder/reviewer/coding-standards gain a short-comments default — one plain line, project conventions still outrank it), and the v0.21.1→v0.22.0 pipeline-speed release (speculative Stage 5 — the test-coder rides the round-1 panel, quarantine-on-FAIL keeps every later gate tree clean — + Stage 6 delta re-review rounds + stage-duration stats + the non-critical pre-flight fold + Stage 9 deploy pre-authorization + the Stage 8 CI wait protocol + opt-in parallel push-gate sections and a dependency-audit cache — same gates, fewer waits), and the v0.22.0→v0.22.1 comment-diet patch (coder/reviewer/coding-standards move to a default-NO-comment stance — one plain line only for what the code cannot show; project conventions still outrank it), and the v0.22.1→v0.23.0 round-economy release (the Stage 3/5 fold — tests ride the coder under `test-mode: folded`, the Stage 3 exit gate runs build+lint+scoped tests, the 2-agent panel reviews code+tests in one verdict, Stages 5/6 become the security-contract phase or SKIPPED rows with stage numbers intact; contract-FAIL code fixes route back to a full panel; findings digest + map crispness gate + grill tier verdicts; the speculative dispatch is retired and `test-mode: serial` keeps the pre-v0.22 flow), and the v0.23.0→v0.23.1 class-sweep patch (fix rounds fix the defect CLASS — the coder enumerates and fixes every in-scope sibling of each P0/P1 and reports a `### Class Sweep` block that both panel agents re-verify; `FIX ROUND {n}:` header on every Stage 4 re-spawn), and the v0.23.1→v0.24.0 simplify-lane release (/espalier-simplify — a read-only, evidence-first simplification survey of the existing code that files proven cuts as refactor skeletons the pipeline runs; the coder retires the whole boundary, the reviewer re-proves every retired name, and Completion flags the docs that described it for /espalier-prune), and the v0.24.0→v0.25.0 quality-first context release (every agent works with its instructions at full strength on current inputs, no budget anywhere — coders hand off at clean points with a cited `## Handoff`, the orchestrator archives prior reports to `coding-log/`, offers a fresh session at the Stage 2 / Stage 4 boundaries, runs the exit gate as one `exit_gate` call, extracts the security contract, and names Grep-only files and scoped docs in the pack; the grill's code reads are unlimited; rules get a Writing Contract, a Removed-rules ledger at the prune gate, a doctor contract-drift line, and a `## Not Precedent` anchor; `espalier-stats.sh` reports spawn shape), and the v0.25.1→v0.26.0 turn-economy release (coders write the abuse tests for the fields they classify with the code and verify in one `exit_gate` call; the auditor's contract carries `covered_by:` so a covered contract spawns no contract-phase coder — the delta review still proves every entry; the session-boundary preference is asked once at the approval gate; the orchestrator's retyped bash blocks become helpers — `regression_verify`, `record_commits`, `certificate_write`, `drift_index`, `stage85_drift`, `backlink_all`; `exit_gate` scopes monorepo and uv/poetry test bodies and starts tests as soon as the build is green; the push hook runs build ∥ lint by default), the v0.26.0→v0.27.0 unknowns release (the coder logs every departure from the approved contract under `### Deviations` or stops with `- BLOCKED-ON-REQUIREMENT:` for the human; the panel's Deviation Review; the Stage 10 delivery brief + quiz; the grill's requester brief, shown candidates and `## References`), and the v0.27.0→v0.28.0 ceiling-ledger release (the `ceiling: <limit>; <trigger>` marker at every deliberate shortcut, the reviewer's `[ceiling]` / `[no-trigger]` / `shrink:` P3 rows, the ladder's rung-4 platform-native lookup, the grill's over-specified-mechanism signal, the stats ledger, simplify reads markers as leads), and the v0.28.0→v0.28.1 trim patch (the shipped agent, skill, rule, and stage files say the same rules in fewer lines — contract-equal; the release's exact template diff is applied per file with `git apply`, a customised file is left untouched with a record), the v0.28.1→v0.29.0 PR split (code PR / espalier PR + Stage 7 doc sweep), the v0.29.0→v0.30.0 human-review lane + outside install (`--simple` on both pipelines — grill, spec, approval, code, review, tests, then stop with the code uncommitted and no record kept; `--outside` on init + `/espalier-repot` — the whole espalier/ tree in a sibling espalier-main/<project>/ with its own local git, nothing tracked by the project repo), and the v0.30.0→v0.31.0 local verification (the full suite — build, typecheck, lint, every test — before anything is pushed; typecheck as a fourth gate command; the CI and deploy stages opt-in) you need and applies them in order.
 ---
 
 # Espalier Migration Runner
@@ -18,7 +18,7 @@ description: Migrate an existing harness/espalier install to the current Espalie
 ## Instructions
 
 You are running a migration of an existing install to the current Espalier
-version. Up to FORTY-ONE migrations may apply, always in this order:
+version. Up to FORTY-TWO migrations may apply, always in this order:
 
 1. **v0.1.x → v0.2.x** — typed `harness/changes/{type}/{slug}/` layout,
    `/harness-fix` lane, squash-merge decision. Mechanical:
@@ -668,28 +668,54 @@ version. Up to FORTY-ONE migrations may apply, always in this order:
    nothing to commit.
    Mechanical: `scripts/migrate-v0.29.0-to-v0.30.0.sh`.
 
+42. **v0.30.0 → v0.31.0** — local verification. The check a human review
+   waits on moves from CI to the machine the pipeline runs on. Stage 7 (both
+   lanes) and the `--simple` Final Gate now START with `full_gate`: the
+   installed gate's build, typecheck and lint as concurrent jobs, then EVERY
+   test — not the scoped tests the coder's exit gate ran. Red → back to the
+   coder; no pull request opens on a tree that has not passed it; the result
+   lands in `verify-result.md` and the delivery brief. Typecheck is a fourth
+   gate command: `run_typecheck` beside `run_build` / `run_lint` /
+   `run_tests` in `pre-push-gate.sh`, run by the push hook, `exit_gate` and
+   `full_gate` alike. Stage 8 (CI) and Stage 9 (deploy) are OPT-IN —
+   `ci-verify: on` / `deploy-verify: on` in `espalier/.espalier-config`;
+   off, the default, records a clean SKIPPED row. **This changes behaviour
+   for an existing install:** the step writes both keys `off`, so a run no
+   longer waits on CI or deploys until the user turns a key on — say so, and
+   ask (below). Pure-copy refresh of `pipeline.md`, the espalier router and
+   its stage files (`1-2-requirements`, `3-coding`, `5-6-contract`,
+   `7-10-delivery`, `simple`), the espalier-fix and espalier-prune SKILLs,
+   `drift-helpers.sh` (`full_gate`, `stage_opt`) and `.scout-prompts.md`
+   (`ci_checks.typecheck`); anchored edit of `pre-push-gate.sh` —
+   `run_typecheck` inserted as a no-op and the two section functions
+   replaced from the template, the discovered commands untouched (a
+   customised gate is skip-with-record; `exit_gate` / `full_gate` then report
+   `typecheck: none`). No command is guessed. One new validation check
+   (73 `local-verify`): totals 63 / 68 / 73.
+   Mechanical: `scripts/migrate-v0.30.0-to-v0.31.0.sh`.
+
 Your job: detect which one(s) apply, locate the scripts, preview, get
-confirmation, apply in order. A v0.1.x install needs ALL FORTY-ONE; a v0.3.x
-install needs the last thirty-nine; a v0.4.x install needs the last thirty-eight; a
+confirmation, apply in order. A v0.1.x install needs ALL FORTY-TWO; a v0.3.x
+install needs the last forty; a v0.4.x install needs the last thirty-nine; a
 v0.5.0–v0.5.2 install needs the v0.5.3 patch then v0.6 … v0.25.0; a
 v0.5.3–v0.5.x install needs v0.6 … v0.25.0; a v0.6.x install needs
 v0.7 … v0.24.0; a v0.7.x install needs v0.8 … v0.25.0; a v0.8.0 install needs
 v0.8.1 … v0.24.0; a v0.8.1 install needs v0.8.2 … v0.25.0; a v0.8.2 install
 needs v0.9.0 … v0.24.0; a v0.9.0 install needs v0.9.1 … v0.25.0; a v0.9.1
 install needs v0.9.2 … v0.25.0; a v0.9.2 install needs v0.9.3, v0.9.4,
-v0.10.0, v0.11.0, v0.12.0, v0.13.0, v0.13.1, v0.13.2, v0.14.0, v0.15.0, v0.16.0, v0.17.0, v0.18.0, v0.19.0, v0.20.0, v0.21.0, v0.21.1, v0.22.0, v0.22.1, v0.23.0, v0.23.1, v0.24.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, then v0.30.0; a v0.9.3 install
-needs v0.9.4, v0.10.0, v0.11.0, v0.12.0, v0.13.0, v0.13.1, v0.13.2, v0.14.0, v0.15.0, v0.16.0, v0.17.0, v0.18.0, v0.19.0, v0.20.0, v0.21.0, v0.21.1, v0.22.0, v0.22.1, v0.23.0, v0.23.1, v0.24.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, then v0.30.0; a
+v0.10.0, v0.11.0, v0.12.0, v0.13.0, v0.13.1, v0.13.2, v0.14.0, v0.15.0, v0.16.0, v0.17.0, v0.18.0, v0.19.0, v0.20.0, v0.21.0, v0.21.1, v0.22.0, v0.22.1, v0.23.0, v0.23.1, v0.24.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, v0.30.0, then v0.31.0; a v0.9.3 install
+needs v0.9.4, v0.10.0, v0.11.0, v0.12.0, v0.13.0, v0.13.1, v0.13.2, v0.14.0, v0.15.0, v0.16.0, v0.17.0, v0.18.0, v0.19.0, v0.20.0, v0.21.0, v0.21.1, v0.22.0, v0.22.1, v0.23.0, v0.23.1, v0.24.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, v0.30.0, then v0.31.0; a
 v0.9.4, v0.9.5, or v0.9.6 install needs v0.10.0, v0.11.0, v0.12.0, v0.13.0,
-v0.13.1, v0.13.2, v0.14.0, v0.15.0, v0.16.0, v0.17.0, v0.18.0, v0.19.0, v0.20.0, v0.21.0, v0.21.1, v0.22.0, v0.22.1, v0.23.0, v0.23.1, v0.24.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, then v0.30.0; a v0.10.0 install needs v0.11.0, v0.12.0, v0.13.0,
-v0.13.1, v0.13.2, v0.14.0, v0.15.0, v0.16.0, v0.17.0, v0.18.0, v0.19.0, v0.20.0, v0.21.0, v0.21.1, v0.22.0, v0.22.1, v0.23.0, v0.23.1, v0.24.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, then v0.30.0; a v0.11.0 install needs v0.12.0, v0.13.0, v0.13.1,
-v0.13.2, v0.14.0, v0.15.0, v0.16.0, v0.17.0, v0.18.0, v0.19.0, v0.20.0, v0.21.0, v0.21.1, v0.22.0, v0.22.1, v0.23.0, v0.23.1, v0.24.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, then v0.30.0; a v0.12.0 install needs v0.13.0, v0.13.1, v0.13.2, v0.14.0, v0.15.0,
-v0.16.0, v0.17.0, v0.18.0, v0.19.0, v0.20.0, v0.21.0, v0.21.1, v0.22.0, v0.22.1, v0.23.0, v0.23.1, v0.24.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, then v0.30.0; a v0.13.0 install needs v0.13.1, v0.13.2, v0.14.0, v0.15.0, v0.16.0, v0.17.0, v0.18.0, v0.19.0, v0.20.0, v0.21.0, v0.21.1, v0.22.0, v0.22.1, v0.23.0, v0.23.1, v0.24.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, then v0.30.0; a v0.13.1
-install needs v0.13.2, v0.14.0, v0.15.0, v0.16.0, v0.17.0, v0.18.0, v0.19.0, v0.20.0, v0.21.0, v0.21.1, v0.22.0, v0.22.1, v0.23.0, v0.23.1, v0.24.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, then v0.30.0; a v0.13.2 install needs v0.14.0,
-v0.15.0, v0.16.0, v0.17.0, v0.18.0, v0.19.0, v0.20.0, v0.21.0, v0.21.1, v0.22.0, v0.22.1, v0.23.0, v0.23.1, v0.24.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, then v0.30.0; a v0.14.0 install needs v0.15.0,
-v0.16.0, v0.17.0, v0.18.0, v0.19.0, v0.20.0, v0.21.0, v0.21.1, v0.22.0, v0.22.1, v0.23.0, v0.23.1, v0.24.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, then v0.30.0; a v0.15.0 install needs v0.16.0, v0.17.0, v0.18.0,
-v0.19.0, v0.20.0, v0.21.0, v0.21.1, v0.22.0, v0.22.1, v0.23.0, v0.23.1, v0.24.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, then v0.30.0; a v0.16.0 install needs v0.17.0, v0.18.0, v0.19.0, v0.20.0, v0.21.0, v0.21.1, v0.22.0, v0.22.1, v0.23.0, v0.23.1, v0.24.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, then v0.30.0; a
-v0.17.0 install needs v0.18.0, v0.19.0, v0.20.0, v0.21.0, v0.21.1, v0.22.0, v0.22.1, v0.23.0, v0.23.1, v0.24.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, then v0.30.0; a v0.18.0 install needs
-v0.19.0, v0.20.0, v0.21.0, v0.21.1, v0.22.0, v0.22.1, v0.23.0, v0.23.1, v0.24.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, then v0.30.0; a v0.19.0 install needs v0.20.0, v0.21.0, v0.21.1, v0.22.0, v0.22.1, v0.23.0, v0.23.1, v0.24.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, then v0.30.0; a v0.20.0 install needs v0.21.0, v0.21.1, v0.22.0, v0.22.1, v0.23.0, v0.23.1, v0.24.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, then v0.30.0; a v0.21.0 install needs v0.21.1, v0.22.0, v0.22.1, v0.23.0, v0.23.1, v0.24.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, then v0.30.0; a v0.21.1 install needs v0.22.0, v0.22.1, v0.23.0, v0.23.1, v0.24.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, then v0.30.0; a v0.22.0 install needs v0.22.1, v0.23.0, v0.23.1, v0.24.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, then v0.30.0; a v0.22.1 install needs v0.23.0, v0.23.1, v0.24.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, then v0.30.0; a v0.23.0 install needs v0.23.1, v0.24.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, then v0.30.0; a v0.23.1 install needs v0.24.0 v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, then v0.30.0; a v0.24.0 install needs v0.25.0 v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, then v0.30.0; a v0.25.x install needs v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, then v0.30.0; a v0.26.0 install needs v0.27.0, v0.28.0, v0.28.1, v0.29.0, then v0.30.0; a v0.27.0 install needs v0.28.0, v0.28.1, v0.29.0, then v0.30.0; a v0.28.0 install needs v0.28.1, v0.29.0, then v0.30.0; a v0.28.1 install needs v0.29.0, then v0.30.0; a v0.29.0 install needs only v0.30.0.
+v0.13.1, v0.13.2, v0.14.0, v0.15.0, v0.16.0, v0.17.0, v0.18.0, v0.19.0, v0.20.0, v0.21.0, v0.21.1, v0.22.0, v0.22.1, v0.23.0, v0.23.1, v0.24.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, v0.30.0, then v0.31.0; a v0.10.0 install needs v0.11.0, v0.12.0, v0.13.0,
+v0.13.1, v0.13.2, v0.14.0, v0.15.0, v0.16.0, v0.17.0, v0.18.0, v0.19.0, v0.20.0, v0.21.0, v0.21.1, v0.22.0, v0.22.1, v0.23.0, v0.23.1, v0.24.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, v0.30.0, then v0.31.0; a v0.11.0 install needs v0.12.0, v0.13.0, v0.13.1,
+v0.13.2, v0.14.0, v0.15.0, v0.16.0, v0.17.0, v0.18.0, v0.19.0, v0.20.0, v0.21.0, v0.21.1, v0.22.0, v0.22.1, v0.23.0, v0.23.1, v0.24.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, v0.30.0, then v0.31.0; a v0.12.0 install needs v0.13.0, v0.13.1, v0.13.2, v0.14.0, v0.15.0,
+v0.16.0, v0.17.0, v0.18.0, v0.19.0, v0.20.0, v0.21.0, v0.21.1, v0.22.0, v0.22.1, v0.23.0, v0.23.1, v0.24.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, v0.30.0, then v0.31.0; a v0.13.0 install needs v0.13.1, v0.13.2, v0.14.0, v0.15.0, v0.16.0, v0.17.0, v0.18.0, v0.19.0, v0.20.0, v0.21.0, v0.21.1, v0.22.0, v0.22.1, v0.23.0, v0.23.1, v0.24.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, v0.30.0, then v0.31.0; a v0.13.1
+install needs v0.13.2, v0.14.0, v0.15.0, v0.16.0, v0.17.0, v0.18.0, v0.19.0, v0.20.0, v0.21.0, v0.21.1, v0.22.0, v0.22.1, v0.23.0, v0.23.1, v0.24.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, v0.30.0, then v0.31.0; a v0.13.2 install needs v0.14.0,
+v0.15.0, v0.16.0, v0.17.0, v0.18.0, v0.19.0, v0.20.0, v0.21.0, v0.21.1, v0.22.0, v0.22.1, v0.23.0, v0.23.1, v0.24.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, v0.30.0, then v0.31.0; a v0.14.0 install needs v0.15.0,
+v0.16.0, v0.17.0, v0.18.0, v0.19.0, v0.20.0, v0.21.0, v0.21.1, v0.22.0, v0.22.1, v0.23.0, v0.23.1, v0.24.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, v0.30.0, then v0.31.0; a v0.15.0 install needs v0.16.0, v0.17.0, v0.18.0,
+v0.19.0, v0.20.0, v0.21.0, v0.21.1, v0.22.0, v0.22.1, v0.23.0, v0.23.1, v0.24.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, v0.30.0, then v0.31.0; a v0.16.0 install needs v0.17.0, v0.18.0, v0.19.0, v0.20.0, v0.21.0, v0.21.1, v0.22.0, v0.22.1, v0.23.0, v0.23.1, v0.24.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, v0.30.0, then v0.31.0; a
+v0.17.0 install needs v0.18.0, v0.19.0, v0.20.0, v0.21.0, v0.21.1, v0.22.0, v0.22.1, v0.23.0, v0.23.1, v0.24.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, v0.30.0, then v0.31.0; a v0.18.0 install needs
+v0.19.0, v0.20.0, v0.21.0, v0.21.1, v0.22.0, v0.22.1, v0.23.0, v0.23.1, v0.24.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, v0.30.0, then v0.31.0; a v0.19.0 install needs v0.20.0, v0.21.0, v0.21.1, v0.22.0, v0.22.1, v0.23.0, v0.23.1, v0.24.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, v0.30.0, then v0.31.0; a v0.20.0 install needs v0.21.0, v0.21.1, v0.22.0, v0.22.1, v0.23.0, v0.23.1, v0.24.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, v0.30.0, then v0.31.0; a v0.21.0 install needs v0.21.1, v0.22.0, v0.22.1, v0.23.0, v0.23.1, v0.24.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, v0.30.0, then v0.31.0; a v0.21.1 install needs v0.22.0, v0.22.1, v0.23.0, v0.23.1, v0.24.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, v0.30.0, then v0.31.0; a v0.22.0 install needs v0.22.1, v0.23.0, v0.23.1, v0.24.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, v0.30.0, then v0.31.0; a v0.22.1 install needs v0.23.0, v0.23.1, v0.24.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, v0.30.0, then v0.31.0; a v0.23.0 install needs v0.23.1, v0.24.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, v0.30.0, then v0.31.0; a v0.23.1 install needs v0.24.0 v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, v0.30.0, then v0.31.0; a v0.24.0 install needs v0.25.0 v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, v0.30.0, then v0.31.0; a v0.25.x install needs v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, v0.30.0, then v0.31.0; a v0.26.0 install needs v0.27.0, v0.28.0, v0.28.1, v0.29.0, v0.30.0, then v0.31.0; a v0.27.0 install needs v0.28.0, v0.28.1, v0.29.0, v0.30.0, then v0.31.0; a v0.28.0 install needs v0.28.1, v0.29.0, v0.30.0, then v0.31.0; a v0.28.1 install needs v0.29.0, v0.30.0, then v0.31.0; a v0.29.0 install needs v0.30.0, then v0.31.0; a v0.30.0 install needs only v0.31.0.
 
 Two gaps in the script names are deliberate, not missing steps: there is no
 v0.2→v0.3 script because v0.2/v0.3 detection is lumped — the v0.3→v0.4 step
@@ -799,6 +825,7 @@ NEEDS_V0280_PATCH=no
 NEEDS_V0281_PATCH=no
 NEEDS_V0290_PATCH=no
 NEEDS_V0300_PATCH=no
+NEEDS_V0310_PATCH=no
 
 if [ ! -d "harness" ] && [ ! -d "espalier" ]; then
   echo "ERROR: no harness/ or espalier/ dir found — not a target install."
@@ -851,6 +878,7 @@ if [ -d "harness" ]; then
   NEEDS_V0281_PATCH=yes      # ...then the v0.28.1 trim patch
   NEEDS_V0290_PATCH=yes      # ...then the v0.29.0 PR-split release
   NEEDS_V0300_PATCH=yes      # ...then the v0.30.0 simple-lane + outside-install release
+  NEEDS_V0310_PATCH=yes      # ...then the v0.31.0 local-verification release
 elif [ -d "espalier" ]; then
   # Already renamed. v0.4.x still needs the doc-drift upgrade.
   if [ ! -f "espalier/hooks/drift-detect.sh" ] || [ ! -f "espalier/.doctor-cadence" ]; then
@@ -1313,6 +1341,22 @@ elif [ -d "espalier" ]; then
      || ! grep -qF -- '--simple)        SIMPLE_MODE="yes"' espalier/skills/espalier-fix/SKILL.md 2>/dev/null; then
     NEEDS_V0300_PATCH=yes
   fi
+
+  # v0.31.0: local verification — the full suite before anything is pushed,
+  # typecheck as a gate command, opt-in CI / deploy stages. Probe only files
+  # the plugin ships VERBATIM: pre-push-gate.sh carries the install's own
+  # discovered commands (and is a stub or a placeholder on some installs) and
+  # .espalier-config is the user's — the migration handles both in the same
+  # run as these copies.
+  if ! grep -qF 'full_gate() {' espalier/hooks/drift-helpers.sh 2>/dev/null \
+     || ! grep -qF 'stage_opt ci-verify' espalier/pipeline.md 2>/dev/null \
+     || ! grep -qF 'stage_opt deploy-verify' espalier/skills/espalier/stages/1-2-requirements.md 2>/dev/null \
+     || ! grep -qF '**0. The full suite' espalier/skills/espalier/stages/7-10-delivery.md 2>/dev/null \
+     || ! grep -qF 'full_gate "$DIR"' espalier/skills/espalier/stages/simple.md 2>/dev/null \
+     || ! grep -qF 'full_gate "espalier/changes/fix/' espalier/skills/espalier-fix/SKILL.md 2>/dev/null \
+     || ! grep -qF '{typecheck_command}' espalier/skills/espalier-prune/SKILL.md 2>/dev/null; then
+    NEEDS_V0310_PATCH=yes
+  fi
 fi
 
 # Supersession floor. Every probe above greps a historical phrase, and later
@@ -1327,7 +1371,11 @@ fi
 # floor release's own flag stays as probed — its script is the current one
 # and re-runs safely. Floor markers are phrases no later release retires.
 FLOOR=""
-if [ -f espalier/skills/espalier/stages/simple.md ] \
+if grep -qF 'full_gate() {' espalier/hooks/drift-helpers.sh 2>/dev/null \
+   && grep -qF 'stage_opt ci-verify' espalier/pipeline.md 2>/dev/null \
+   && grep -qF '**0. The full suite' espalier/skills/espalier/stages/7-10-delivery.md 2>/dev/null; then
+  FLOOR=NEEDS_V0310_PATCH
+elif [ -f espalier/skills/espalier/stages/simple.md ] \
    && [ -f espalier/hooks/espalier-outside.sh ] \
    && grep -qF 'simple_brief()' espalier/hooks/drift-helpers.sh 2>/dev/null; then
   FLOOR=NEEDS_V0300_PATCH
@@ -1376,7 +1424,7 @@ if [ -n "$FLOOR" ]; then
            NEEDS_V0200_PATCH NEEDS_V0210_PATCH NEEDS_V0211_PATCH NEEDS_V0220_PATCH \
            NEEDS_V0221_PATCH NEEDS_V0230_PATCH NEEDS_V0231_PATCH NEEDS_V0240_PATCH \
            NEEDS_V0250_PATCH NEEDS_V0260_PATCH NEEDS_V0270_PATCH NEEDS_V0280_PATCH \
-           NEEDS_V0281_PATCH NEEDS_V0290_PATCH NEEDS_V0300_PATCH; do
+           NEEDS_V0281_PATCH NEEDS_V0290_PATCH NEEDS_V0300_PATCH NEEDS_V0310_PATCH; do
     [ "$f" = "$FLOOR" ] && break
     eval "$f=no"
   done
@@ -1403,7 +1451,8 @@ if [ "$NEEDS_V01_V02" = no ] && [ "$NEEDS_V03_V04" = no ] \
    && [ "$NEEDS_V0240_PATCH" = no ] && [ "$NEEDS_V0250_PATCH" = no ] \
    && [ "$NEEDS_V0260_PATCH" = no ] && [ "$NEEDS_V0270_PATCH" = no ] \
    && [ "$NEEDS_V0280_PATCH" = no ] && [ "$NEEDS_V0281_PATCH" = no ] \
-   && [ "$NEEDS_V0290_PATCH" = no ] && [ "$NEEDS_V0300_PATCH" = no ]; then
+   && [ "$NEEDS_V0290_PATCH" = no ] && [ "$NEEDS_V0300_PATCH" = no ] \
+   && [ "$NEEDS_V0310_PATCH" = no ]; then
   echo "Already fully up to date. Nothing to do."
   exit 0
 fi
@@ -1424,7 +1473,7 @@ never a stray `$HOME` checkout that merely shares the name.
 PLUGIN_DIR=""
 # Primary: derive the plugin root from the skill's own location.
 if [ -n "${CLAUDE_SKILL_DIR:-}" ] \
-   && [ -f "${CLAUDE_SKILL_DIR}/../../scripts/migrate-v0.29.0-to-v0.30.0.sh" ]; then
+   && [ -f "${CLAUDE_SKILL_DIR}/../../scripts/migrate-v0.30.0-to-v0.31.0.sh" ]; then
   PLUGIN_DIR="$(cd "${CLAUDE_SKILL_DIR}/../.." && pwd)"
 fi
 
@@ -1433,7 +1482,7 @@ fi
 if [ -z "$PLUGIN_DIR" ]; then
   for candidate in "${ESPALIER_PLUGIN_DIR:-}" "$HOME/repos/espalier-engineering"; do
     [ -n "$candidate" ] || continue
-    if [ -f "$candidate/scripts/migrate-v0.29.0-to-v0.30.0.sh" ]; then
+    if [ -f "$candidate/scripts/migrate-v0.30.0-to-v0.31.0.sh" ]; then
       PLUGIN_DIR="$candidate"
       break
     fi
@@ -1451,7 +1500,7 @@ fi
 The probe is the NEWEST migration script, so a plugin that predates the current
 chain fails to resolve rather than resolving and then dying on a missing script
 mid-apply. If the primary path misses and the fallback fires, the plugin install
-is likely stale (no `migrate-v0.29.0-to-v0.30.0.sh`) — tell the user to
+is likely stale (no `migrate-v0.30.0-to-v0.31.0.sh`) — tell the user to
 `/plugin update espalier-engineering` first. Bump this probe whenever a new
 migration script is added.
 
@@ -1502,6 +1551,7 @@ verbatim:
 [ "$NEEDS_V0281_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.28.0-to-v0.28.1.sh" --dry-run --plugin-dir="$PLUGIN_DIR"
 [ "$NEEDS_V0290_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.28.1-to-v0.29.0.sh" --dry-run --plugin-dir="$PLUGIN_DIR"
 [ "$NEEDS_V0300_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.29.0-to-v0.30.0.sh" --dry-run --plugin-dir="$PLUGIN_DIR"
+[ "$NEEDS_V0310_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.30.0-to-v0.31.0.sh" --dry-run --plugin-dir="$PLUGIN_DIR"
 ```
 
 A dry-run for a step whose prerequisite has not been applied yet may refuse with
@@ -1655,6 +1705,7 @@ completed.
 [ "$NEEDS_V0281_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.28.0-to-v0.28.1.sh" --yes --plugin-dir="$PLUGIN_DIR"
 [ "$NEEDS_V0290_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.28.1-to-v0.29.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
 [ "$NEEDS_V0300_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.29.0-to-v0.30.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
+[ "$NEEDS_V0310_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.30.0-to-v0.31.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
 ```
 
 Each script's verification block prints `X passed, Y failed`. Surface every
@@ -1665,6 +1716,33 @@ about missing artifacts from a NEWER version ("expected mid-chain") — that is
 normal, not a failure: a later migration in the chain installs them and the
 final step re-validates everything. Only treat a script as failed on a nonzero
 exit or a `✗` in its own verification block.
+
+**After the v0.31.0 step — two decisions that are the user's.** Only when
+`NEEDS_V0310_PATCH` was `yes` and its script ran. The script guesses nothing
+and switches nothing on, so ask, in ONE `AskUserQuestion` call (unattended:
+skip the call, keep both defaults, and say so in the summary):
+
+1. **The typecheck command.** The script added `run_typecheck` to
+   `espalier/hooks/pre-push-gate.sh` as a no-op (skip this question when it
+   logged the gate as SKIPPED, or the gate has no `run_build`). Look for the
+   repo's STANDALONE type check exactly as scout 1.5 does — a `typecheck` /
+   `type-check` / `check-types` manifest script, `tsc --noEmit`, `mypy`,
+   `pyright`, `go vet ./...`, `cargo check` — one that exists TODAY and is
+   not already the build command. Found one: offer it (`Use <command>` /
+   `Leave it a no-op` / other). Found none: say so and leave the no-op — a
+   stack whose build already type-checks needs nothing. On a yes, replace
+   ONLY the body line of `run_typecheck` with the command, then prove it:
+   `bash -n espalier/hooks/pre-push-gate.sh` and one
+   `. espalier/hooks/drift-helpers.sh && exit_gate .` whose `typecheck:` line
+   reads `exit 0`. A command that fails on the current tree goes back to the
+   user with its output — never leave the gate red on arrival.
+2. **CI and deploy verification.** Both are now opt-in and the script wrote
+   them `off`: a pipeline run stops waiting on CI at Stage 8 and stops
+   deploying at Stage 9; the Stage 7 full suite is what verifies a change.
+   Ask whether to keep either (`Leave both off` (default) / `Keep CI
+   verification on` / `Keep deploy verification on` / both). On a keep, set
+   that key's value to `on` in `espalier/.espalier-config` — edit the
+   existing line, never append a second one.
 
 **Outside install (v0.30.0+).** When `espalier/.espalier-config` carries
 `outside-root:`, the `espalier/` tree is a symlink into

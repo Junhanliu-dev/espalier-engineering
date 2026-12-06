@@ -229,6 +229,7 @@ make_gate() {
   mkdir -p "$dir/espalier/hooks"
   sed -e "s|{build_command}|true|g" \
       -e "s|{lint_command}|true|g" \
+      -e "s|{typecheck_command}|true|g" \
       -e "s|{test_command}|$test_cmd|g" \
       "$HOOKS_SRC/pre-push-gate.sh" > "$dir/espalier/hooks/pre-push-gate.sh"
   chmod +x "$dir/espalier/hooks/pre-push-gate.sh"
@@ -330,14 +331,14 @@ run_count_case "T5j explicit '0 passed' still blocks"    "echo '0 passed'"      
 run_count_case "T5k failing test command blocks"         "echo '1 failed'; false"          2
 
 # T5l: gate-template exit-code totals — the installed gate must have exactly the
-# 14 blocking `exit 2` statements (10 serial-path + 4 in the v0.22 parallel
-# section) and zero blocking `exit 1`.
+# 16 blocking `exit 2` statements (11 serial-path + 5 in the v0.22 parallel
+# section — v0.31 added the typecheck block to each) and zero blocking `exit 1`.
 TMP5=$(mktemp -d -t hooks-t5l.XXXX)
 make_repo "$TMP5"
 install_hooks "$TMP5"
 make_gate "$TMP5" "echo '3 passed'"
-assert "T5l installed gate has 14 'exit 2' sites" \
-  "[ \"\$(grep -c 'exit 2' '$TMP5/espalier/hooks/pre-push-gate.sh')\" = '14' ]"
+assert "T5l installed gate has 16 'exit 2' sites" \
+  "[ \"\$(grep -c 'exit 2' '$TMP5/espalier/hooks/pre-push-gate.sh')\" = '16' ]"
 assert "T5l2 installed gate has zero 'exit 1' sites" \
   "[ \"\$(grep -c 'exit 1' '$TMP5/espalier/hooks/pre-push-gate.sh')\" = '0' ]"
 
@@ -1016,6 +1017,7 @@ make_gate22() {  # dir build lint test — full three-command substitution
   mkdir -p "$dir/espalier/hooks"
   sed -e "s|{build_command}|$b|g" \
       -e "s|{lint_command}|$l|g" \
+      -e "s|{typecheck_command}|true|g" \
       -e "s|{test_command}|$t|g" \
       "$HOOKS_SRC/pre-push-gate.sh" > "$dir/espalier/hooks/pre-push-gate.sh"
   chmod +x "$dir/espalier/hooks/pre-push-gate.sh"
@@ -1539,8 +1541,8 @@ OUT=$( cd "$TMP23" && . espalier/hooks/drift-helpers.sh && exit_gate "$CH23"; ec
 sed 's/^  true$/  echo build-broken; false/' "$TMP23/espalier/hooks/pre-push-gate.sh" > "$TMP23/g.tmp" && mv "$TMP23/g.tmp" "$TMP23/espalier/hooks/pre-push-gate.sh"
 rm -f /tmp/.t23-tests-ran
 OUT2=$( cd "$TMP23" && . espalier/hooks/drift-helpers.sh && exit_gate "$CH23"; echo "rc=$?" )
-assert "23i exit_gate: green run prints build, lint, tests in order (rc 0); a red build prints the lint line and 'tests: skipped — build red' (rc 1) without running the tests" \
-  "[ \"\$(echo \"\$OUT\" | tr '\n' ' ')\" = 'build: exit 0 lint: exit 0 tests: exit 0 (full suite) rc=0 ' ] \
+assert "23i exit_gate: green run prints build, typecheck (none — the gate has no run_typecheck), lint, tests in order (rc 0); a red build prints the lint line and 'tests: skipped — build red' (rc 1) without running the tests" \
+  "[ \"\$(echo \"\$OUT\" | tr '\n' ' ')\" = 'build: exit 0 typecheck: none lint: exit 0 tests: exit 0 (full suite) rc=0 ' ] \
    && echo \"\$OUT2\" | grep -q '^build: exit 1 — log: ' && echo \"\$OUT2\" | grep -q '^lint: exit 0$' && echo \"\$OUT2\" | grep -q '^tests: skipped — build red$' && echo \"\$OUT2\" | grep -q 'rc=1' \
    && [ ! -f /tmp/.t23-tests-ran ]"
 rm -f /tmp/.t23-tests-ran
@@ -1549,11 +1551,11 @@ rm -f /tmp/.t23-tests-ran
 TMPH=$(mktemp -d -t hooks-t23h.XXXX)
 make_repo "$TMPH"
 mkdir -p "$TMPH/espalier/hooks"
-sed -e "s|{build_command}|touch $TMPH/.built; sleep 1|g" -e "s|{lint_command}|touch $TMPH/.linted|g" -e "s|{test_command}|echo '3 passed'|g" \
+sed -e "s|{build_command}|touch $TMPH/.built; sleep 1|g" -e "s|{lint_command}|touch $TMPH/.linted|g" -e "s|{typecheck_command}|true|g" -e "s|{test_command}|echo '3 passed'|g" \
     "$HOOKS_SRC/pre-push-gate.sh" > "$TMPH/espalier/hooks/pre-push-gate.sh"
 state_file "$TMPH" feat 2026-09-14-h 7 IN_PROGRESS
 ( cd "$TMPH" && bash espalier/hooks/pre-push-gate.sh >/dev/null 2>&1 ); RCH=$?
-sed -e "s|{build_command}|true|g" -e "s|{lint_command}|echo lint-broken; false|g" -e "s|{test_command}|echo '3 passed'|g" \
+sed -e "s|{build_command}|true|g" -e "s|{lint_command}|echo lint-broken; false|g" -e "s|{typecheck_command}|true|g" -e "s|{test_command}|echo '3 passed'|g" \
     "$HOOKS_SRC/pre-push-gate.sh" > "$TMPH/espalier/hooks/pre-push-gate.sh"
 ( cd "$TMPH" && bash espalier/hooks/pre-push-gate.sh >/dev/null 2>"$TMPH/err.txt" ); RCH2=$?
 assert "23j pre-push hook default: build and lint both ran (exit 0); a lint failure blocks with 'BLOCKED: Lint fails' + its output (exit 2); no gate_build_section / gate_lint_section left" \
@@ -1666,6 +1668,166 @@ assert "25b espalier-stats: no markers → 'none — no ceiling: markers in trac
   "echo \"\$OUT\" | grep -qF 'none — no ceiling: markers in tracked source' \
    && [ -z \"\$(cd \"$TMP25\" && git status --porcelain 2>/dev/null | grep -v '^??')\" ]"
 [ "$KEEP" != "yes" ] && rm -rf "$TMP25"
+
+# ─── T26: v0.31 local verification — typecheck job, full_gate, stage_opt, briefs, push hook ──
+echo "T26: v0.31 typecheck job, full_gate, stage_opt, brief sections, push hook"
+TMP26=$(mktemp -d -t hooks-t26.XXXX)
+make_repo "$TMP26"
+install_hooks "$TMP26"
+CH26="$TMP26/espalier/changes/feat/2026-12-07-v"; mkdir -p "$CH26" "$TMP26/bin" "$TMP26/src"
+# a fake `npm` on PATH: records its arguments, prints a count — so a scoped
+# run and a full run are told apart by what the runner was actually given.
+cat > "$TMP26/bin/npm" << 'NPM26'
+#!/bin/bash
+echo "$*" >> "$NPM26_LOG"
+echo "${NPM26_COUNT:-5} passed"
+NPM26
+chmod +x "$TMP26/bin/npm"
+gate26() {  # typecheck-body — a gate with four commands, the test runner scopable
+  cat > "$TMP26/espalier/hooks/pre-push-gate.sh" << G26
+#!/bin/bash
+run_build() {
+  true
+}
+run_lint() {
+  true
+}
+run_typecheck() {
+  $1
+}
+run_tests() {
+  npm test
+}
+G26
+}
+echo 'x' > "$TMP26/src/a.test.ts"
+printf '## Coding Report\n- Test files: src/a.test.ts\n' > "$CH26/coding-report.md"
+run26() {  # helper-call — run under the fake npm, print output + rc
+  ( cd "$TMP26" && PATH="$TMP26/bin:$PATH" NPM26_LOG="$TMP26/npm.log" NPM26_COUNT="${NPM26_COUNT:-5}" \
+      bash -c ". espalier/hooks/drift-helpers.sh; $1; echo \"rc=\$?\"" )
+}
+
+# 26a exit_gate: the typecheck job runs beside build and lint; a red typecheck is red, with its log, and tests still run
+gate26 'true'
+: > "$TMP26/npm.log"
+OUT=$( run26 'exit_gate espalier/changes/feat/2026-12-07-v' )
+ARGS_SCOPED=$(cat "$TMP26/npm.log")
+gate26 'echo type-broken; false'
+OUT2=$( run26 'exit_gate espalier/changes/feat/2026-12-07-v' )
+LOG26=$(echo "$OUT2" | sed -n 's/^typecheck: exit 1 — log: //p')
+assert "26a exit_gate: four job lines in order with 'typecheck: exit 0' (rc 0), the tests SCOPED to the report's file; a red typecheck → rc 1 with a log holding its output, tests still run; no verify-result.md written" \
+  "[ \"\$(echo \"\$OUT\" | tr '\n' ' ')\" = 'build: exit 0 typecheck: exit 0 lint: exit 0 tests: exit 0 (1 files) rc=0 ' ] \
+   && [ \"\$ARGS_SCOPED\" = 'test -- src/a.test.ts' ] \
+   && [ -n \"\$LOG26\" ] && grep -q 'type-broken' \"\$LOG26\" && echo \"\$OUT2\" | grep -q '^tests: exit 0' && echo \"\$OUT2\" | grep -q 'rc=1' \
+   && [ ! -f '$CH26/verify-result.md' ]"
+
+# 26b full_gate green: the WHOLE suite (no file arguments), counted, written to verify-result.md
+gate26 'true'
+: > "$TMP26/npm.log"
+OUT=$( run26 'full_gate espalier/changes/feat/2026-12-07-v' )
+ARGS_FULL=$(cat "$TMP26/npm.log")
+assert "26b full_gate: the runner gets NO file arguments (full suite, not the scoped run), 'tests: exit 0 (full suite, 5 counted)', rc 0; verify-result.md carries the commit, the four job lines and 'Result: PASS'" \
+  "[ \"\$ARGS_FULL\" = 'test' ] \
+   && [ \"\$(echo \"\$OUT\" | tr '\n' ' ')\" = 'build: exit 0 typecheck: exit 0 lint: exit 0 tests: exit 0 (full suite, 5 counted) rc=0 ' ] \
+   && grep -q '^- Verified: 20' '$CH26/verify-result.md' && grep -qE '^- Commit: [0-9a-f]{7,}$' '$CH26/verify-result.md' \
+   && grep -qx -- '- build: exit 0' '$CH26/verify-result.md' && grep -qx -- '- typecheck: exit 0' '$CH26/verify-result.md' \
+   && grep -qx -- '- lint: exit 0' '$CH26/verify-result.md' && grep -qx -- '- tests: exit 0 (full suite, 5 counted)' '$CH26/verify-result.md' \
+   && grep -qx -- '- Result: PASS' '$CH26/verify-result.md'"
+
+# 26c full_gate red paths: a red typecheck; a suite that passes with zero tests; an unparsable count is accepted
+gate26 'false'
+OUT=$( run26 'full_gate espalier/changes/feat/2026-12-07-v' )
+RES_RED=$(grep -c -- '^- Result: FAIL$' "$CH26/verify-result.md")
+gate26 'true'
+OUT2=$( NPM26_COUNT=0 run26 'full_gate espalier/changes/feat/2026-12-07-v' )
+RES_ZERO=$(grep -c -- '^- Result: FAIL$' "$CH26/verify-result.md")
+sed 's/^  npm test$/  echo all-good/' "$TMP26/espalier/hooks/pre-push-gate.sh" > "$TMP26/g.tmp" && mv "$TMP26/g.tmp" "$TMP26/espalier/hooks/pre-push-gate.sh"
+OUT3=$( run26 'full_gate espalier/changes/feat/2026-12-07-v' )
+assert "26c full_gate: a red typecheck → rc 1 + 'Result: FAIL'; exit 0 with 0 tests counted → rc 1 + FAIL (the push gate's count rule); an unparsable count → accepted on exit code, rc 0 + PASS" \
+  "echo \"\$OUT\" | grep -q '^typecheck: exit 1 — log: ' && echo \"\$OUT\" | grep -q 'rc=1' && [ '$RES_RED' = 1 ] \
+   && echo \"\$OUT2\" | grep -q '^tests: exit 0 but 0 tests counted (full suite) — log: ' && echo \"\$OUT2\" | grep -q 'rc=1' && [ '$RES_ZERO' = 1 ] \
+   && echo \"\$OUT3\" | grep -q '^tests: exit 0 (full suite, count unparsed)$' && echo \"\$OUT3\" | grep -q 'rc=0' && grep -qx -- '- Result: PASS' '$CH26/verify-result.md'"
+
+# 26d full_gate when the helper cannot read the gate: exit 2 / 3, nothing written — and 26c's PASS result must not survive; a red build skips the tests
+PRE26=no; grep -qx -- '- Result: PASS' "$CH26/verify-result.md" && PRE26=yes
+cp "$TMP26/espalier/hooks/pre-push-gate.sh" "$TMP26/gate.keep"
+sed '/^run_lint()/,/^}/d' "$TMP26/gate.keep" > "$TMP26/espalier/hooks/pre-push-gate.sh"
+OUT=$( run26 'full_gate espalier/changes/feat/2026-12-07-v' )
+printf '#!/bin/bash\n# greenfield placeholder — real gate is written by /espalier-init Pass 2\nexit 0\n' > "$TMP26/espalier/hooks/pre-push-gate.sh"
+OUT2=$( run26 'full_gate espalier/changes/feat/2026-12-07-v' )
+W26=no; [ -f "$CH26/verify-result.md" ] && W26=yes
+sed 's/^  true$/  echo build-broken; false/' "$TMP26/gate.keep" | awk '/build-broken/ && seen++ { sub(/echo build-broken; false/, "true") } { print }' > "$TMP26/espalier/hooks/pre-push-gate.sh"
+OUT3=$( run26 'full_gate espalier/changes/feat/2026-12-07-v' )
+assert "26d full_gate: exit 2 naming the missing run_lint and exit 3 on the placeholder gate, nothing written either time and the earlier PASS result removed; a red build → 'tests: skipped — build red', rc 1, FAIL" \
+  "echo \"\$OUT\" | grep -q 'full_gate: run_lint not found / not parseable' && echo \"\$OUT\" | grep -q 'rc=2' \
+   && echo \"\$OUT2\" | grep -q 'full_gate: no gate yet' && echo \"\$OUT2\" | grep -q 'rc=3' && [ '$PRE26' = yes ] && [ '$W26' = no ] \
+   && echo \"\$OUT3\" | grep -q '^build: exit 1 — log: ' && echo \"\$OUT3\" | grep -q '^tests: skipped — build red$' && echo \"\$OUT3\" | grep -q 'rc=1' \
+   && grep -qx -- '- Result: FAIL' '$CH26/verify-result.md'"
+
+# 26e stage_opt: on only for an explicit on / yes / true; everything else — absent file, absent key, a comment, any other word — is off
+OUT_ABSENT=$( cd "$TMP26" && . espalier/hooks/drift-helpers.sh && echo "$(stage_opt ci-verify)/$(stage_opt deploy-verify)" )
+printf '# ci-verify: on\nci-verify: on\ndeploy-verify:   YES  \nmax-code-rounds: 3\n' > "$TMP26/espalier/.espalier-config"
+OUT_ON=$( cd "$TMP26" && . espalier/hooks/drift-helpers.sh && echo "$(stage_opt ci-verify)/$(stage_opt deploy-verify)" )
+printf '# ci-verify: on\nci-verify: maybe\ndeploy-verify: off\n' > "$TMP26/espalier/.espalier-config"
+OUT_OFF=$( cd "$TMP26" && . espalier/hooks/drift-helpers.sh && echo "$(stage_opt ci-verify)/$(stage_opt deploy-verify)/$(stage_opt max-code-rounds)" )
+printf 'ci-verify: on  # we want CI\ndeploy-verify: "on"\n' > "$TMP26/espalier/.espalier-config"
+OUT_CMT=$( cd "$TMP26" && . espalier/hooks/drift-helpers.sh && echo "$(stage_opt ci-verify)/$(stage_opt deploy-verify)" )
+printf 'ci-verify: off # on\r\ndeploy-verify: on\r\n' > "$TMP26/espalier/.espalier-config"
+OUT_CRLF=$( cd "$TMP26" && . espalier/hooks/drift-helpers.sh && echo "$(stage_opt ci-verify)/$(stage_opt deploy-verify)" )
+printf 'ci-verify: true\n' > "$TMP26/espalier/.espalier-config"
+OUT_TRUE=$( cd "$TMP26/src" && . ../espalier/hooks/drift-helpers.sh && echo "$(stage_opt ci-verify)/$(stage_opt deploy-verify)" )
+assert "26e stage_opt: no config → off/off; 'on' and a padded 'YES' → on/on; a commented key, 'maybe' and 'off' → off; 'true' → on, an absent key beside it off, from any cwd; a trailing comment and quotes are not part of the value ('on  # note' and '\"on\"' → on; 'off # on' → off; CRLF tolerated)" \
+  "[ '$OUT_ABSENT' = 'off/off' ] && [ '$OUT_ON' = 'on/on' ] && [ '$OUT_OFF' = 'off/off/off' ] && [ '$OUT_TRUE' = 'on/off' ] && [ '$OUT_CMT' = 'on/on' ] && [ '$OUT_CRLF' = 'off/on' ]"
+rm -f "$TMP26/espalier/.espalier-config"
+
+# 26f the briefs carry the full-suite result: delivery_brief and simple_brief copy the verify-result.md lines; 'none' without the file
+cp "$TMP26/gate.keep" "$TMP26/espalier/hooks/pre-push-gate.sh"
+run26 'full_gate espalier/changes/feat/2026-12-07-v' >/dev/null
+printf '### 1. Requirement Summary\n- What: v\n### 2. Acceptance Criteria\n- [ ] AC1\n' > "$CH26/requirements.md"
+state_file "$TMP26" feat 2026-12-07-v 10 IN_PROGRESS
+( cd "$TMP26" && . espalier/hooks/drift-helpers.sh && delivery_brief feat 2026-12-07-v >/dev/null && simple_brief espalier/changes/feat/2026-12-07-v >/dev/null )
+SEC26=$( cd "$TMP26" && . espalier/hooks/drift-helpers.sh && _md_section "$CH26/delivery-brief.md" '## Local verification (full suite, before the PRs opened)' )
+SIM26=$( cd "$TMP26" && . espalier/hooks/drift-helpers.sh && _md_section "$CH26/simple-brief.md" "## Local verification (full suite — the Final Gate's full_gate)" )
+rm -f "$CH26/verify-result.md"
+( cd "$TMP26" && . espalier/hooks/drift-helpers.sh && delivery_brief feat 2026-12-07-v >/dev/null && simple_brief espalier/changes/feat/2026-12-07-v >/dev/null )
+SEC26N=$( cd "$TMP26" && . espalier/hooks/drift-helpers.sh && _md_section "$CH26/delivery-brief.md" '## Local verification (full suite, before the PRs opened)' | grep -v '^$' )
+SIM26N=$( cd "$TMP26" && . espalier/hooks/drift-helpers.sh && _md_section "$CH26/simple-brief.md" "## Local verification (full suite — the Final Gate's full_gate)" | grep -v '^$' )
+assert "26f delivery_brief and simple_brief: a 'Local verification' section with the result's Verified / Commit / four job lines / Result; 'none' when no full suite ran; the CI-and-deploy section still present" \
+  "echo \"\$SEC26\" | grep -qx -- '- Result: PASS' && echo \"\$SEC26\" | grep -qx -- '- typecheck: exit 0' && echo \"\$SEC26\" | grep -q '^- tests: exit 0 (full suite' && echo \"\$SEC26\" | grep -q '^- Verified: ' \
+   && echo \"\$SIM26\" | grep -qx -- '- Result: PASS' && echo \"\$SIM26\" | grep -qx -- '- lint: exit 0' \
+   && [ \"\$SEC26N\" = 'none' ] && [ \"\$SIM26N\" = 'none' ] \
+   && grep -q '^## CI and deploy (opt-in' '$CH26/delivery-brief.md' && grep -qx -- '- ci-result.md: none' '$CH26/delivery-brief.md'"
+[ "$KEEP" != "yes" ] && rm -rf "$TMP26"
+
+# 26g push hook: typecheck is a fourth blocking job — default mode and hook-parallel-gates: yes; a gate with no run_typecheck (pre-v0.31) still passes
+TMPY=$(mktemp -d -t hooks-t26h.XXXX)
+make_repo "$TMPY"
+mkdir -p "$TMPY/espalier/hooks"
+gate26h() {  # typecheck-command
+  sed -e "s|{build_command}|true|g" -e "s|{lint_command}|true|g" -e "s|{typecheck_command}|$1|g" -e "s|{test_command}|echo '3 passed'|g" \
+      "$HOOKS_SRC/pre-push-gate.sh" > "$TMPY/espalier/hooks/pre-push-gate.sh"
+}
+state_file "$TMPY" feat 2026-12-07-h 7 IN_PROGRESS
+gate26h "touch $TMPY/.typed"
+( cd "$TMPY" && bash espalier/hooks/pre-push-gate.sh >/dev/null 2>&1 ); RCY=$?
+gate26h "echo type-broken; false"
+( cd "$TMPY" && bash espalier/hooks/pre-push-gate.sh >/dev/null 2>"$TMPY/err.txt" ); RCY2=$?
+printf 'hook-parallel-gates: yes\n' > "$TMPY/espalier/.espalier-config"
+( cd "$TMPY" && bash espalier/hooks/pre-push-gate.sh >/dev/null 2>"$TMPY/err-par.txt" ); RCY3=$?
+gate26h "touch $TMPY/.typed-par"
+( cd "$TMPY" && bash espalier/hooks/pre-push-gate.sh >/dev/null 2>&1 ); RCY4=$?
+# a pre-v0.31 gate: the function definition absent, the sections current
+awk '/^run_typecheck\(\) \{/ { skip = 1 } skip { if ($0 == "}") skip = 0; next } { print }' "$TMPY/espalier/hooks/pre-push-gate.sh" > "$TMPY/g.tmp" && mv "$TMPY/g.tmp" "$TMPY/espalier/hooks/pre-push-gate.sh"
+( cd "$TMPY" && bash espalier/hooks/pre-push-gate.sh >/dev/null 2>&1 ); RCY5=$?
+rm -f "$TMPY/espalier/.espalier-config"
+( cd "$TMPY" && bash espalier/hooks/pre-push-gate.sh >/dev/null 2>&1 ); RCY6=$?
+assert "26g pre-push hook: the typecheck ran (exit 0); a typecheck failure blocks with 'BLOCKED: Typecheck fails' + its output (exit 2) in the default mode AND under hook-parallel-gates: yes; it runs in the parallel section too; a gate with no run_typecheck passes in both modes" \
+  "[ $RCY -eq 0 ] && [ -f '$TMPY/.typed' ] \
+   && [ $RCY2 -eq 2 ] && grep -q 'BLOCKED: Typecheck fails' '$TMPY/err.txt' && grep -q 'type-broken' '$TMPY/err.txt' \
+   && [ $RCY3 -eq 2 ] && grep -q 'BLOCKED: Typecheck fails' '$TMPY/err-par.txt' && grep -q 'type-broken' '$TMPY/err-par.txt' \
+   && [ $RCY4 -eq 0 ] && [ -f '$TMPY/.typed-par' ] \
+   && ! grep -q '^run_typecheck()' '$TMPY/espalier/hooks/pre-push-gate.sh' && [ $RCY5 -eq 0 ] && [ $RCY6 -eq 0 ]"
+[ "$KEEP" != "yes" ] && rm -rf "$TMPY"
 
 # ─── Summary ──────────────────────────────────────────────────────────────
 echo ""

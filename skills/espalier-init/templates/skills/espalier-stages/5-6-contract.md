@@ -52,7 +52,7 @@ decides empty vs non-empty.
        your coding report fresh to coding-report.md — the earlier report
        is in coding-log/."
   2. (Gap path) Re-run the Stage 3 exit gate (`exit_gate`,
-     `stages/3-coding.md` — build + lint + scoped test run; the contract
+     `stages/3-coding.md` — build + typecheck + lint + scoped test run; the contract
      tests must build and PASS before anyone reviews them).
   3. **Contract delta review (Stage 6):** ONE `harness-reviewer` spawn,
      alone in its message, its prompt's first line `CONTRACT DELTA REVIEW:

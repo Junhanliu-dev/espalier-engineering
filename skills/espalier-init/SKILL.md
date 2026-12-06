@@ -293,7 +293,7 @@ turns on "Require review from Code Owners" branch protection.
 ### Post-discovery confirm — parallel push-gate sections (conditional)
 
 This one is asked AFTER Phase 1, not in Phase 0 — it depends on what
-discovery finds. If DISCOVERY.ci_checks' three commands (build / lint /
+discovery finds. If DISCOVERY.ci_checks' commands (build / typecheck / lint /
 test) are plainly INDEPENDENT (each runs standalone; tests do not consume a
 prebuilt artifact — most test runners self-build), ask ONE quick
 `AskUserQuestion` (fold it into the no-evidence follow-up batch when one
@@ -453,7 +453,7 @@ Issue ONE message with parallel Write calls, all sourcing from `DISCOVERY`:
 - `espalier/wiki/external-services.md`        ← DISCOVERY.external_services (scout 1.10)
 
 **Hooks with placeholders** (2 files):
-- `espalier/hooks/pre-push-gate.sh`           ← `hook-templates/pre-push-gate.sh`, swap `{build_command}`/`{lint_command}`/`{test_command}` from DISCOVERY.ci_checks. Each is substituted into a FUNCTION BODY (`run_build`/`run_lint`/`run_tests`), so a value may be a single command OR a multi-line block — a repo needing several suites (one per container in a Docker-first stack, one per workspace in a monorepo) writes them all here. A block MUST return non-zero if ANY step fails: join with `&&`, or end each step with `|| return 1`. A `null` ci_checks key is substituted, never guessed: build/lint → `true  # no <kind> command discovered at init` (the gate skips that check cleanly); test → `echo 'no test command discovered at init — refresh espalier/hooks/pre-push-gate.sh via /espalier-prune once tests exist' && false` (the tests-required gate fails closed with an actionable message instead of an invented command's confusing error)
+- `espalier/hooks/pre-push-gate.sh`           ← `hook-templates/pre-push-gate.sh`, swap `{build_command}`/`{lint_command}`/`{typecheck_command}`/`{test_command}` from DISCOVERY.ci_checks. Each is substituted into a FUNCTION BODY (`run_build`/`run_lint`/`run_typecheck`/`run_tests`), so a value may be a single command OR a multi-line block — a repo needing several suites (one per container in a Docker-first stack, one per workspace in a monorepo) writes them all here. A block MUST return non-zero if ANY step fails: join with `&&`, or end each step with `|| return 1`. A `null` ci_checks key is substituted, never guessed: build/lint/typecheck → `true  # no <kind> command discovered at init` (the gate skips that check cleanly); test → `echo 'no test command discovered at init — refresh espalier/hooks/pre-push-gate.sh via /espalier-prune once tests exist' && false` (the tests-required gate fails closed with an actionable message instead of an invented command's confusing error)
 - `espalier/hooks/check-layer-boundaries.sh`  ← `hook-templates/check-layer-boundaries-<LANG_CHOICE>.sh` (LANG_CHOICE is the Phase 1 language token — one of `typescript|python|go|unsupported`; recorded once at discovery, substituted literally, never a live shell variable). Rewrite the `case` block from DISCOVERY.layers. The adapted script MUST keep the PostToolUse exit-code contract from the template: violations exit 2 with the message on stderr; exit 0 otherwise (exit 1 would be invisible to Claude Code). If LANG_CHOICE = `unsupported`, skip this Write — bootstrap emits a no-op hook itself.
 
 **Then per-layer specs (parallel scout batch + Write batch):**

@@ -247,12 +247,19 @@ Also look for deploy configuration: deploy workflows/jobs, Procfile, Dockerfile 
 compose/k8s manifests, fly.toml, vercel.json, serverless.yml — and any health/
 readiness endpoint the app exposes (grep routes for /health, /healthz, /ready,
 /ping). Deploy discovery is OPTIONAL — when the repo has no deploy config, set
-"deploy": null (do NOT invent one; Stage 9 records a clean skip).
+"deploy": null (do NOT invent one; Stage 9 records a clean skip — it is
+opt-in either way: `deploy-verify: on` in espalier/.espalier-config).
 
 ci_checks values must be commands that exist TODAY (verified in a manifest
 script, Makefile target, or CI step). A kind with no command — no lint
 configured, no build step, no test runner — is null, never guessed: an
 invented command lands in the pre-push gate and blocks every push.
+
+`typecheck` is the repo's STANDALONE type check, when it has one that is not
+already its build: a `typecheck` / `type-check` / `check-types` manifest
+script, `tsc --noEmit`, `mypy`, `pyright`, `go vet ./...`, `cargo check`.
+A stack whose build command already type-checks (a compiler whose build IS
+the check) gets null — never the build command twice.
 
 Return JSON ONLY:
 {
@@ -264,6 +271,7 @@ Return JSON ONLY:
     "ci_checks": {
       "build": "<exact command, e.g. 'npm run build'> | null",
       "lint": "<exact command> | null",
+      "typecheck": "<exact command, e.g. 'npx tsc --noEmit'> | null",
       "test": "<exact command> | null"
     },
     "deploy": {
@@ -278,9 +286,10 @@ Return JSON ONLY:
 ```
 
 `deploy` is `null` when no deploy config exists — never guessed. Same rule per
-`ci_checks` key: a repo with no lint (or no build step, or no test runner) gets
-`null` for that key, never an invented command — Phase 2 substitutes a clean
-no-op (build/lint) or an actionable fail-closed stub (test) into the push gate.
+`ci_checks` key: a repo with no lint (or no build step, no standalone type
+check, or no test runner) gets `null` for that key, never an invented command —
+Phase 2 substitutes a clean no-op (build/lint/typecheck) or an actionable
+fail-closed stub (test) into the push gate.
 
 ### Call 6 — scout (1.6 unwritten rules)
 
@@ -458,7 +467,7 @@ DISCOVERY = {
   architecture: { layers, boundary_table },               // from 1.2
   coding: { naming, error_handling, async_pattern, ... }, // from 1.3
   testing: { framework, assertion_style, ... },           // from 1.4
-  ci_checks: { build, lint, test },                       // from 1.5
+  ci_checks: { build, lint, typecheck, test },            // from 1.5
   deploy: { mechanism, command, health_check, environment } | null,  // from 1.5 (null = no deploy config)
   invariants, anti_patterns,                              // from 1.6
   best_practices: { recommendations, divergences },       // from 1.7

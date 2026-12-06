@@ -1,5 +1,81 @@
 # Changelog
 
+## 0.31.0 — 2026-12-07
+
+Minor: **local verification.** The check a human review waits on moves from
+CI to the machine the pipeline runs on. This release CHANGES a default: CI
+and deploy verification become opt-in. Every review gate, rubric, verdict
+sentinel, round cap and escalation path is unchanged.
+
+- **The full suite, before anything is pushed.** Stage 7 — in `/espalier` and
+  `/espalier-fix` — now STARTS with `full_gate` (drift-helpers.sh): the
+  installed gate's build, typecheck and lint as concurrent jobs, then EVERY
+  test. Until now the only whole-suite run before a pull request opened was
+  the push hook, whose output is invisible on success and which nothing
+  recorded; the coder's `exit_gate` runs the tests the change touched.
+  - Red → nothing is committed, projected or pushed: back to Stage 3 under
+    the Rollback Rules, the fix re-certified by a full Stage 4 panel round,
+    and Stage 7 starts again at the suite. A failure the change did not cause
+    is the human's call; the pipeline never pushes past it.
+  - The result is a record: `verify-result.md` in the change folder (the
+    commit, one line per job, `- Result: PASS|FAIL`), a
+    `| 7 | VERIFIED | … |` Stage History row, and a `## Local verification`
+    section in the Stage 10 delivery brief.
+  - `full_gate` applies the push gate's own count rule (a parsable count of 0
+    is red; an unparsable count is accepted on exit code) and shares one
+    runner with `exit_gate`, so the two cannot drift. Exit codes as
+    `exit_gate`: 0 green, 1 red, 2 / 3 "helper unavailable — gate by hand".
+  - The push hook is unchanged in role: it re-runs the same commands when the
+    push fires. That second run is the backstop, and it is the cost of this
+    design — two full-suite runs per change.
+  - `--simple`: the Final Gate runs `full_gate` in place of its whole-tree
+    `exit_gate`, and `simple_brief` carries the result — the diff a human is
+    left to review has passed the full suite.
+- **Typecheck is a fourth gate command.** `run_typecheck` sits beside
+  `run_build` / `run_lint` / `run_tests` in `pre-push-gate.sh`, substituted
+  from a new `ci_checks.typecheck` that scout 1.5 discovers: the repo's
+  STANDALONE type check (`tsc --noEmit`, `mypy`, `pyright`, `go vet`,
+  `cargo check`, a `typecheck` manifest script) when it is not already the
+  build. Null — a stack whose build is the check, or a repo with none — is a
+  clean no-op, never a guessed command. The push hook runs it concurrently
+  with build and lint (and in the `hook-parallel-gates: yes` section) and
+  blocks with `BLOCKED: Typecheck fails`; `exit_gate` and `full_gate` print a
+  `typecheck:` line. A gate that predates v0.31 and was not migrated has no
+  `run_typecheck`: the hook treats it as nothing to check and the helpers
+  print `typecheck: none`.
+- **CI and deploy verification are opt-in.** Stage 8 runs only with
+  `ci-verify: on` and Stage 9 only with `deploy-verify: on` in
+  `espalier/.espalier-config` (`stage_opt KEY` reads them; only an explicit
+  on / yes / true is on). Off or absent — the default for fresh installs, and
+  what the migration writes — records `| 8 | SKIPPED | … | ci-verify off |`
+  and `| 9 | SKIPPED | … | deploy-verify off |`. The eleven stage headings
+  are untouched, so `pre-push-gate.sh`, `espalier-stats.sh` and `maprun.py`
+  parse as before. The approval gate asks the deploy question only when
+  `deploy-verify` is on. Stage 9 already skipped itself when no deploy was
+  discovered; it now also skips when one was, unless the repo asks. The
+  repo's own CI still runs on the pull request — the pipeline just no longer
+  waits for it. The fix lane never had Stages 8 / 9; its Stage 7 suite is now
+  the only whole-tree check it gets, which is the point.
+- **Migration #42** (`scripts/migrate-v0.30.0-to-v0.31.0.sh`). Pure-copy
+  refresh of `pipeline.md`, the espalier router, five stage files, the
+  espalier-fix and espalier-prune SKILLs, `drift-helpers.sh` and
+  `.scout-prompts.md`. An anchored
+  edit of the installed `pre-push-gate.sh` — never copied, it carries the
+  install's own commands — inserts `run_typecheck` as a no-op, replaces the
+  two section functions and their comments from the template, and leaves the
+  discovered build / lint / test bodies alone: a stock v0.30 gate ends
+  byte-identical to a fresh one. A customised gate is skipped with a record,
+  never mangled. The two config keys are appended `off`; a value already
+  there stays. **An existing install stops waiting on CI and stops deploying
+  after this step** — the script says so in its preview, its prompt and its
+  summary, and `/espalier-migrate` then asks the two questions the script
+  cannot answer: which command is the typecheck (found the scout's way,
+  proved by running it once), and whether to keep either stage on.
+- **Validation:** one new check, 73 `local-verify` (the helpers, both lanes'
+  `full_gate` call, the opt-in read, and a substituted `run_typecheck` on a
+  real gate — or the migration's skip record). Totals 63 / 68 / 73.
+  `references/validation.md` also gains the rows for 71 and 72 it was missing.
+
 ## 0.30.0 — 2026-10-20
 
 Minor: **the human-review lane and the outside install.** Two independent,

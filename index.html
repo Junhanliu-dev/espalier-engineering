@@ -1555,7 +1555,7 @@ footer {
           <div class="pipe-cmd">/espalier <span class="arg">&lt;requirement&gt;</span></div>
           <div class="pipe-title" style="margin-top:8px">Full 10-stage pipeline</div>
         </div>
-        <div class="pipe-desc">For features, refactors, and large fixes. Requirement → reqs review → coding <em>with tests</em> (sub-agent) → two-agent panel review of code + tests → security contract phase (or SKIPPED on a non-sensitive change) → push → CI verify → deploy verify → user confirmation. <code style="font-family:var(--f-mono);color:var(--vine);font-size:13px">test-mode: serial</code> restores the pre-fold flow.</div>
+        <div class="pipe-desc">For features, refactors, and large fixes. Requirement → reqs review → coding <em>with tests</em> (sub-agent) → two-agent panel review of code + tests → security contract phase (or SKIPPED on a non-sensitive change) → the full local suite (build, typecheck, lint, every test) → push → CI verify and deploy verify (both opt-in) → user confirmation. <code style="font-family:var(--f-mono);color:var(--vine);font-size:13px">test-mode: serial</code> restores the pre-fold flow.</div>
       </div>
       <div class="pipe-stages">
         <svg viewBox="0 0 1000 140" xmlns="http://www.w3.org/2000/svg">
@@ -1602,16 +1602,19 @@ footer {
               <circle r="5" fill="#c9a961"/>
               <text y="-12" fill="#c9a961">07</text>
               <text y="20" fill="#e8e4d8">push</text>
+              <text y="32" font-size="7" fill="#8fb288">full suite first</text>
             </g>
             <g transform="translate(710,70)">
               <circle r="5" fill="#c9a961"/>
               <text y="-12" fill="#c9a961">08</text>
               <text y="20" fill="#e8e4d8">CI verify</text>
+              <text y="32" font-size="7" fill="#8fb288">opt-in</text>
             </g>
             <g transform="translate(800,70)">
               <circle r="5" fill="#c9a961"/>
               <text y="-12" fill="#c9a961">09</text>
               <text y="20" fill="#e8e4d8">deploy verify</text>
+              <text y="32" font-size="7" fill="#8fb288">opt-in</text>
             </g>
             <g transform="translate(900,70)">
               <circle r="6" fill="#8fb288"/>

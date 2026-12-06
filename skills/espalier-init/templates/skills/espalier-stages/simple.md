@@ -208,9 +208,16 @@ Then, in ONE bash with no agent in flight:
 ```bash
 . espalier/hooks/drift-helpers.sh
 DIR="espalier/.simple/${SLUG}"
-exit_gate "$DIR"            # the whole tree, once more — green required; red → back to the coder (Stage 3 exit-gate path), never to the human
+full_gate "$DIR"            # the FULL suite — build, typecheck, lint, every test; writes $DIR/verify-result.md. Green required; red → back to the coder (Stage 3 exit-gate path), never to the human
 simple_brief "$DIR"         # writes $DIR/simple-brief.md, prints its path + one count line
 ```
+
+`full_gate` exit `2` / `3` is "helper unavailable" (a customised gate missing
+a `run_*` function; the greenfield placeholder), never red and never green:
+run the discovered build, typecheck, lint and the FULL test command by hand
+from `espalier/rules/development-process.md`, hold the same green-required
+rule, and say in the Final Gate presentation that the suite was run by hand —
+no `verify-result.md` exists, so the brief's section reads `none`.
 
 `simple_brief` ASSEMBLES, never authors: the requirement summary and
 acceptance criteria from `requirements.md`; the files changed from
@@ -220,13 +227,15 @@ Test files` lines; every `- Commit:` suggested subject from the current
 report and `coding-log/` (the human's commit messages, ready to use); the
 `### Deviations` block (or `none`); the review record's last `VERDICT:`
 line; the fix lane's last `- REGRESSION_VERIFIED:` line when present; the
+`full_gate` job lines from `verify-result.md`; the
 ROUND / HANDOFF / BLOCKED / ESCALATED / RESUMED rows of the Stage History.
 A section with no source is one `none` line.
 
 Present the brief, then ask with `AskUserQuestion` — exactly three options:
 
 ```
-Review passed and the exit gate is green. The change is in your working
+Review passed and the full suite (build, typecheck, lint, every test) is
+green. The change is in your working
 tree, uncommitted; espalier/.simple/{slug}/ holds the run's records.
 
 Options:
@@ -246,7 +255,7 @@ Options:
 - **Request Changes** → the user's note becomes a `FIX ROUND {n}:` coder
   prompt (it counts against `max-code-rounds` — check the cap BEFORE the
   spawn exactly as Stage 4 does; at the cap escalate instead), then one
-  reviewer round (Stage 4 above), then the exit gate + brief + this
+  reviewer round (Stage 4 above), then the full suite + brief + this
   question again. Row: `| 7 | CHANGES REQUESTED | {ts} | {≤80 chars of the note} |`.
 - **Abort**, or an escalation at the round cap anywhere in the run →
   `- Status: ABORTED` (`ESCALATED`), the matching Stage History row, and

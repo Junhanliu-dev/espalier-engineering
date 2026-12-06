@@ -332,7 +332,8 @@ interactivity_mode() {
 
 # --- v0.25 context helpers ---------------------------------------------------
 # report_archive · contract_extract · req_shape_check · grep_only_files ·
-# scoped_docs · rule_bullets · contract_drift_lines · exit_gate.
+# scoped_docs · rule_bullets · contract_drift_lines · exit_gate · full_gate ·
+# stage_opt.
 # awk / find / wc only — mawk-safe (no {n,m} intervals), BSD-safe (no find
 # -printf), and no unquoted word-splitting (an orchestrator may source this
 # file under zsh). None of them refuses on size: they move, extract, list, run.
@@ -602,42 +603,67 @@ EOF
 }
 
 # exit_gate DIR [TEST_FILE…] — the Stage 3 exit gate as one call: the
-# installed gate's run_build and run_lint as two concurrent jobs (per-pid
-# waits, each job's output to its own temp file), then — as soon as the
-# build is green, while lint may still be running — run_tests scoped to
-# TEST_FILE… (or to the coding report's listed test files when none are
-# given; the full suite when the runner is not path-scopable). The commands
-# have one source — the function bodies init substituted into
+# installed gate's run_build, run_typecheck and run_lint as concurrent jobs
+# (per-pid waits, each job's output to its own temp file), then — as soon as
+# the build is green, while the others may still be running — run_tests
+# scoped to TEST_FILE… (or to the coding report's listed test files when none
+# are given; the full suite when the runner is not path-scopable). The
+# commands have one source — the function bodies init substituted into
 # espalier/hooks/pre-push-gate.sh — each extracted by brace depth, checked
-# with `bash -n`, and run in a subshell from the repo root. Prints one line
-# per job (`build: exit 0`, `lint: exit 0`, `tests: exit 0 (12 files)`) plus
-# the log path of any failure. Exit codes are the contract:
+# with `bash -n`, and run in a subshell from the repo root. A gate that
+# predates v0.31 has no run_typecheck: that job is reported `typecheck: none`
+# and never fails. Prints one line per job (`build: exit 0`,
+# `typecheck: exit 0`, `lint: exit 0`, `tests: exit 0 (12 files)`) plus the
+# log path of any failure. Exit codes are the contract:
 #   0 green · 1 a gate job failed (red — re-spawn the coder with its log)
 #   2 a run_* function is missing or unparseable — gate by hand as before
 #   3 the greenfield placeholder gate — no gate yet, gate by hand
 # Only exit 1 is a red gate; 2 and 3 mean "helper unavailable", never red.
-exit_gate() {
+exit_gate() { _gate_run exit_gate "$@"; }
+
+# full_gate DIR — the whole-tree verification a human review waits on
+# (v0.31): the same jobs as exit_gate with run_tests UNSCOPED — the full
+# suite, always — and the push gate's own count rule (a parsable count of 0
+# is red; an unparsable count is accepted on exit code). Writes
+# DIR/verify-result.md (overwritten each run: the commit, one line per job,
+# `- Result: PASS|FAIL`) and prints the same job lines. Same exit codes as
+# exit_gate; on 2 / 3 nothing is written and any earlier result is removed.
+full_gate() { _gate_run full_gate "$@"; }
+
+# _gate_run exit_gate|full_gate DIR [TEST_FILE…] — the one runner behind both.
+_gate_run() {
+  local mode="$1"; shift
   local dir="${1:-.}"; [ $# -gt 0 ] && shift
   local gate="$_DS_ROOT/espalier/hooks/pre-push-gate.sh"
-  local name def def_b="" def_l="" def_t="" tmpd pid_b pid_l rc_b rc_l rc_t=0 t scoped nfiles
+  local name def def_b="" def_y="" def_l="" def_t="" tmpd pid_b pid_y pid_l rc_b rc_y=0 rc_l rc_t=0 t scoped nfiles
+  local l_b l_y l_l l_t count rc=0
+  # A result from an earlier run must not outlive this one: on exit 2 / 3
+  # nothing is written, and a stale `- Result: PASS` would read as current.
+  [ "$mode" = full_gate ] && rm -f "$dir/verify-result.md"
   if [ -f "$_DS_ROOT/espalier/.greenfield" ] \
      || { [ -f "$gate" ] && ! grep -q '^run_build()' "$gate" && grep -q 'greenfield placeholder' "$gate"; }; then
-    echo "exit_gate: no gate yet; run build/lint by hand from development-process.md"
+    echo "$mode: no gate yet; run build/lint by hand from development-process.md"
     return 3
   fi
   if [ ! -f "$gate" ]; then
-    echo "exit_gate: espalier/hooks/pre-push-gate.sh not found — run the gate by hand as before"
+    echo "$mode: espalier/hooks/pre-push-gate.sh not found — run the gate by hand as before"
     return 2
   fi
   for name in run_build run_lint run_tests; do
     def=$(_gate_fn_def "$gate" "$name")
     if [ -z "$def" ] || ! printf '%s\n' "$def" | bash -n 2>/dev/null; then
-      echo "exit_gate: $name not found / not parseable in espalier/hooks/pre-push-gate.sh — run the gate by hand as before"
+      echo "$mode: $name not found / not parseable in espalier/hooks/pre-push-gate.sh — run the gate by hand as before"
       return 2
     fi
     case "$name" in run_build) def_b=$def ;; run_lint) def_l=$def ;; run_tests) def_t=$def ;; esac
   done
-  if [ $# -eq 0 ]; then
+  # run_typecheck is optional: absent on a pre-v0.31 gate, and then no job.
+  def_y=$(_gate_fn_def "$gate" run_typecheck)
+  if [ -n "$def_y" ] && ! printf '%s\n' "$def_y" | bash -n 2>/dev/null; then
+    echo "$mode: run_typecheck not parseable in espalier/hooks/pre-push-gate.sh — run the gate by hand as before"
+    return 2
+  fi
+  if [ "$mode" = exit_gate ] && [ $# -eq 0 ]; then
     while IFS= read -r t; do [ -n "$t" ] && set -- "$@" "$t"; done <<EOF
 $(_gate_test_files "$dir")
 EOF
@@ -645,29 +671,74 @@ EOF
   nfiles=$#
   tmpd=$(mktemp -d "${TMPDIR:-/tmp}/exit-gate.XXXXXX") || return 2
   ( cd "$_DS_ROOT" && eval "$def_b" && run_build ) > "$tmpd/build.log" 2>&1 & pid_b=$!
+  if [ -n "$def_y" ]; then
+    ( cd "$_DS_ROOT" && eval "$def_y" && run_typecheck ) > "$tmpd/typecheck.log" 2>&1 & pid_y=$!
+  fi
   ( cd "$_DS_ROOT" && eval "$def_l" && run_lint )  > "$tmpd/lint.log"  2>&1 & pid_l=$!
   wait "$pid_b"; rc_b=$?
-  if [ "$rc_b" -ne 0 ]; then
-    wait "$pid_l"; rc_l=$?
-    echo "build: exit $rc_b — log: $tmpd/build.log"
-    if [ "$rc_l" -eq 0 ]; then echo "lint: exit 0"; else echo "lint: exit $rc_l — log: $tmpd/lint.log"; fi
-    echo "tests: skipped — build red"
-    return 1
-  fi
-  scoped=$(_gate_scoped_cmd "$def_t" "$@")
-  if [ -n "$scoped" ]; then
-    ( cd "$_DS_ROOT" && eval "$scoped" ) > "$tmpd/tests.log" 2>&1; rc_t=$?
-    t="tests: exit $rc_t ($nfiles files)"
+  if [ "$rc_b" -eq 0 ]; then
+    scoped=""
+    [ "$mode" = exit_gate ] && scoped=$(_gate_scoped_cmd "$def_t" "$@")
+    if [ -n "$scoped" ]; then
+      ( cd "$_DS_ROOT" && eval "$scoped" ) > "$tmpd/tests.log" 2>&1; rc_t=$?
+      l_t="tests: exit $rc_t ($nfiles files)"
+    else
+      ( cd "$_DS_ROOT" && eval "$def_t" && run_tests ) > "$tmpd/tests.log" 2>&1; rc_t=$?
+      l_t="tests: exit $rc_t (full suite)"
+      if [ "$mode" = full_gate ] && [ "$rc_t" -eq 0 ]; then
+        # The push gate's count rule, kept in lockstep: LAST match; go's
+        # per-package `ok` lines; unparsable → accepted on exit code.
+        count=$(grep -oE '[0-9]+ (passed|passing|tests|examples|specs)' "$tmpd/tests.log" | grep -oE '[0-9]+' | tail -1)
+        if [ -z "$count" ]; then
+          count=$(grep -cE '^ok[[:space:]]' "$tmpd/tests.log")
+          [ "$count" -gt 0 ] 2>/dev/null || count=""
+        fi
+        if [ -z "$count" ]; then
+          l_t="tests: exit 0 (full suite, count unparsed)"
+        elif [ "$count" -eq 0 ]; then
+          rc_t=1; l_t="tests: exit 0 but 0 tests counted (full suite)"
+        else
+          l_t="tests: exit 0 (full suite, $count counted)"
+        fi
+      fi
+    fi
+    [ "$rc_t" -eq 0 ] || l_t="$l_t — log: $tmpd/tests.log"
   else
-    ( cd "$_DS_ROOT" && eval "$def_t" && run_tests ) > "$tmpd/tests.log" 2>&1; rc_t=$?
-    t="tests: exit $rc_t (full suite)"
+    l_t="tests: skipped — build red"
   fi
+  if [ -n "$def_y" ]; then wait "$pid_y"; rc_y=$?; fi
   wait "$pid_l"; rc_l=$?
-  echo "build: exit 0"
-  if [ "$rc_l" -eq 0 ]; then echo "lint: exit 0"; else echo "lint: exit $rc_l — log: $tmpd/lint.log"; fi
-  if [ "$rc_t" -eq 0 ]; then echo "$t"; else echo "$t — log: $tmpd/tests.log"; fi
-  [ "$rc_l" -eq 0 ] && [ "$rc_t" -eq 0 ] && return 0
-  return 1
+  if [ "$rc_b" -eq 0 ]; then l_b="build: exit 0"; else l_b="build: exit $rc_b — log: $tmpd/build.log"; fi
+  if [ -z "$def_y" ]; then l_y="typecheck: none"
+  elif [ "$rc_y" -eq 0 ]; then l_y="typecheck: exit 0"
+  else l_y="typecheck: exit $rc_y — log: $tmpd/typecheck.log"; fi
+  if [ "$rc_l" -eq 0 ]; then l_l="lint: exit 0"; else l_l="lint: exit $rc_l — log: $tmpd/lint.log"; fi
+  printf '%s\n%s\n%s\n%s\n' "$l_b" "$l_y" "$l_l" "$l_t"
+  if [ "$rc_b" -ne 0 ] || [ "$rc_y" -ne 0 ] || [ "$rc_l" -ne 0 ] || [ "$rc_t" -ne 0 ]; then rc=1; fi
+  if [ "$mode" = full_gate ] && [ -d "$dir" ]; then
+    {
+      echo "# Local Verification (full suite)"
+      echo ""
+      echo "Written by \`full_gate\` — the installed gate's own commands, whole tree."
+      echo ""
+      echo "- Verified: $(_ds_now)"
+      echo "- Commit: $(git -C "$_DS_ROOT" rev-parse --short HEAD 2>/dev/null || echo none)"
+      printf -- '- %s\n- %s\n- %s\n- %s\n' "$l_b" "$l_y" "$l_l" "$l_t"
+      if [ "$rc" -eq 0 ]; then echo "- Result: PASS"; else echo "- Result: FAIL"; fi
+    } > "$dir/verify-result.md"
+  fi
+  return "$rc"
+}
+
+# stage_opt KEY — `on` or `off` for an opt-in stage key in
+# espalier/.espalier-config (v0.31: `ci-verify`, `deploy-verify`). Only an
+# explicit on / yes / true is `on`; an absent file, an absent key or any
+# other value is `off` — an optional stage never runs by accident. A trailing
+# `# comment` and surrounding quotes are not part of the value.
+stage_opt() {
+  local v
+  v=$(grep "^$1:" "$_DS_ROOT/espalier/.espalier-config" 2>/dev/null | head -1 | sed -e 's/^[^:]*:[[:space:]]*//' -e 's/[[:space:]]*#.*$//' | tr -d "[:space:]\"'" | tr 'A-Z' 'a-z')
+  case "$v" in on|yes|true) echo on ;; *) echo off ;; esac
 }
 
 # --- v0.26 turn-economy helpers ----------------------------------------------
@@ -1050,7 +1121,8 @@ open_question_append() {
 
 # delivery_brief TYPE SLUG — write espalier/changes/TYPE/SLUG/delivery-brief.md
 # from the change's own records (requirements.md, coding-report.md, the two
-# review records, pipeline-state.md, ci-result.md, deploy-result.md):
+# review records, pipeline-state.md, verify-result.md, ci-result.md,
+# deploy-result.md):
 # sections copied, nothing paraphrased, nothing judged; a section with no
 # source is one `none` line. Prints the path and one count line. Exit 1
 # without a requirements.md.
@@ -1115,7 +1187,10 @@ delivery_brief() {
     echo "## Commits"
     body=$(grep -E '^\| 7 \| [0-9a-f]+ \|' "$state" 2>/dev/null); [ -n "$body" ] && printf '%s\n' "$body" || echo "none"
     echo ""
-    echo "## CI and deploy"
+    echo "## Local verification (full suite, before the PRs opened)"
+    body=$(grep -E '^- (Verified|Commit|build|typecheck|lint|tests|Result):' "$dir/verify-result.md" 2>/dev/null); [ -n "$body" ] && printf '%s\n' "$body" || echo "none"
+    echo ""
+    echo "## CI and deploy (opt-in: ci-verify / deploy-verify in .espalier-config)"
     if [ -f "$dir/ci-result.md" ]; then echo "- ci-result.md: present"; else echo "- ci-result.md: none"; fi
     if [ -f "$dir/deploy-result.md" ]; then echo "- deploy-result.md: present"; else echo "- deploy-result.md: none"; fi
     echo ""
@@ -1140,7 +1215,8 @@ delivery_brief() {
 # acceptance criteria, files changed (espalier/ excluded), the coding
 # report's file lines, every `- Commit:` suggested subject from the current
 # report and coding-log/, the Deviations block, the review record's last
-# VERDICT, the fix lane's last REGRESSION_VERIFIED line, and the ROUND /
+# VERDICT, the fix lane's last REGRESSION_VERIFIED line, the Final Gate's
+# verify-result.md lines, and the ROUND /
 # HANDOFF / BLOCKED / ESCALATED / RESUMED rows. Copied, never authored; a
 # section with no source is one `none` line. Prints the path and one count
 # line. Exit 1 without a requirements.md.
@@ -1192,6 +1268,10 @@ simple_brief() {
     echo ""
     echo "## Regression verification (fix lane)"
     body=$(grep '^- REGRESSION_VERIFIED:' "$cod" 2>/dev/null | tail -1)
+    if [ -n "$body" ]; then printf '%s\n' "$body"; else echo "none"; fi
+    echo ""
+    echo "## Local verification (full suite — the Final Gate's full_gate)"
+    body=$(grep -E '^- (Verified|Commit|build|typecheck|lint|tests|Result):' "$dir/verify-result.md" 2>/dev/null)
     if [ -n "$body" ]; then printf '%s\n' "$body"; else echo "none"; fi
     echo ""
     echo "## Rounds, handoffs, blocks (Stage History)"

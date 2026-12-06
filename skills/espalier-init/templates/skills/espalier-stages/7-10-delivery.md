@@ -1,7 +1,7 @@
 # /espalier — Stage 7–10 procedure
 
 > Loaded by the espalier SKILL's Stage Execution Protocol when Stage 7–10
-> starts (push, CI, doc drift, deploy, delivery). The router holds pre-flight, resumption, the state file,
+> starts (the full suite, push, opt-in CI, doc drift, opt-in deploy, delivery). The router holds pre-flight, resumption, the state file,
 > rollback, human checkpoints, and completion; `espalier/pipeline.md` is the
 > contract. Verbatim procedure — read once, at stage entry.
 
@@ -41,6 +41,35 @@ link, and the outside root path with its commit.
 
 > Variables in scope: `TYPE` and `SLUG` are the active change's type/slug, set by
 > the orchestrator at Stage Execution entry.
+
+**0. The full suite — before anything else in this stage.** The tree a human
+is about to be asked to review must have passed everything the repo can run
+locally: build, typecheck, lint, and EVERY test — not the scoped tests the
+coder's exit gate ran.
+
+```bash
+. espalier/hooks/drift-helpers.sh && full_gate "espalier/changes/$TYPE/$SLUG"
+```
+
+`full_gate` runs the installed gate's own `run_build`, `run_typecheck` and
+`run_lint` concurrently and, on a green build, `run_tests` unscoped; it
+prints one line per job and writes `verify-result.md` into the change folder
+(`delivery_brief` copies it into the Stage 10 brief). Give the call the
+longest timeout the tool allows; a suite that outlasts it is run in the
+background and waited on — never skipped, never replaced by a scoped run.
+
+- **exit 0** — record `| 7 | VERIFIED | {ts} | full suite: {the four job lines, comma-joined} |` in the Stage History and continue with step 1.
+- **exit 1 (red)** — nothing is committed, projected or pushed. Roll back to
+  Stage 3 under the Rollback Rules (`FIX ROUND` prompt carrying the failing
+  job's log path); the fix changes the diff, so a full Stage 4 panel round
+  re-certifies it, Stages 5/6 follow, and Stage 7 starts again HERE. A
+  failure the change did not cause (a test already red on `Base-Ref`) is the
+  human's call — present it, never push past it.
+- **exit 2 / 3** — the helper cannot read the gate: run the gate's commands
+  by hand, record the result in `verify-result.md` yourself, same rule.
+
+The pre-push hook runs the same commands again when `push` fires — that is
+the backstop, not the gate: a tree that is red here never reaches it.
 
 **1. Commit what the coder left.** The coder committed its units as it went
 (harness-coder.md → Commit Discipline), so the only code that can still be
@@ -143,8 +172,8 @@ and lives in the espalier PR's body. `open` records both in the state file's
 so it reaches the espalier PR. It is idempotent — a re-run finds the open PRs
 (or a merged one still at this branch's tip) instead of opening new ones.
 
-**Re-entering Stage 7** (a Stage 8 rollback through Stage 3): run the same
-steps again. The sweep appends a fresh `### Wiki Sweep` block and
+**Re-entering Stage 7** (a red full suite, or a Stage 8 rollback, through
+Stage 3): run the same steps again, step 0 included. The sweep appends a fresh `### Wiki Sweep` block and
 `project-sweep` reads only the latest one; `record_commits` appends only the
 new commits; `project`, `push` and `open` are idempotent. New commits go onto
 the open PRs — never force-push, never open a second pair.
@@ -262,9 +291,35 @@ if [ -n "$FILED_FROM" ] && git cat-file -e "${ESP_BRANCH}:espalier/changes/${FIL
 fi
 ```
 
+### Stage 8 and Stage 9 — opt-in (v0.31)
+
+CI verification and deploy verification run only when the repo asked for
+them. Read both keys once, on entering Stage 8:
+
+```bash
+. espalier/hooks/drift-helpers.sh
+echo "ci-verify: $(stage_opt ci-verify) · deploy-verify: $(stage_opt deploy-verify)"
+```
+
+- `ci-verify: off` (or absent — the default): record
+  `| 8 | SKIPPED | {ts} | ci-verify off |`, run the Stage 8.5 bash, advance.
+  No `ci-result.md` is written. The step 0 full suite is what verified this
+  change; the repo's CI still runs on the pull request for whoever merges it.
+- `ci-verify: on`: pipeline.md Stage 8 as written — the programmatic gate,
+  the blocking watch, the rollback.
+- `deploy-verify: off` (or absent — the default): record
+  `| 9 | SKIPPED | {ts} | deploy-verify off |` and advance, whether or not a
+  deploy was discovered. Nothing is deployed and no target is asked for.
+- `deploy-verify: on`: pipeline.md Stage 9 as written, including its
+  `no-deploy-config` skip and the `- Deploy-Target:` pre-authorization.
+
+Turning one on is a one-line edit to `espalier/.espalier-config`
+(`ci-verify: on` / `deploy-verify: on`); a change already past the stage is
+not re-run.
+
 ### Stage 8.5 — Doc Drift Check (notify-only)
 
-Runs as a sub-step between Stage 8 (CI verify) and Stage 9 (deploy). It edits no
+Runs as a sub-step between Stage 8 (CI verify, or its SKIPPED row) and Stage 9 (deploy). It edits no
 doc, prompts nothing, blocks nothing — it only surfaces drift this run may have
 caused. Because it is CI-independent (reads `.drift-state.tsv`, writes only
 this change's `doc-patches.md`), it MAY ride the same message as Stage 8's
@@ -304,8 +359,8 @@ acceptance criteria, `## References` and `## Open Questions` (the decisions
 ratified at the gate and at any Stage 3 BLOCKED), the coding report's
 `### Deviations` and `- Notes:` (what was deliberately not built), the
 review and security verdict lines, the ROUND / HANDOFF / BLOCKED rows of the
-Stage History, the `## Commits` rows, and the CI / deploy results when
-present — sections copied, nothing paraphrased, nothing judged; a section
+Stage History, the `## Commits` rows, the step 0 full-suite result
+(`verify-result.md`), and the CI / deploy results when those stages ran — sections copied, nothing paraphrased, nothing judged; a section
 with no source is one `none` line. It prints the path and one count line
 (`delivery brief: {n} deviations, {m} rounds, {k} commits`).
 
