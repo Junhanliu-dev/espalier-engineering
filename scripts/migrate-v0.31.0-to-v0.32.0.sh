@@ -55,6 +55,14 @@
 #                                                        harness substitutes a command's arguments
 #                                                        for them — awk fields read $(N), shell ${N})
 #   - espalier/knowledge/README.md is created when absent (never rewritten).
+#   - Procedure fixes found by live runs: `stage_row` (history rows can no
+#     longer land inside `## Commits`), `change_branch` (the code branch is
+#     created by a named step), `close` is safe to re-run and restores the
+#     docs the sweep projected, the delivery brief no longer calls an
+#     unanswered gate "ratified". Two in-place edits of files written at init:
+#       espalier/hooks/pre-push-gate.sh      the test-count rule also reads
+#                                            node --test / TAP "tests N"
+#       espalier/changes/_template/pipeline-state.md   gains `- Status: IN_PROGRESS`
 #   - espalier/.espalier-config gains `triage: off` and
 #     `knowledge-external: none` (append-if-missing; a value already there stays).
 #   - In-flight changes are reported, never touched: a run already past the
@@ -75,7 +83,7 @@ for arg in "$@"; do
     --dry-run)       DRY_RUN=yes ;;
     --yes)           SKIP_PROMPT=yes ;;
     --plugin-dir=*)  PLUGIN_DIR="${arg#--plugin-dir=}" ;;
-    -h|--help)       sed -n '2,64p' "$0"; exit 0 ;;
+    -h|--help)       sed -n '2,72p' "$0"; exit 0 ;;
     *) echo "ERROR: unknown flag: $arg (use --help)" >&2; exit 2 ;;
   esac
 done
@@ -112,6 +120,26 @@ FIX_ARG_MARK='print $(3)}'
 PRUNE_ARG_MARK='print $(2)}'
 ASK_ARG_MARK='"${1}" | tr -d'
 FLOW_MARK='about the flow, not the file'
+ROW_MARK='stage_row() {'
+BRANCH_MARK='change_branch() {'
+CLOSE_MARK='retired by close'
+PACE_MARK='- Task-Pace: step | all'
+GAP_MARK='PLAN GAP: the task block'
+GATE_OLD="  TEST_COUNT=\$(echo \"\$TEST_OUTPUT\" | grep -oE '[0-9]+ (passed|passing|tests|examples|specs)' | grep -oE '[0-9]+' | tail -1)"
+GATE_NEW='# node --test / TAP: "tests N"'
+GATE=espalier/hooks/pre-push-gate.sh
+STATE_TPL=espalier/changes/_template/pipeline-state.md
+# Pending while any count line lacks its fallback: an older migration splices
+# one gate section in from the current template, so a gate can already carry
+# the fallback at one of its two sites.
+gate_count_pending() {
+  [ -f "$GATE" ] || return 1
+  local n_old n_new
+  n_old=$(grep -cF -- "(passed|passing|tests|examples|specs)' | grep -oE '[0-9]+' | tail -1)" "$GATE")
+  n_new=$(grep -cF -- "$GATE_NEW" "$GATE")
+  [ "$n_old" -gt "$n_new" ]
+}
+state_tpl_pending()  { [ -f "$STATE_TPL" ] && grep -q '^## Status' "$STATE_TPL" && ! grep -q '^- Status:' "$STATE_TPL"; }
 
 grep -qF -- "$PIPE_MARK"     "$TPL/pipeline.md" 2>/dev/null \
   && grep -qF -- "$ROUTER_MARK"   "$TPL/skills/espalier.md" 2>/dev/null \
@@ -129,6 +157,11 @@ grep -qF -- "$PIPE_MARK"     "$TPL/pipeline.md" 2>/dev/null \
   && grep -qF -- "$PRUNE_ARG_MARK" "$TPL/skills/espalier-prune.md" 2>/dev/null \
   && grep -qF -- "$ASK_ARG_MARK"  "$TPL/skills/espalier-ask.md" 2>/dev/null \
   && grep -qF -- "$FLOW_MARK"     "$TPL/skills/espalier-stages/triage.md" 2>/dev/null \
+  && grep -qF -- "$ROW_MARK"      "$HTPL/drift-helpers.sh" 2>/dev/null \
+  && grep -qF -- "$BRANCH_MARK"   "$HTPL/drift-helpers.sh" 2>/dev/null \
+  && grep -qF -- "$CLOSE_MARK"    "$HTPL/espalier-pr.sh" 2>/dev/null \
+  && grep -qF -- "$PACE_MARK"     "$TPL/skills/espalier-stages/1-2-requirements.md" 2>/dev/null \
+  && grep -qF -- "$GAP_MARK"      "$TPL/skills/espalier-stages/3-coding.md" 2>/dev/null \
   || die "plugin dir $PLUGIN_DIR is not v0.32.0 (templates lack stages/triage.md / stages/quick.md or the knowledge helpers). Update the plugin first."
 
 CONFIG=espalier/.espalier-config
@@ -160,6 +193,16 @@ grep -qF -- "$PRUNE_ARG_MARK" espalier/skills/espalier-prune/SKILL.md 2>/dev/nul
 grep -qF -- "$ASK_ARG_MARK"  espalier/skills/espalier-ask/SKILL.md 2>/dev/null       || mark "espalier-ask SKILL (argument-safe fields)"
 grep -qF -- "$FLOW_MARK"     espalier/skills/espalier/stages/triage.md 2>/dev/null   || mark "stages/triage.md (critical-path rule keyed on the flow)"
 grep -qF '`$0.01` price' espalier/skills/espalier-testing/SKILL.md 2>/dev/null       && mark "espalier-testing SKILL (argument-safe wording)"
+grep -qF -- "$ROW_MARK"      espalier/hooks/drift-helpers.sh 2>/dev/null             || mark "drift-helpers.sh (stage_row)"
+grep -qF -- "$BRANCH_MARK"   espalier/hooks/drift-helpers.sh 2>/dev/null             || mark "drift-helpers.sh (change_branch)"
+grep -qF -- "$CLOSE_MARK"    espalier/hooks/espalier-pr.sh 2>/dev/null               || mark "espalier-pr.sh (close safe to re-run)"
+grep -qF 'stage_row "$TYPE" "$SLUG"' espalier/skills/espalier/SKILL.md 2>/dev/null   || mark "espalier SKILL (stage_row, change_branch)"
+grep -qF 'change_branch fix' espalier/skills/espalier-fix/SKILL.md 2>/dev/null       || mark "espalier-fix SKILL (change_branch, stage_row)"
+grep -qF -- "$PACE_MARK"     espalier/skills/espalier/stages/1-2-requirements.md 2>/dev/null || mark "stages/1-2-requirements.md (task pace at the approval gate)"
+grep -qF -- "$GAP_MARK"      espalier/skills/espalier/stages/3-coding.md 2>/dev/null || mark "stages/3-coding.md (step pace, plan gaps stop and ask)"
+grep -qF 'Task-Pace: step | all' espalier/pipeline.md 2>/dev/null                     || mark "pipeline.md (task pace)"
+gate_count_pending                                                                   && mark "pre-push-gate.sh (node --test / TAP test count)"
+state_tpl_pending                                                                    && mark "_template/pipeline-state.md (- Status: line)"
 [ -d espalier/knowledge ]                                                            || mark "espalier/knowledge/"
 grep -q '^triage:' "$CONFIG" 2>/dev/null                                             || mark ".espalier-config key triage"
 grep -q '^knowledge-external:' "$CONFIG" 2>/dev/null                                 || mark ".espalier-config key knowledge-external"
@@ -247,6 +290,33 @@ if grep -qF '`$0.01` price' "$TESTING" 2>/dev/null; then
   - $TESTING.pre-v0.32.bak"
   sed 's/`\$0\.01` price/a one-cent price/' "$TESTING.pre-v0.32.bak" > "$TESTING" || die "could not edit $TESTING"
   log "edited $TESTING (argument-safe wording)"
+fi
+
+# --- 1c. pre-push-gate.sh (carries the project's commands, so not a pure
+# copy): after each count line, the fallback that reads node --test / TAP
+# output. Anchored on the exact line; a gate without it is left alone.
+if gate_count_pending; then
+  cp "$GATE" "$GATE.pre-v0.32.bak" || die "could not back up $GATE"
+  BACKUPS="$BACKUPS
+  - $GATE.pre-v0.32.bak"
+  awk -v fb="  [ -n \"\$TEST_COUNT\" ] || TEST_COUNT=\$(echo \"\$TEST_OUTPUT\" | grep -oE '(^|[^[:alnum:]_])tests [0-9]+[[:space:]]*\$' | grep -oE '[0-9]+' | tail -1)   # node --test / TAP: \"tests N\"" '
+    want && index($0, "node --test / TAP") == 0 { print fb }
+    { want = 0; print }
+    index($0, "(passed|passing|tests|examples|specs)\047 | grep -oE \047[0-9]+\047 | tail -1)") && /^  TEST_COUNT=/ { want = 1 }
+    END { if (want) print fb }' \
+    "$GATE.pre-v0.32.bak" > "$GATE" || die "could not edit $GATE"
+  chmod +x "$GATE" 2>/dev/null || true
+  log "edited $GATE (test count reads node --test / TAP output)"
+fi
+
+# --- 1d. The state template (written by bootstrap): the Status line Session
+# Resumption reads.
+if state_tpl_pending; then
+  cp "$STATE_TPL" "$STATE_TPL.pre-v0.32.bak" || die "could not back up $STATE_TPL"
+  BACKUPS="$BACKUPS
+  - $STATE_TPL.pre-v0.32.bak"
+  awk '{ print } /^## Status/ && !done { print "- Status: IN_PROGRESS"; done = 1 }' "$STATE_TPL.pre-v0.32.bak" > "$STATE_TPL" || die "could not edit $STATE_TPL"
+  log "edited $STATE_TPL (- Status: IN_PROGRESS)"
 fi
 
 # --- 2. Config: the triage key, OFF ------------------------------------------

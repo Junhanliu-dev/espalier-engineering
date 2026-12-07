@@ -33,7 +33,8 @@ Three extra lines in the Status block:
 ```
 
 `- Mode: quick` is what every later read keys off. `- Base-Ref:` is written
-at creation, before the first commit. Session Resumption needs no special
+at creation, before the first commit and after `change_branch` (the router
+→ the state file) has put the checkout on `{type}/{slug}`. Session Resumption needs no special
 case: a quick run is an ordinary change folder and resumes at its
 `Current Stage:` under a plain invocation.
 
@@ -45,7 +46,7 @@ case: a quick run is an ordinary change folder and resumes at its
 | 1 requirement | The BRIEF — see below. No grill (`| 1 | PASSED | {ts} | quick: brief, no grill |`). |
 | 2 spec review | Row only: `| 2 | SKIPPED | {ts} | quick: no spec review, no approval gate |`. |
 | Approval gate | NOT RUN. Triage's one line was the notice. |
-| 3 coding | Unchanged — context pack, coder spawn, commits per seam, `exit_gate` on every return, handoff and blocked sentinels. |
+| 3 coding | Unchanged (one task, so `- Task-Pace:` is never written and nothing is stepped through; the PLAN GAP line applies with the brief as the plan) — context pack, coder spawn, commits per seam, `exit_gate` on every return, handoff and blocked sentinels. |
 | Reach check | NEW — after the Stage 3 exit gate is green, before the review. See below. |
 | 4 review | Reviewer ONLY, single-record gate — see below. Fixpoint loop, `FIX ROUND {n}` re-spawn, `max-code-rounds` cap, `ROUND {n} FAIL` rows, the certificate, the Post-Review drift and convention index: unchanged. |
 | 5 / 6 | Rows only: `| 5 | SKIPPED | {ts} | quick: no security contract |` and `| 6 | SKIPPED | {ts} | quick: reviewed at Stage 4 |`. |

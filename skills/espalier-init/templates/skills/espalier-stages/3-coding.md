@@ -78,7 +78,65 @@ whose `After:` is not done is never dispatched early, however disjoint its
 files. Tick each finished task in `tasks.md` (`## T2 — … ✓ {sha}`) in the
 same bash that records its commit — a resumed session reads the ticks.
 
-Within one wave, compare the ready tasks' planned file sets (their `Files:`
+### Task pace (the human's choice at the approval gate)
+
+`- Task-Pace:` in pipeline-state.md — `step` or `all`; a missing line, a
+quick run, and every unattended run are `all`.
+
+**`all`** — the waves below, no stop between tasks.
+
+**`step`** — one task at a time, and the human confirms each before the
+next starts. Dispatch is SERIAL in dependency order: no wave, no
+`PARALLEL DISPATCH` lines, the coder builds and commits its own task. A
+handoff, a blocked report or a red exit gate is handled as written first;
+the checkpoint comes only once the task's exit gate is green and its
+commit is ticked in `tasks.md`. Then print the task checkpoint — from the
+coding report and the gate's output, never from memory of the run:
+
+```
+T{n} — {the task's title}   ({k} of {N})
+- Done when: {the task's condition} → {the evidence the report gives for it}
+- Gate:      {exit_gate's lines, one per job}
+- Commit:    {sha} — {files}
+- Deviations: {the report's ### Deviations lines, or none}
+- Pitfalls:   {the report's ### Pitfalls lines, or none}
+- Next:      T{n+1} — {title}   (after the last task: the review)
+```
+
+and ask, ONE `AskUserQuestion`:
+
+```
+T{n} is built, verified and committed.
+  1. Continue — {T{n+1}, or the review}
+  2. Change something — tell me what
+  3. Run the rest without stopping
+  4. Stop here — nothing is lost; /espalier picks up at T{n+1}
+```
+
+- **1** → `stage_row "$TYPE" "$SLUG" 3 TASK-CONFIRMED "T{n}, by user"`,
+  then the next task.
+- **2** → the answer is feedback on THIS task. When it changes what the
+  plan or the requirement says — a different signature, a criterion
+  reworded, a task added — correct `tasks.md` / `requirements.md` FIRST
+  (the answer is the approval; re-run the Stage 2 review on the changed
+  section only), and only then the code: the document a later change
+  reads must never disagree with what was built. Then `report_archive …
+  "task{n}-fix"` and re-spawn the coder on the same task with one added
+  line, `FEEDBACK: {the human's words}` — a new commit, never an amend —
+  and show the checkpoint again. Not a review round; it counts against no
+  cap.
+- **3** → rewrite the line to `- Task-Pace: all`, record
+  `TASK-CONFIRMED "T{n}, by user; pace → all"`, and run the remaining
+  tasks in waves.
+- **4** → `stage_row … 3 PAUSED "after T{n}, by user"`, leave
+  `- Status: IN_PROGRESS` and `- Current Stage: 3`, and stop. Session
+  Resumption resumes at the first unticked task, still in `step`.
+
+A resumed `step` run starts at the first unticked task and shows no
+checkpoint for the ticked ones — each was confirmed, or the run was
+paused after it.
+
+Within one wave (`all`), compare the ready tasks' planned file sets (their `Files:`
 lines). Sub-tasks are PARALLEL-SAFE only when the sets are pairwise
 disjoint — counting any shared module both would edit (barrel files, route
 tables, migration indexes, shared fixtures are overlap — and each
@@ -168,6 +226,18 @@ Agent tool:
     change — says why in the report.) List them under "- Commits:". Under
     PARALLEL DISPATCH you run no git: the one commit is the message you
     put under "- Commit:", made by the orchestrator after the wave.
+    PLAN GAP: the task block is the contract for HOW, as requirements.md
+    is for WHAT. When it is silent or wrong on something you must settle
+    to finish — which existing function to call, a signature the code
+    does not have, a file that is not what the plan says it is — and the
+    candidates would behave differently for a caller or a user, do NOT
+    pick one: it is case 3 of Territory vs Contract. Stop at a clean
+    point with a `## Blocked` block (`- Criterion: plan T{n} — {the
+    plan's line, or "silent on {what}"}`, `- Contradiction:` the
+    `path:line` that shows it, `- Options:` the conservative one first)
+    and the sentinel `- BLOCKED-ON-REQUIREMENT: plan T{n} — {what}`. A gap
+    whose candidates behave the same (a private name, a helper's shape)
+    is yours to settle: one `### Deviations` line.
     PITFALLS: under "### Pitfalls" in your report, one line per trap you
     hit or implicit rule you had to discover to finish this task —
     `path:line — what a newcomer would get wrong here` — or the single
@@ -206,6 +276,14 @@ report is archived before anything overwrites or appends to it:
         answer is the approval — no second gate)
      3. Abort — Status: ABORTED
    ```
+   When the sentinel reads `plan T{n} — …` (a PLAN GAP: the task block
+   was silent or wrong), the same question with its first line as `The
+   plan did not settle this; the coder stopped rather than guess.` and
+   option 2 as `Tell me the answer — I correct tasks.md first (and
+   requirements.md when a criterion changes), then the coder continues
+   from the corrected plan`. On option 2, in either form, the document
+   is corrected BEFORE the continuation spawn — the code is never ahead
+   of the text the human approved.
    Option 1: `. espalier/hooks/drift-helpers.sh && open_question_append
    "espalier/changes/{type}/{slug}" "{criterion} → {conservative option}
    (ratified at Stage 3 BLOCKED {n})"`. Unattended (`interactivity_mode`

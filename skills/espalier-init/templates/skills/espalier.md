@@ -341,7 +341,12 @@ For each stage:
    never re-Read one already in your context.
 4. **Execute:** Perform work or delegate to sub-agent
 5. **Verify gate:** Check the quality gate
-6. **Record:** Append result to pipeline-state.md
+6. **Record:** add the result row to the state file's Stage History with
+   `stage_row` — never `>>`: once `## Commits` / `## Pull Requests` exist
+   below the table, an appended row lands inside one of them.
+   ```bash
+   . espalier/hooks/drift-helpers.sh && stage_row "$TYPE" "$SLUG" {N} {STATUS} "{notes}"
+   ```
 7. **Decision:**
    - PASS → advance to next stage (EXCEPT the Stage 2 → Stage 3 transition: the
      **Requirements Approval Gate** (`stages/1-2-requirements.md`) must pass
@@ -398,6 +403,7 @@ Create `espalier/changes/{type}/{slug}/pipeline-state.md`:
 # Pipeline State: {requirement title}
 
 ## Status
+- Status: IN_PROGRESS
 - Current Stage: {N}
 - Started: {ISO timestamp}
 - Last Updated: {ISO timestamp}
@@ -418,6 +424,23 @@ denominators (`{max-req-rounds}`, `{max-code-rounds}`, `{max-test-rounds}`) from
 `grep '^max-code-rounds:' espalier/.espalier-config | grep -oE '[0-9]+'` (fall
 back to 3 per key if the file or key is missing) — alongside the `{requirement}`
 / `{timestamp}` substitution. The denominators are the escalation limits as displayed.
+`- Status: IN_PROGRESS` is what Session Resumption reads; it becomes
+`COMPLETE` / `ABORTED` / `ESCALATED` only where a stage file says so.
+
+**The code branch — in the same bash that creates the state file**, before
+`- Base-Ref:` is recorded and before any commit:
+
+```bash
+. espalier/hooks/drift-helpers.sh && change_branch "$TYPE" "$SLUG"
+```
+
+On the canonical branch it creates and switches to `{type}/{slug}`; on any
+other branch (a worktree, a maprun worker, a branch the human made) it stays
+put. `espalier-pr.sh` refuses to run on the canonical branch, so a change
+that never left it cannot be delivered. Exit 1 means `{type}/{slug}` already
+exists and may hold commits: STOP and ask the human (`AskUserQuestion`:
+resume that branch / delete it and start over / abort) — never delete or
+reuse it unasked. Not on a `--simple` run, which commits nothing.
 
 ### Rollback Protocol
 
@@ -438,6 +461,16 @@ At stages marked with human checkpoint in pipeline.md:
 - Use AskUserQuestion tool with options: Approve / Request Changes / Skip
 - "Skip" only allowed for stages 9-10
 - "Request Changes" triggers rollback with human's feedback as context
+
+Where the human decides in a full run, and nowhere else is it decided for
+them: the approach and every default (the grill, then the approval gate);
+whether any code is written, and at what pace (`- Task-Pace:`, the gate);
+each task's result under `step` pace (`stages/3-coding.md` → Task pace);
+anything the plan or a criterion left open (the coder stops, the human
+answers — never a guess); the push target; what is worth remembering
+(Stage 10's knowledge offer); and acceptance (Stage 10). An unattended run
+answers none of these — it takes the recorded default, and the delivery
+brief says a human ratified nothing.
 
 Stage boundaries — after Stage 2 approval and after the Stage 4 PASS
 (serial mode: after the Stage 6 PASS) — are decided ONCE, at the

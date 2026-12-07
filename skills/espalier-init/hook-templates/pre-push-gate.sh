@@ -342,6 +342,7 @@ gate_tests_section() {
   # LAST count match, not first — a runner printing an intermediate "N tests"
   # progress line before its summary must not shadow the final total.
   TEST_COUNT=$(echo "$TEST_OUTPUT" | grep -oE '[0-9]+ (passed|passing|tests|examples|specs)' | grep -oE '[0-9]+' | tail -1)
+  [ -n "$TEST_COUNT" ] || TEST_COUNT=$(echo "$TEST_OUTPUT" | grep -oE '(^|[^[:alnum:]_])tests [0-9]+[[:space:]]*$' | grep -oE '[0-9]+' | tail -1)   # node --test / TAP: "tests N"
   if [ -z "$TEST_COUNT" ]; then
     _go_ok=$(echo "$TEST_OUTPUT" | grep -cE '^ok[[:space:]]')
     [ "$_go_ok" -gt 0 ] 2>/dev/null && TEST_COUNT=$_go_ok
@@ -398,6 +399,7 @@ gate_parallel_section() {
   fi
   # Same count-parse as gate_tests_section (kept in lockstep): LAST match.
   TEST_COUNT=$(echo "$TEST_OUTPUT" | grep -oE '[0-9]+ (passed|passing|tests|examples|specs)' | grep -oE '[0-9]+' | tail -1)
+  [ -n "$TEST_COUNT" ] || TEST_COUNT=$(echo "$TEST_OUTPUT" | grep -oE '(^|[^[:alnum:]_])tests [0-9]+[[:space:]]*$' | grep -oE '[0-9]+' | tail -1)   # node --test / TAP: "tests N"
   if [ -z "$TEST_COUNT" ]; then
     _go_ok=$(echo "$TEST_OUTPUT" | grep -cE '^ok[[:space:]]')
     [ "$_go_ok" -gt 0 ] 2>/dev/null && TEST_COUNT=$_go_ok

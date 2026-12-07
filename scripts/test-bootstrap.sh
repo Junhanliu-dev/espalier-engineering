@@ -3835,8 +3835,8 @@ templates/skills/espalier-fix.md:espalier/skills/espalier-fix/SKILL.md
 hook-templates/drift-helpers.sh:espalier/hooks/drift-helpers.sh
 templates/scout-prompts.md:espalier/.scout-prompts.md
 templates/skills/espalier-prune.md:espalier/skills/espalier-prune/SKILL.md"
-fresh_gate42() {  # the CURRENT gate template with the seed's commands and the migration's no-op
-  sed -e 's|{build_command}|touch .built42|g' -e 's|{lint_command}|touch .linted42|g' -e "s|{typecheck_command}|$NOOP42|g" -e "s|{test_command}|echo '3 passed'|g" "$HTPL42/pre-push-gate.sh"
+fresh_gate42() {  # the CURRENT gate template with the seed's commands and the migration's no-op — minus the v0.32 count fallback on both sides of the diff: #43 adds it, this test stops at #42, and #42's own splice from the template may already carry one
+  grep -v 'node --test / TAP' "$HTPL42/pre-push-gate.sh" | sed -e 's|{build_command}|touch .built42|g' -e 's|{lint_command}|touch .linted42|g' -e "s|{typecheck_command}|$NOOP42|g" -e "s|{test_command}|echo '3 passed'|g"
 }
 if [ -z "$V0300_REF42" ]; then
   echo "  SKIP 42f-m (no v0.30.0 ref in this clone — shallow checkout?)"
@@ -3865,7 +3865,7 @@ else
      && [ -f '$TMP/espalier/skills/espalier/stages/7-10-delivery.md.pre-v0.31.bak' ] && [ -f '$TMP/espalier/.scout-prompts.md.pre-v0.31.bak' ] \
      && ! grep -qF 'v0.31.0-' '$TMP/espalier/.migrations-skipped' 2>/dev/null"
   assert "42h the gate: byte-identical to a fresh v0.31.0 gate carrying the same commands (run_typecheck a no-op, the discovered build / lint / test bodies intact), executable, parseable, backed up" \
-    "diff <(fresh_gate42) '$TMP/espalier/hooks/pre-push-gate.sh' >/dev/null && [ -x '$TMP/espalier/hooks/pre-push-gate.sh' ] && bash -n '$TMP/espalier/hooks/pre-push-gate.sh' \
+    "diff <(fresh_gate42) <(grep -v 'node --test / TAP' '$TMP/espalier/hooks/pre-push-gate.sh') >/dev/null && [ -x '$TMP/espalier/hooks/pre-push-gate.sh' ] && bash -n '$TMP/espalier/hooks/pre-push-gate.sh' \
      && grep -q 'touch .built42' '$TMP/espalier/hooks/pre-push-gate.sh' && grep -q \"echo '3 passed'\" '$TMP/espalier/hooks/pre-push-gate.sh' \
      && [ -f '$TMP/espalier/hooks/pre-push-gate.sh.pre-v0.31.bak' ] && ! grep -q 'run_typecheck' '$TMP/espalier/hooks/pre-push-gate.sh.pre-v0.31.bak'"
   assert "42i config: both keys appended 'off' exactly once under one comment block, every earlier key still there" \
@@ -4082,6 +4082,7 @@ seed_v0310_install() {  # DIR — a v0.31.0-shaped install (fresh bootstrap, the
   done
   rm -f "$dir/espalier/skills/espalier/stages/triage.md" "$dir/espalier/skills/espalier/stages/quick.md"
   rm -rf "$dir/espalier/knowledge"
+  grep -v '^- Status: IN_PROGRESS$' "$dir/espalier/changes/_template/pipeline-state.md" > "$dir/st43.tmp" && mv "$dir/st43.tmp" "$dir/espalier/changes/_template/pipeline-state.md"
   grep -vE '^triage:|Lane triage \(v0\.32\)|^# lane or the full pipeline by reach|^# force a lane\. Off:|^knowledge-external:|^# Knowledge \(v0\.32\)|^# only on a human yes at Stage 10|^# a tool of its own, name it here|^# `mcp:<server>`' "$dir/espalier/.espalier-config" > "$dir/cfg43.tmp" && mv "$dir/cfg43.tmp" "$dir/espalier/.espalier-config"
   ( cd "$dir" && git add -A >/dev/null && gitq commit -qm v0310 >/dev/null )
 }
@@ -4122,6 +4123,18 @@ else
      && [ -f '$TMP/espalier/skills/espalier/stages/1-2-requirements.md.pre-v0.32.bak' ] && [ -f '$TMP/espalier/skills/espalier/stages/3-coding.md.pre-v0.32.bak' ] \
      && [ -f '$TMP/espalier/skills/espalier/stages/7-10-delivery.md.pre-v0.32.bak' ] && [ -x '$TMP/espalier/hooks/espalier-pr.sh' ] \
      && ( cd '$TMP' && bash '$BOOTSTRAP' --validate-only --plugin-dir='$PLUGIN_DIR' 2>&1 | grep -qF '[75/$N_CLAUDE] OK   plan-knowledge' )"
+  assert "43g3 the migrated install carries the live-run fixes: the state template has '- Status: IN_PROGRESS' once, drift-helpers.sh defines stage_row and change_branch, the router and the fix SKILL name them, and a gate that carries the count line gains the node / TAP fallback after each one (a gate without it is left alone)" \
+    "[ \"\$(grep -c '^- Status: IN_PROGRESS$' '$TMP/espalier/changes/_template/pipeline-state.md')\" -eq 1 ] \
+     && grep -q '^stage_row()' '$TMP/espalier/hooks/drift-helpers.sh' && grep -q '^change_branch()' '$TMP/espalier/hooks/drift-helpers.sh' \
+     && grep -qF 'stage_row \"\$TYPE\" \"\$SLUG\"' '$TMP/espalier/skills/espalier/SKILL.md' && grep -qF 'change_branch fix' '$TMP/espalier/skills/espalier-fix/SKILL.md' \
+     && [ \"\$(grep -c 'specs)..| grep -oE .\\[0-9\\]+. | tail -1)' '$TMP/espalier/hooks/pre-push-gate.sh')\" -eq \"\$(grep -c 'node --test / TAP' '$TMP/espalier/hooks/pre-push-gate.sh')\" ] \
+     && bash -n '$TMP/espalier/hooks/pre-push-gate.sh'"
+  assert "43g4 the migrated install carries the human-involvement rules: the gate offers a step-by-step approval and records Task-Pace, Stage 3 defines the per-task checkpoint (four answers, docs corrected before code) and the PLAN GAP stop, the contract and the router name them" \
+    "grep -qF 'Approve, step by step' '$TMP/espalier/skills/espalier/stages/1-2-requirements.md' && grep -qF -- '- Task-Pace: step | all' '$TMP/espalier/skills/espalier/stages/1-2-requirements.md' \
+     && grep -qF '### Task pace' '$TMP/espalier/skills/espalier/stages/3-coding.md' && grep -qF 'TASK-CONFIRMED' '$TMP/espalier/skills/espalier/stages/3-coding.md' \
+     && grep -qF 'Stop here — nothing is lost' '$TMP/espalier/skills/espalier/stages/3-coding.md' && grep -qF 'PLAN GAP: the task block' '$TMP/espalier/skills/espalier/stages/3-coding.md' \
+     && grep -qF 'BLOCKED-ON-REQUIREMENT: plan T{n}' '$TMP/espalier/skills/espalier/stages/3-coding.md' \
+     && grep -qF 'Task-Pace: step | all' '$TMP/espalier/pipeline.md' && grep -qF 'Where the human decides in a full run' '$TMP/espalier/skills/espalier/SKILL.md'"
   OPT43M=$( cd "$TMP" && . espalier/hooks/drift-helpers.sh && stage_opt triage )
   assert "43h config: the key appended 'off' exactly once under one comment block (stage_opt off), every earlier key still there" \
     "[ \"\$(grep -c '^triage: off$' '$TMP/espalier/.espalier-config')\" -eq 1 ] && [ \"\$(grep -c '^triage:' '$TMP/espalier/.espalier-config')\" -eq 1 ] \

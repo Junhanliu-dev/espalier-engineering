@@ -1949,6 +1949,89 @@ assert "28g espalier-pr.sh project (no paths): the espalier branch carries the c
   "[ $P28_RC -eq 0 ] && [ '$P28_FILES' = 'espalier/changes/feat/k/pipeline-state.md espalier/knowledge/ids-are-strings.md ' ]"
 [ "$KEEP" != "yes" ] && rm -rf "$TMP28"
 
+# ─── T29: v0.32 procedure fixes found by live runs ─────────────────────────
+echo "T29: v0.32 stage_row, change_branch, re-runnable close, sweep retire, brief labels, node test count"
+TMP29=$(mktemp -d -t hooks-t29.XXXX)
+( cd "$TMP29" && git init -q --bare remote.git && git init -q -b main repo && cd repo && git remote add origin ../remote.git \
+  && git config user.name t && git config user.email t@t \
+  && mkdir -p espalier/hooks espalier/wiki src && cp "$HOOKS_SRC"/drift-helpers.sh "$HOOKS_SRC"/espalier-pr.sh espalier/hooks/ && chmod +x espalier/hooks/espalier-pr.sh \
+  && printf 'canonical-branch: main\n' > espalier/.espalier-config && printf '# Arch\n- a\n' > espalier/wiki/architecture.md \
+  && echo base > src/a.py && git add -A && git commit -qm base && git push -q origin main ) >/dev/null 2>&1
+R29="$TMP29/repo"
+r29() { ( cd "$R29" && . espalier/hooks/drift-helpers.sh && "$@" ); }
+
+# 29a change_branch: creates from the canonical branch, keeps any other, refuses an existing one
+B29_NEW=$(r29 change_branch feat x)
+B29_AGAIN=$(r29 change_branch feat x)
+( cd "$R29" && git checkout -q -b side ) ; B29_SIDE=$(r29 change_branch feat y) ; B29_SIDE_HEAD=$( cd "$R29" && git rev-parse --abbrev-ref HEAD )
+( cd "$R29" && git checkout -q main )
+B29_EXIST_RC=$(r29 change_branch feat x >/dev/null 2>&1; echo $?) ; B29_EXIST_HEAD=$( cd "$R29" && git rev-parse --abbrev-ref HEAD )
+( cd "$R29" && git checkout -q feat/x )
+assert "29a change_branch: on the canonical branch creates and switches to TYPE/SLUG; already on it → kept; on another branch → stays there; TYPE/SLUG already existing → exit 1 and the checkout does not move" \
+  "[ '$B29_NEW' = 'branch: feat/x (created)' ] && [ '$B29_AGAIN' = 'branch: feat/x (kept)' ] && [ '$B29_SIDE' = 'branch: side (kept)' ] && [ '$B29_SIDE_HEAD' = side ] \
+   && [ '$B29_EXIST_RC' = 1 ] && [ '$B29_EXIST_HEAD' = main ]"
+
+# 29b stage_row: rows stay inside Stage History once later sections exist
+C29="$R29/espalier/changes/feat/x"
+( cd "$R29" && echo c >> src/a.py && git commit -qam 'feat: x' && mkdir -p espalier/changes/feat/x \
+  && printf '# Pipeline State: x\n\n## Status\n- Status: IN_PROGRESS\n- Base-Ref: %s\n\n## Stage History\n| Stage | Status | Timestamp | Notes |\n|-------|--------|-----------|-------|\n' "$(git rev-parse main)" > espalier/changes/feat/x/pipeline-state.md )
+r29 stage_row feat x 3 PASSED "coded" >/dev/null
+r29 record_commits feat x >/dev/null
+printf '\n## Pull Requests\n| Role | Branch | PR | URL |\n|------|--------|----|----|\n| code | feat/x | #1 | u |\n' >> "$C29/pipeline-state.md"
+ROW29=$(r29 stage_row feat x 7 PASSED "pushed
+on two lines")
+r29 stage_row feat x 10 PASSED "done" >/dev/null
+SEC29=$(awk '/^## Stage History/{on=1;next} /^## /{on=0} on' "$C29/pipeline-state.md")
+COM29=$(awk '/^## Commits/{on=1;next} /^## /{on=0} on' "$C29/pipeline-state.md")
+NOSTATE29=$(r29 stage_row feat absent 1 PASSED x >/dev/null 2>&1; echo $?)
+assert "29b stage_row: rows land in Stage History in call order even after ## Commits and ## Pull Requests were appended; the Commits table holds only its sha row; a multi-line note is one row; the row is printed; no state file → exit 1" \
+  "[ \"\$(echo \"\$SEC29\" | grep -cE '^\| (3|7|10) \| PASSED \|')\" -eq 3 ] && [ \"\$(echo \"\$SEC29\" | grep -E '^\| [0-9]+ \| PASSED' | awk -F'|' '{print \$2}' | tr -d ' ' | tr '\n' ' ')\" = '3 7 10 ' ] \
+   && [ \"\$(echo \"\$COM29\" | grep -c '^| 7 | ')\" -eq 1 ] && ! echo \"\$COM29\" | grep -q PASSED \
+   && echo \"\$ROW29\" | grep -qE '^\| 7 \| PASSED \| [0-9T:Z-]+ \| pushed on two lines \|$' && [ \"\$(echo \"\$ROW29\" | wc -l | tr -d ' ')\" -eq 1 ] && [ '$NOSTATE29' = 1 ] \
+   && grep -q '^| code | feat/x | #1 | u |$' '$C29/pipeline-state.md'"
+
+# 29c close: retires the sweep's doc patch too; a second close deletes nothing; a later record is added
+( cd "$R29" && echo rec > espalier/changes/feat/x/requirements.md && printf '# Arch\n- a\n- b\n' > espalier/wiki/architecture.md \
+  && espalier/hooks/espalier-pr.sh feat x project && espalier/hooks/espalier-pr.sh feat x project m espalier/wiki && espalier/hooks/espalier-pr.sh feat x close ) >/dev/null 2>&1; CL29_RC=$?
+ST29=$( cd "$R29" && git status --short )
+( cd "$R29" && espalier/hooks/espalier-pr.sh feat x close ) > "$TMP29/close2.out" 2>&1; CL29B_RC=$?
+TREE29=$( cd "$R29" && git ls-tree -r --name-only feat/x-espalier -- espalier/changes espalier/wiki | sort | tr '\n' ' ' )
+( cd "$R29" && mkdir -p espalier/changes/feat/x && echo late > espalier/changes/feat/x/late.md && espalier/hooks/espalier-pr.sh feat x close ) >/dev/null 2>&1
+TREE29B=$( cd "$R29" && git ls-tree -r --name-only feat/x-espalier -- espalier/changes | sort | tr '\n' ' ' )
+assert "29c close: the checkout ends clean — the swept wiki patch is restored to its committed content as well as the records retired; a second close exits 0, deletes nothing from the espalier branch and reports nothing kept; a record written later is added beside the earlier ones" \
+  "[ $CL29_RC -eq 0 ] && [ -z '$ST29' ] && [ $CL29B_RC -eq 0 ] && ! grep -q 'kept (differs' '$TMP29/close2.out' \
+   && [ '$TREE29' = 'espalier/changes/feat/x/pipeline-state.md espalier/changes/feat/x/requirements.md espalier/wiki/architecture.md ' ] \
+   && [ '$TREE29B' = 'espalier/changes/feat/x/late.md espalier/changes/feat/x/pipeline-state.md espalier/changes/feat/x/requirements.md ' ] \
+   && ( cd '$R29' && git show feat/x-espalier:espalier/wiki/architecture.md | grep -qx -- '- b' )"
+
+# 29d delivery brief: "ratified" only when a human answered the gate; a multi-line Notes block is copied
+D29="$R29/espalier/changes/feat/b"; mkdir -p "$D29"
+printf '# R\n\n## Requirement Summary\nx\n\n## Open Questions\n- default A (default — revisit)\n' > "$D29/requirements.md"
+printf '# Report\n- Files modified: src/a.py\n- Notes:\n  - skipped the export button\n  - left the old flag in place\n- Commits: none\n\n### Deviations\n- none\n' > "$D29/coding-report.md"
+printf '## Stage History\n| 2 | PASSED | t | Requirements approved by user |\n' > "$D29/pipeline-state.md"
+r29 delivery_brief feat b >/dev/null; H29_HUMAN=$(grep -c '^## Decisions ratified by the human (Open Questions)$' "$D29/delivery-brief.md")
+N29=$(awk '/^## Deliberately not built/{on=1;next} /^## /{on=0} on' "$D29/delivery-brief.md")
+printf '## Stage History\n| 2 | PASSED | t | requirements auto-approved (non-interactive) |\n' > "$D29/pipeline-state.md"
+r29 delivery_brief feat b >/dev/null; H29_AUTO=$(grep -c '^## Defaults NOT ratified by a human' "$D29/delivery-brief.md"); H29_AUTO_OLD=$(grep -c '^## Decisions ratified by the human' "$D29/delivery-brief.md")
+printf -- '- Mode: quick\n## Stage History\n| 2 | SKIPPED | t | quick |\n' > "$D29/pipeline-state.md"
+r29 delivery_brief feat b >/dev/null; H29_QUICK=$(grep -c '^## Defaults NOT ratified by a human' "$D29/delivery-brief.md")
+printf '# Report\n- Notes: one line only\n- Commits: none\n' > "$D29/coding-report.md"
+r29 delivery_brief feat b >/dev/null; N29_ONE=$(awk '/^## Deliberately not built/{on=1;next} /^## /{on=0} on' "$D29/delivery-brief.md" | grep -v '^$')
+assert "29d delivery_brief: the Open Questions heading says 'ratified by the human' only when the gate was answered — an auto-approved run and a quick run read 'NOT ratified'; a Notes bullet with sub-bullets is copied whole and stops at the next bullet; a one-line Notes still works" \
+  "[ '$H29_HUMAN' -eq 1 ] && [ '$H29_AUTO' -eq 1 ] && [ '$H29_AUTO_OLD' -eq 0 ] && [ '$H29_QUICK' -eq 1 ] \
+   && echo \"\$N29\" | grep -qF 'skipped the export button' && echo \"\$N29\" | grep -qF 'left the old flag in place' && ! echo \"\$N29\" | grep -q 'Commits' \
+   && [ '$N29_ONE' = 'one line only' ]"
+
+# 29e the count rule reads node --test / TAP output, in the helper and in the gate template
+P29='(^|[^[:alnum:]_])tests [0-9]+[[:space:]]*$'
+CN29=$(printf 'ok 1 - a\n\xe2\x84\xb9 tests 14\n\xe2\x84\xb9 pass 14\n' | grep -oE "$P29" | grep -oE '[0-9]+' | tail -1)
+CT29=$(printf '1..7\n# tests 7\n# pass 7\n' | grep -oE "$P29" | grep -oE '[0-9]+' | tail -1)
+CX29=$(printf 'ran subtests 9\nmytests 3\n' | grep -oE "$P29" | grep -oE '[0-9]+' | tail -1)
+assert "29e test count: 'ℹ tests 14' (node --test) and '# tests 7' (TAP) are counted, 'subtests 9' is not; drift-helpers.sh carries the rule once and pre-push-gate.sh twice, each after the first-form match" \
+  "[ '$CN29' = 14 ] && [ '$CT29' = 7 ] && [ -z '$CX29' ] \
+   && [ \"\$(grep -cF \"\$P29\" '$HOOKS_SRC/drift-helpers.sh')\" -eq 1 ] && [ \"\$(grep -cF \"\$P29\" '$HOOKS_SRC/pre-push-gate.sh')\" -eq 2 ]"
+[ "$KEEP" != "yes" ] && rm -rf "$TMP29"
+
 # ─── Summary ──────────────────────────────────────────────────────────────
 echo ""
 echo "═══════════════════════════════════════════"

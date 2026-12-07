@@ -285,7 +285,15 @@ fi
 4. Otherwise, derive slug (above) and create new `espalier/changes/fix/{slug}/`
    from `espalier/changes/_template/`. On creation, write `- Current Stage: 0`
    and `- Status: IN_PROGRESS` to the Status block — this is what the collision
-   check (step 11) and Session Resumption read.
+   check (step 11) and Session Resumption read. In the same bash, put the
+   checkout on the fix's code branch, before any commit:
+   `. espalier/hooks/drift-helpers.sh && change_branch fix "{slug}"` — it
+   creates `fix/{slug}` from the canonical branch and stays put on any
+   other branch; exit 1 (the branch already exists) → STOP and ask the
+   human, never delete or reuse it unasked. Every Stage History row in
+   this lane is written with `stage_row fix "{slug}" {N} {STATUS} "{notes}"`
+   — never `>>`, which lands the row inside `## Commits` once that table
+   exists below.
 
 ## Stage State Protocol (MANDATORY — every stage)
 

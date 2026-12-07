@@ -1417,7 +1417,12 @@ elif [ -d "espalier" ]; then
      || ! grep -qF 'espalier/knowledge' espalier/hooks/espalier-pr.sh 2>/dev/null \
      || ! grep -qF 'about the flow, not the file' espalier/skills/espalier/stages/triage.md 2>/dev/null \
      || ! grep -qF '$(5)!="diverges"' espalier/skills/espalier/SKILL.md 2>/dev/null \
-     || ! grep -qF 'print $(3)}' espalier/skills/espalier-fix/SKILL.md 2>/dev/null; then
+     || ! grep -qF 'print $(3)}' espalier/skills/espalier-fix/SKILL.md 2>/dev/null \
+     || ! grep -q '^stage_row()' espalier/hooks/drift-helpers.sh 2>/dev/null \
+     || ! grep -q '^change_branch()' espalier/hooks/drift-helpers.sh 2>/dev/null \
+     || ! grep -qF 'retired by close' espalier/hooks/espalier-pr.sh 2>/dev/null \
+     || ! grep -qF 'Task-Pace: step | all' espalier/skills/espalier/stages/1-2-requirements.md 2>/dev/null \
+     || ! grep -qF 'PLAN GAP: the task block' espalier/skills/espalier/stages/3-coding.md 2>/dev/null; then
     NEEDS_V0320_PATCH=yes
   fi
 fi

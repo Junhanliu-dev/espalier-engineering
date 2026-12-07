@@ -124,6 +124,52 @@ verdict sentinel, round cap and escalation path is as in v0.31.0.
   read `$(N)` and shell positionals `${N}` in the espalier, espalier-fix,
   espalier-prune and espalier-ask SKILLs and in `/espalier-migrate`.
   Predates this release; migration #43 refreshes the four.
+- **The human stays in the loop during coding, not only before and after
+  it.**
+  - **Step-by-step approval.** When the plan has two or more tasks, the
+    approval gate offers `Approve, step by step` beside `Approve, run the
+    whole plan` (`- Task-Pace: step | all`). Under `step` the tasks run
+    one at a time; after each task's green exit gate and commit the human
+    sees its done-condition evidence, gate lines, commit, deviations and
+    pitfalls, and answers Continue / Change something / Run the rest /
+    Stop here. Unattended runs and one-task plans are `all`.
+  - **The document is corrected before the code.** Feedback at a task
+    checkpoint, or an answer to a blocked coder, that changes the plan or
+    a criterion is written to `tasks.md` / `requirements.md` first.
+  - **A gap in the plan is asked, not guessed.** When the task block is
+    silent or wrong on something that changes behaviour, the coder stops
+    (`- BLOCKED-ON-REQUIREMENT: plan T{n} — …`) and the human answers.
+    Gaps with no behavioural difference stay the coder's, as one
+    Deviations line.
+
+- **Fixed: six procedure gaps found by live runs** (all older than this
+  release).
+  - **History rows inside `## Commits`.** Rows were appended to the state
+    file after `record_commits` had added its table below. Every Stage
+    History row now goes through `stage_row`, which writes into the table
+    wherever it sits.
+  - **No step created the code branch.** `change_branch` does, when the
+    state file is created: `{type}/{slug}` from the canonical branch, the
+    current branch kept otherwise, and a stop-and-ask when that branch
+    already exists. Both `/espalier` and `/espalier-fix` call it.
+  - **The state template had no `- Status:` line**, though Session
+    Resumption reads it. It now starts `IN_PROGRESS`.
+  - **`close` was not safe to re-run.** After it retired the local copies,
+    a second run projected their deletion onto the espalier branch. A
+    change's own records are now additive on that branch.
+  - **The sweep's doc patches stayed modified in the checkout** after
+    `close` and would block the pull once the espalier PR merged. `close`
+    now restores every file the espalier branch carries with identical
+    content.
+  - **The test-count rule did not read `node --test` / TAP output**
+    (`tests N`), so the "more than zero tests" check was skipped. `full_gate`
+    and the push gate now read it.
+  - **The delivery brief called unanswered defaults "ratified by the
+    human"** on an auto-approved or quick run, and dropped a multi-line
+    coder Notes block. Both corrected.
+
+  Migration #43 delivers these: the helpers and `espalier-pr.sh` as pure
+  copies, the push gate and the state template by anchored in-place edits.
 - **Validation:** two new checks — 74 `triage` (both stage files, and the
   router and pipeline naming them) and 75 `plan-knowledge` (the knowledge
   helpers, the store, `tasks.md` and the recall / offer calls wired).

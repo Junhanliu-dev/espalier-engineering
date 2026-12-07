@@ -297,10 +297,20 @@ case "$CMD" in
     # `set -e`. A named path absent here but tracked on the espalier branch was
     # deleted in this checkout, so the deletion is projected; one absent from
     # both is reported, not fatal — the sweep may name a class an install lacks.
+    # This change's OWN records are additive: nothing in the pipeline deletes a
+    # record, and `close` retires the local copies once they are pushed — so a
+    # record missing from this checkout was retired, not removed, and a second
+    # `close` (or a `sync` after one) must never project that as a deletion.
+    OWN="espalier/changes/$TYPE/$SLUG"
     N_ADD=0
     MISSING=""
     for rel in "$@"; do
+      own=no; case "$rel" in "$OWN"|"$OWN"/*) own=yes ;; esac
       if [ ! -e "$REPO/$rel" ]; then
+        if [ "$own" = yes ]; then
+          echo "pr: $rel is not in this checkout (retired by close) — its copy on $ESP_BRANCH is kept"
+          continue
+        fi
         if git -C "$WT" ls-files --error-unmatch -- "$rel" >/dev/null 2>&1; then
           git -C "$WT" rm -r --quiet -- "$rel"
           N_ADD=$((N_ADD + 1))
@@ -311,9 +321,13 @@ case "$CMD" in
       fi
       if [ -d "$REPO/$rel" ]; then
         mkdir -p "$WT/$rel"
-        # --delete retires files removed from this checkout, scoped to this path.
+        # --delete retires files removed from this checkout, scoped to this path
+        # — never for the change's own records (see OWN above). --checksum: a
+        # record rewritten to the same size within the same second would pass
+        # rsync's size-and-mtime quick check and be silently left stale.
         if command -v rsync >/dev/null 2>&1; then
-          rsync -a --delete "$REPO/$rel/" "$WT/$rel/"
+          if [ "$own" = yes ]; then rsync -a --checksum "$REPO/$rel/" "$WT/$rel/"
+          else rsync -a --checksum --delete "$REPO/$rel/" "$WT/$rel/"; fi
         else
           cp -R "$REPO/$rel/." "$WT/$rel/"
           echo "  NOTE: rsync not found — copied $rel without --delete, so a file"
@@ -439,12 +453,25 @@ case "$CMD" in
       echo "  Re-run once the push succeeds: espalier/hooks/espalier-pr.sh $TYPE $SLUG close"
       exit 1
     fi
+    # Everything the espalier branch changed is a candidate, not only the paths
+    # named here: the Stage 7 sweep projected wiki / rules patches by their own
+    # paths, and those edits would otherwise sit modified in this checkout and
+    # block the pull once the espalier PR merges. The loop below still retires a
+    # file only when the pushed branch holds exactly its content.
+    MB="$(git -C "$REPO" merge-base "$ESP_BRANCH" HEAD 2>/dev/null || true)"
+    SWEPT=""
+    [ -n "$MB" ] && SWEPT="$(git -C "$REPO" diff --name-only "$MB" "$ESP_BRANCH" -- espalier/ 2>/dev/null || true)"
     N_RET=0; KEPT=""
     while IFS= read -r f; do
       [ -n "$f" ] || continue
+      [ -e "$REPO/$f" ] || continue
       want="$(git -C "$REPO" rev-parse --verify --quiet "$ESP_BRANCH:$f" 2>/dev/null || true)"
       have="$(git -C "$REPO" hash-object -- "$f" 2>/dev/null || true)"
       if [ -z "$want" ] || [ "$want" != "$have" ]; then
+        # Already at its committed content (retired by an earlier close): clean,
+        # nothing to retire and nothing to report.
+        head_blob="$(git -C "$REPO" rev-parse --verify --quiet "HEAD:$f" 2>/dev/null || true)"
+        [ -n "$head_blob" ] && [ "$head_blob" = "$have" ] && continue
         KEPT="$KEPT $f"; continue
       fi
       if git -C "$REPO" cat-file -e "HEAD:$f" 2>/dev/null; then
@@ -457,7 +484,7 @@ case "$CMD" in
       fi
       N_RET=$((N_RET + 1))
     done << EOF_RET
-$(cd "$REPO" && git ls-files --cached --others --exclude-standard -- "$@" | sort -u)
+$( { cd "$REPO" && git ls-files --cached --others --exclude-standard -- "$@"; printf '%s\n' "$SWEPT"; } | sort -u)
 EOF_RET
     echo "pr: retired $N_RET local cop$( [ "$N_RET" -eq 1 ] && echo y || echo ies) — each is on $REMOTE/$ESP_BRANCH as-is"
     [ -z "$KEPT" ] || echo "  kept (differs from the pushed branch, or not on it):$KEPT"

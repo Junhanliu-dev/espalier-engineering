@@ -74,12 +74,23 @@ sign-off on `requirements.md` before Stage 3.
    Requirements are written and reviewed. Nothing has been coded yet.
    Approve to start Stage 3 (Coding)?
 
-   Options:
-     1. Approve — proceed to coding.
-     2. Edit    — tell me what to change (the requirement or the task plan);
+   Options (tasks.md has two or more tasks):
+     1. Approve, step by step — one task at a time; after each one I show
+                  what it built and the evidence, and wait for you.
+     2. Approve, run the whole plan — every task runs without a stop; you
+                  see the result after the review.
+     3. Edit    — tell me what to change (the requirement or the task plan);
                   I revise requirements.md / tasks.md and re-ask.
-     3. Abort   — stop here; leave requirements.md as a draft (Status: ABORTED).
+     4. Abort   — stop here; leave requirements.md as a draft (Status: ABORTED).
    ```
+
+   With one task (or no `tasks.md`) there is nothing to step through:
+   offer `Approve — proceed to coding` / `Edit` / `Abort`. Record the
+   choice as `- Task-Pace: step | all` in pipeline-state.md (one task, an
+   unattended run, or a missing line → `all`). Stage 3 reads it
+   (`stages/3-coding.md` → Task pace). Both Approve options are the same
+   approval of the same text; they differ only in how often the human is
+   asked again.
 
 3. In the SAME `AskUserQuestion` call, add a second question collecting the
    Stage 7 push authorization — so a run whose gates all pass later doesn't
@@ -162,7 +173,7 @@ sign-off on `requirements.md` before Stage 3.
    (`interactivity_mode` returns `unattended`) exactly as the Completion's
    BUILT offer is skipped — no line, every boundary continues.
 
-4. Advance to Stage 3 ONLY on **Approve**. On **Edit**, revise `requirements.md`
+4. Advance to Stage 3 ONLY on **Approve** (either pace). On **Edit**, revise `requirements.md`
    and `tasks.md` per the feedback (a changed criterion changes its tasks),
    re-run the Stage 2 gate, and re-present this gate. On
    **Abort**, write Status: ABORTED to pipeline-state.md and stop.

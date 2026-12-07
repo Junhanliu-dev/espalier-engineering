@@ -689,6 +689,7 @@ EOF
         # The push gate's count rule, kept in lockstep: LAST match; go's
         # per-package `ok` lines; unparsable → accepted on exit code.
         count=$(grep -oE '[0-9]+ (passed|passing|tests|examples|specs)' "$tmpd/tests.log" | grep -oE '[0-9]+' | tail -1)
+        [ -n "$count" ] || count=$(grep -oE '(^|[^[:alnum:]_])tests [0-9]+[[:space:]]*$' "$tmpd/tests.log" | grep -oE '[0-9]+' | tail -1)   # node --test / TAP: "tests N"
         if [ -z "$count" ]; then
           count=$(grep -cE '^ok[[:space:]]' "$tmpd/tests.log")
           [ "$count" -gt 0 ] 2>/dev/null || count=""
@@ -949,6 +950,59 @@ certificate_write() {
   fi
   mv "$tmp" "$state" || return 1
   printf '%s\n' "$hash"
+}
+
+# stage_row TYPE SLUG STAGE STATUS [NOTES] — add one row to the END of the
+# `## Stage History` table of the change's pipeline-state.md, wherever that
+# table sits: `| STAGE | STATUS | {UTC timestamp} | NOTES |`. Later sections
+# (`## Commits`, `## Pull Requests`, `## Follow-up Fixes`) are appended after
+# the table, so a plain `>>` once they exist lands a history row inside one of
+# them — every history row goes through this helper instead. Prints the row.
+# Exit 1 when the state file or its Stage History table is missing.
+stage_row() {
+  local type="$1" slug="$2" stage="$3" st="$4" notes="${5:-}" state row tmp
+  state="$_DS_ROOT/espalier/changes/$type/$slug/pipeline-state.md"
+  [ -f "$state" ] || { echo "stage_row: no state file: $state" >&2; return 1; }
+  grep -q '^## Stage History' "$state" || { echo "stage_row: no '## Stage History' table in $state" >&2; return 1; }
+  notes=$(printf '%s' "$notes" | tr '\n\t' '  ')
+  row="| $stage | $st | $(date -u +%Y-%m-%dT%H:%M:%SZ) | $notes |"
+  tmp=$(mktemp "${TMPDIR:-/tmp}/espalier-row.XXXXXX") || return 1
+  ROW="$row" awk '
+    function flush_row() { if (insec && !done) { print ENVIRON["ROW"]; done = 1 } }
+    /^## Stage History/ { insec = 1; print; next }
+    insec && !done && /^## /       { flush_row(); for (k = 1; k <= nb; k++) print ""; nb = 0; insec = 0; print; next }
+    insec && !done && /^[ \t]*$/   { nb++; next }
+    insec && !done                 { for (k = 1; k <= nb; k++) print ""; nb = 0; print; next }
+    { print }
+    END { flush_row(); for (k = 1; k <= nb; k++) print "" }' "$state" > "$tmp" && cat "$tmp" > "$state"
+  rm -f "$tmp"
+  printf '%s\n' "$row"
+}
+
+# change_branch TYPE SLUG — put the checkout on the change's code branch
+# before the first commit. On the canonical branch (`canonical-branch:` in
+# .espalier-config, else main / master): create and switch to `TYPE/SLUG`.
+# On any other branch: stay — a worktree, a maprun worker and a human who
+# branched first are all already where the work belongs. Prints
+# `branch: {name} (created|kept)`. Exit 1, nothing switched, when `TYPE/SLUG`
+# already exists: it may hold someone's commits, so a human decides.
+change_branch() {
+  local type="$1" slug="$2" cur canon name
+  cur=$(git -C "$_DS_ROOT" rev-parse --abbrev-ref HEAD 2>/dev/null) || return 1
+  canon=$(grep -m1 '^canonical-branch:' "$_DS_ROOT/espalier/.espalier-config" 2>/dev/null | sed -e 's/^[^:]*:[[:space:]]*//' -e 's/[[:space:]]*$//')
+  name="$type/$slug"
+  if [ "$cur" = "$name" ]; then echo "branch: $name (kept)"; return 0; fi
+  if [ -n "$canon" ]; then
+    [ "$cur" = "$canon" ] || { echo "branch: $cur (kept)"; return 0; }
+  else
+    case "$cur" in main|master) ;; *) echo "branch: $cur (kept)"; return 0 ;; esac
+  fi
+  if git -C "$_DS_ROOT" show-ref --verify --quiet "refs/heads/$name"; then
+    echo "change_branch: $name already exists ($(git -C "$_DS_ROOT" rev-list --count "$cur..$name" 2>/dev/null || echo '?') commit(s) not on $cur) — not switched, not overwritten; ask the human: resume it, delete it, or use another slug" >&2
+    return 1
+  fi
+  git -C "$_DS_ROOT" checkout -q -b "$name" || return 1
+  echo "branch: $name (created)"
 }
 
 # record_commits TYPE SLUG — the Stage 7 commit record: one
@@ -1311,7 +1365,14 @@ delivery_brief() {
     echo "## Decisions the code froze (Technical Considerations)"
     [ -n "$h_tc" ] && _sec_or_none "$req" "$h_tc" || echo "none"
     echo ""
-    echo "## Decisions ratified by the human (Open Questions)"
+    # "Ratified" is a claim about a person. A gate nobody answered — an
+    # unattended auto-approval, or a quick run, which has no gate — ratified
+    # nothing, and the brief must not say it did.
+    if grep -q 'auto-approved (non-interactive)' "$state" 2>/dev/null || grep -qE '^- Mode:[[:space:]]*quick' "$state" 2>/dev/null; then
+      echo "## Defaults NOT ratified by a human — no approval gate was answered (Open Questions)"
+    else
+      echo "## Decisions ratified by the human (Open Questions)"
+    fi
     [ -n "$h_oq" ] && _sec_or_none "$req" "$h_oq" || echo "none"
     echo ""
     echo "## References the requester named"
@@ -1321,7 +1382,12 @@ delivery_brief() {
     body=$(deviations_list "$dir"); if [ -n "$body" ]; then printf '%s\n' "$body"; else echo "none"; fi
     echo ""
     echo "## Deliberately not built (coder Notes)"
-    body=$(grep -E '^- Notes:' "$cod" 2>/dev/null | head -1 | sed 's/^- Notes:[[:space:]]*//'); [ -n "$body" ] && echo "$body" || echo "none"
+    # The Notes bullet and its continuation lines (indented text or sub-bullets),
+    # up to the next top-level bullet or heading — a Notes block is often a list.
+    body=$(awk '
+      /^- Notes:/ && !seen { seen = 1; on = 1; sub(/^- Notes:[ \t]*/, ""); if (length($0)) print; next }
+      on && (/^- / || /^#/) { on = 0 }
+      on && /[^ \t]/ { print }' "$cod" 2>/dev/null); [ -n "$body" ] && printf '%s\n' "$body" || echo "none"
     echo ""
     echo "## Files and tests"
     body=$(grep -E '^- (Files created|Files modified|Test files|Docs):' "$cod" 2>/dev/null); [ -n "$body" ] && printf '%s\n' "$body" || echo "none"

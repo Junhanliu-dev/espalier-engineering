@@ -690,6 +690,7 @@ stage_state_template() {
 # Pipeline State: {requirement}
 
 ## Status
+- Status: IN_PROGRESS
 - Current Stage: 0
 - Started: {timestamp}
 - Last Updated: {timestamp}
