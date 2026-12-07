@@ -141,8 +141,8 @@ sits on a feature branch, offer: *"run this in a temporary worktree of the
 canonical branch and push the maintenance commit?"* Mechanically:
 
 ```bash
-R=$(grep '^canonical-remote:' espalier/.espalier-config | awk '{print $2}')
-B=$(grep '^canonical-branch:' espalier/.espalier-config | awk '{print $2}')
+R=$(grep '^canonical-remote:' espalier/.espalier-config | awk '{print $(2)}')
+B=$(grep '^canonical-branch:' espalier/.espalier-config | awk '{print $(2)}')
 WT=$(mktemp -d) && git worktree add "$WT" "$B"
 # run the doctor/prune flow inside $WT (normal gates apply), commit there:
 #   docs: weekly espalier maintenance

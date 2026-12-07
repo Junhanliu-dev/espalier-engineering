@@ -44,8 +44,19 @@ the files the request names. Then answer four questions.
 |---|----------|------------------|
 | 1 | Reach | the change lands in at most 3 source files (tests and their fixtures are not counted), all in ONE layer of `engineering-structure.md` |
 | 2 | Shape | no data-model change (a schema, a migration, a persisted field added, removed or retyped) and no public-interface change (a route, an exported signature other modules call, an event or message shape, a config key, a CLI flag) |
-| 3 | Sensitive floor | it reads or writes no value on the five risk axes (money / identity / permission / owner / state) and touches no file or flow `wiki/critical-paths.md` names |
+| 3 | Sensitive floor | it reads or writes no value on the five risk axes (money / identity / permission / owner / state) and does not change what a flow in `wiki/critical-paths.md` DOES — what it checks, computes, stores, sends or returns, or the order it does it in |
 | 4 | Fit | it is one change — not several bundled, not a `simplify_from` cut, not work `/espalier-map` should plan — and its acceptance criteria can be written from the request alone, with no question to the requester |
+
+Question 3 is about the flow, not the file. A file `critical-paths.md`
+names is a reason to look closer, not a failure by itself — in a small
+project that page names every source file, and a rule keyed on the file
+would send every change to the full pipeline. An edit that is ONLY a
+message, a label, a log line or a comment inside such a file does not fail
+question 3; an edit to a condition, a calculation, a call, what is stored
+or what is returned does. Cannot tell which from the request → it fails.
+Passing question 3 decides nothing else: a text-only change still has to
+pass Reach, Shape and Fit — "make the message friendlier" names no wording,
+so its criteria cannot be written without asking, and it is `full`.
 
 All four hold → `quick`. Any one fails → `full`. **Unsure on any → `full`**:
 a file you could not locate, a layer you could not name, a field whose axis
@@ -59,7 +70,7 @@ the wrong thing with nobody having approved it.
 Print ONE line, then proceed — no question:
 
 ```
-triage: quick — {n} file(s) in {layer}; no data-model or interface change; nothing sensitive. No spec or approval gate; the change is recorded and delivered as usual (--full for the full pipeline)
+triage: quick — {n} file(s) in {layer}; no data-model or interface change; nothing sensitive, no critical flow changed. No spec or approval gate; the change is recorded and delivered as usual (--full for the full pipeline)
 triage: full — {the first failing question, with the path or the wiki/rules citation behind it} (--quick to skip the spec anyway)
 ```
 

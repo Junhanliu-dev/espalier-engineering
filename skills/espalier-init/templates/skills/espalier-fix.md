@@ -405,10 +405,10 @@ The `SHAS` array (index 0 = primary, consumed by 0.2) is built as follows. If
 SHAS=()   # blamed commit SHAs, primary first
 
 _blame_line() {   # file, line -> append the commit that last touched that line
-  local file="$1" line="$2"
+  local file="${1}" line="${2}"
   [ -f "$file" ] || return 0
   local sha
-  sha=$(git blame -L "${line},${line}" --porcelain -- "$file" 2>/dev/null | awk 'NR==1{print $1}')
+  sha=$(git blame -L "${line},${line}" --porcelain -- "$file" 2>/dev/null | awk 'NR==1{print $(1)}')
   # skip an uncommitted line (all-zero SHA) — nothing to link
   case "$sha" in ""|0000000*) return 0 ;; esac
   SHAS+=("$sha")
@@ -1353,7 +1353,7 @@ git rev-parse --verify --quiet "refs/heads/$REF" >/dev/null \
            | sed 's/.*Base-Ref:[[:space:]]*//' | tr -d '[:space:]')
 ROWS=$(backlink_all "$SLUG")
 printf '%s\n' "$ROWS"
-for CAUSING in $(printf '%s\n' "$ROWS" | awk '{print $3}' | sort -u); do
+for CAUSING in $(printf '%s\n' "$ROWS" | awk '{print $(3)}' | sort -u); do
   P="espalier/changes/$CAUSING/pipeline-state.md"
   # Only when that file already exists on the espalier branch. A causing change
   # still in flight has never been merged, so projecting it here would add its

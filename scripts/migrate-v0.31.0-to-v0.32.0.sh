@@ -50,6 +50,10 @@
 #       espalier/skills/espalier-requirements/SKILL.md   (tasks.md format)
 #       espalier/hooks/drift-helpers.sh                  (knowledge_* helpers)
 #       espalier/hooks/espalier-pr.sh                    (espalier/knowledge rides the espalier PR)
+#       espalier/skills/espalier-fix/SKILL.md, espalier-prune/SKILL.md, espalier-ask/SKILL.md
+#                                                        (no positional $N left in a skill body: the
+#                                                        harness substitutes a command's arguments
+#                                                        for them — awk fields read $(N), shell ${N})
 #   - espalier/knowledge/README.md is created when absent (never rewritten).
 #   - espalier/.espalier-config gains `triage: off` and
 #     `knowledge-external: none` (append-if-missing; a value already there stays).
@@ -71,7 +75,7 @@ for arg in "$@"; do
     --dry-run)       DRY_RUN=yes ;;
     --yes)           SKIP_PROMPT=yes ;;
     --plugin-dir=*)  PLUGIN_DIR="${arg#--plugin-dir=}" ;;
-    -h|--help)       sed -n '2,60p' "$0"; exit 0 ;;
+    -h|--help)       sed -n '2,64p' "$0"; exit 0 ;;
     *) echo "ERROR: unknown flag: $arg (use --help)" >&2; exit 2 ;;
   esac
 done
@@ -103,6 +107,11 @@ S12_MARK='knowledge_match'
 S3_MARK='PITFALLS: under'
 S710_MARK='knowledge_candidates "espalier/changes/$TYPE/$SLUG"'
 PR_MARK='espalier/knowledge" ] && set'
+ARG_MARK='$(5)!="diverges"'
+FIX_ARG_MARK='print $(3)}'
+PRUNE_ARG_MARK='print $(2)}'
+ASK_ARG_MARK='"${1}" | tr -d'
+FLOW_MARK='about the flow, not the file'
 
 grep -qF -- "$PIPE_MARK"     "$TPL/pipeline.md" 2>/dev/null \
   && grep -qF -- "$ROUTER_MARK"   "$TPL/skills/espalier.md" 2>/dev/null \
@@ -115,6 +124,11 @@ grep -qF -- "$PIPE_MARK"     "$TPL/pipeline.md" 2>/dev/null \
   && grep -qF -- "$S3_MARK"       "$TPL/skills/espalier-stages/3-coding.md" 2>/dev/null \
   && grep -qF -- "$S710_MARK"     "$TPL/skills/espalier-stages/7-10-delivery.md" 2>/dev/null \
   && grep -qF -- "$PR_MARK"       "$HTPL/espalier-pr.sh" 2>/dev/null \
+  && grep -qF -- "$ARG_MARK"      "$TPL/skills/espalier.md" 2>/dev/null \
+  && grep -qF -- "$FIX_ARG_MARK"  "$TPL/skills/espalier-fix.md" 2>/dev/null \
+  && grep -qF -- "$PRUNE_ARG_MARK" "$TPL/skills/espalier-prune.md" 2>/dev/null \
+  && grep -qF -- "$ASK_ARG_MARK"  "$TPL/skills/espalier-ask.md" 2>/dev/null \
+  && grep -qF -- "$FLOW_MARK"     "$TPL/skills/espalier-stages/triage.md" 2>/dev/null \
   || die "plugin dir $PLUGIN_DIR is not v0.32.0 (templates lack stages/triage.md / stages/quick.md or the knowledge helpers). Update the plugin first."
 
 CONFIG=espalier/.espalier-config
@@ -140,6 +154,12 @@ grep -qF -- "$S12_MARK"      espalier/skills/espalier/stages/1-2-requirements.md
 grep -qF -- "$S3_MARK"       espalier/skills/espalier/stages/3-coding.md 2>/dev/null || mark "stages/3-coding.md (tasks.md dispatch, Pitfalls)"
 grep -qF -- "$S710_MARK"     espalier/skills/espalier/stages/7-10-delivery.md 2>/dev/null || mark "stages/7-10-delivery.md (knowledge offer)"
 grep -qF -- "$PR_MARK"       espalier/hooks/espalier-pr.sh 2>/dev/null               || mark "espalier-pr.sh (knowledge on the espalier PR)"
+grep -qF -- "$ARG_MARK"      espalier/skills/espalier/SKILL.md 2>/dev/null           || mark "espalier SKILL (argument-safe awk fields)"
+grep -qF -- "$FIX_ARG_MARK"  espalier/skills/espalier-fix/SKILL.md 2>/dev/null       || mark "espalier-fix SKILL (argument-safe fields)"
+grep -qF -- "$PRUNE_ARG_MARK" espalier/skills/espalier-prune/SKILL.md 2>/dev/null    || mark "espalier-prune SKILL (argument-safe fields)"
+grep -qF -- "$ASK_ARG_MARK"  espalier/skills/espalier-ask/SKILL.md 2>/dev/null       || mark "espalier-ask SKILL (argument-safe fields)"
+grep -qF -- "$FLOW_MARK"     espalier/skills/espalier/stages/triage.md 2>/dev/null   || mark "stages/triage.md (critical-path rule keyed on the flow)"
+grep -qF '`$0.01` price' espalier/skills/espalier-testing/SKILL.md 2>/dev/null       && mark "espalier-testing SKILL (argument-safe wording)"
 [ -d espalier/knowledge ]                                                            || mark "espalier/knowledge/"
 grep -q '^triage:' "$CONFIG" 2>/dev/null                                             || mark ".espalier-config key triage"
 grep -q '^knowledge-external:' "$CONFIG" 2>/dev/null                                 || mark ".espalier-config key knowledge-external"
@@ -162,11 +182,13 @@ $(find espalier/changes -mindepth 3 -maxdepth 3 -name pipeline-state.md -not -pa
 EOF_ST
 INFLIGHT_NOTE="are unaffected — a resumed run keeps the lane its state file records and is never triaged; one already past the approval gate has no tasks.md and Stage 3 dispatches it as before:"
 
+TRIAGE_WAS_SET=no; grep -q '^triage:' "$CONFIG" 2>/dev/null && TRIAGE_WAS_SET=yes
 BEHAVIOUR_NOTE="triage is OFF after this migration — a plain /espalier still runs the full pipeline; set 'triage: on' in $CONFIG to let it route small changes to the quick lane (a small change skips the grill, spec review and approval gate, is reviewed once, recorded in espalier/changes/ and delivered as the usual two pull requests; no security auditor)."
+[ "$TRIAGE_WAS_SET" = yes ] && BEHAVIOUR_NOTE="the triage key was already set ($(grep '^triage:' "$CONFIG" | head -1)) and is left as it is."
 
 if [ "$DRY_RUN" = yes ]; then
   log "DRY RUN — missing:$missing"
-  log "DRY RUN — would refresh up to 10 pure-copy files (pipeline.md, the espalier router, the new stages/triage.md and stages/quick.md, stages 1-2 / 3 / 7-10, the espalier-requirements SKILL, drift-helpers.sh, espalier-pr.sh; backups: .pre-v0.32.bak), create espalier/knowledge/ (with its README) when absent, and append triage: off and knowledge-external: none to $CONFIG"
+  log "DRY RUN — would refresh up to 13 pure-copy files (the espalier-fix / espalier-prune / espalier-ask SKILLs, pipeline.md, the espalier router, the new stages/triage.md and stages/quick.md, stages 1-2 / 3 / 7-10, the espalier-requirements SKILL, drift-helpers.sh, espalier-pr.sh; backups: .pre-v0.32.bak), create espalier/knowledge/ (with its README) when absent, and append triage: off and knowledge-external: none to $CONFIG"
   log "DRY RUN — $BEHAVIOUR_NOTE"
   [ -n "$inflight" ] && log "DRY RUN — in flight, these $INFLIGHT_NOTE$inflight"
   exit 0
@@ -211,7 +233,21 @@ refresh "$TPL/skills/espalier-stages/7-10-delivery.md" espalier/skills/espalier/
 refresh "$TPL/skills/espalier-requirements.md"       espalier/skills/espalier-requirements/SKILL.md
 refresh "$HTPL/drift-helpers.sh"                     espalier/hooks/drift-helpers.sh
 refresh "$HTPL/espalier-pr.sh"                       espalier/hooks/espalier-pr.sh
+refresh "$TPL/skills/espalier-fix.md"                espalier/skills/espalier-fix/SKILL.md
+refresh "$TPL/skills/espalier-prune.md"              espalier/skills/espalier-prune/SKILL.md
+refresh "$TPL/skills/espalier-ask.md"                espalier/skills/espalier-ask/SKILL.md
 chmod +x espalier/hooks/espalier-pr.sh 2>/dev/null || true
+
+# --- 1b. espalier-testing SKILL (written at init, so not a pure copy): the one
+# positional in its prose, edited in place. Absent phrase → nothing to do.
+TESTING=espalier/skills/espalier-testing/SKILL.md
+if grep -qF '`$0.01` price' "$TESTING" 2>/dev/null; then
+  cp "$TESTING" "$TESTING.pre-v0.32.bak" || die "could not back up $TESTING"
+  BACKUPS="$BACKUPS
+  - $TESTING.pre-v0.32.bak"
+  sed 's/`\$0\.01` price/a one-cent price/' "$TESTING.pre-v0.32.bak" > "$TESTING" || die "could not edit $TESTING"
+  log "edited $TESTING (argument-safe wording)"
+fi
 
 # --- 2. Config: the triage key, OFF ------------------------------------------
 if ! grep -q '^triage:' "$CONFIG" 2>/dev/null; then

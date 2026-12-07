@@ -705,7 +705,7 @@ version. Up to FORTY-THREE migrations may apply, always in this order:
    consent. Triage (`stages/triage.md`): a plain `/espalier <requirement>`
    (no lane flag) picks its lane by REACH before Stage 0 — at most 3 source
    files in one layer, no data-model or public-interface change, nothing on
-   a risk axis or a wiki critical path, criteria writable without a
+   a risk axis, no change to what a wiki critical path does, criteria writable without a
    question → quick; anything else, or any doubt → the full pipeline. One
    `triage:` line, no question; `--full` and `--quick` are new flags.
    Unattended runs and FILED-skeleton adoptions are always full; `--simple`
@@ -796,7 +796,7 @@ done
 # 3. Current branch must equal the canonical branch. Read the key when the
 #    install has it (v0.16.0+); older installs fall back to the remote HEAD
 #    detection, then `main`.
-B=$(grep '^canonical-branch:' espalier/.espalier-config 2>/dev/null | awk '{print $2}')
+B=$(grep '^canonical-branch:' espalier/.espalier-config 2>/dev/null | awk '{print $(2)}')
 if [ -z "$B" ]; then
   R=origin; git remote 2>/dev/null | grep -qx upstream && R=upstream
   REF=$(git symbolic-ref --short "refs/remotes/$R/HEAD" 2>/dev/null)
@@ -1176,9 +1176,9 @@ elif [ -d "espalier" ]; then
   # counts as handled when present OR when the script recorded a customised
   # skip for it in espalier/.migrations-skipped (same E5 rule as v0.10/v0.11:
   # a declined customised file is handled-manual, never re-proposed).
-  ok21() { grep -qF "$1" "$2" 2>/dev/null \
-           || grep -qsF "$1" espalier/agents/modes/*.md 2>/dev/null \
-           || grep -qF "v0.21.0-$3" espalier/.migrations-skipped 2>/dev/null; }   # v0.25+: mode text lives in espalier/agents/modes/
+  ok21() { grep -qF "${1}" "${2}" 2>/dev/null \
+           || grep -qsF "${1}" espalier/agents/modes/*.md 2>/dev/null \
+           || grep -qF "v0.21.0-${3}" espalier/.migrations-skipped 2>/dev/null; }   # v0.25+: mode text lives in espalier/agents/modes/
   if ! grep -qF 'DELTA SCOPE' espalier/pipeline.md 2>/dev/null \
      || ! grep -qF 'Stage 3 Entry: Context Pack' espalier/skills/espalier/SKILL.md 2>/dev/null \
      || ! grep -qF 'context-pack.md' espalier/skills/espalier-fix/SKILL.md 2>/dev/null \
@@ -1193,8 +1193,8 @@ elif [ -d "espalier" ]; then
   # v0.21.1: the comment-brevity patch. Keep in sync with
   # migrate-v0.21.0-to-v0.21.1.sh's own idempotency check; same
   # skip-record-counts-as-handled rule (labels are v0.21.1-*).
-  ok211() { grep -qF "$1" "$2" 2>/dev/null \
-            || grep -qF "v0.21.1-$3" espalier/.migrations-skipped 2>/dev/null; }
+  ok211() { grep -qF "${1}" "${2}" 2>/dev/null \
+            || grep -qF "v0.21.1-${3}" espalier/.migrations-skipped 2>/dev/null; }
   if ! ok211 'Comments: SHORT' espalier/agents/harness-coder.md coder-comment-brevity \
      || ! ok211 'OVERLONG comment' espalier/agents/harness-reviewer.md reviewer-comment-brevity \
      || ! ok211 'Keep comments SHORT' espalier/rules/coding-standards.md standards-comment-brevity; then
@@ -1203,8 +1203,8 @@ elif [ -d "espalier" ]; then
   # v0.22.0: the second pipeline-speed release. Keep in sync with
   # migrate-v0.21.1-to-v0.22.0.sh's own idempotency check; same
   # skip-record-counts-as-handled rule (labels are v0.22.0-*).
-  ok220() { grep -qF "$1" "$2" 2>/dev/null \
-            || grep -qF "v0.22.0-$3" espalier/.migrations-skipped 2>/dev/null; }
+  ok220() { grep -qF "${1}" "${2}" 2>/dev/null \
+            || grep -qF "v0.22.0-${3}" espalier/.migrations-skipped 2>/dev/null; }
   if ! grep -qF 'dispatched SPECULATIVELY' espalier/pipeline.md 2>/dev/null \
      || ! { grep -qF 'Stage 4 → Stage 5 handoff' espalier/skills/espalier/SKILL.md 2>/dev/null \
             || grep -qF 'Stage 5/6 (folded)' espalier/skills/espalier/SKILL.md 2>/dev/null; } \
@@ -1221,8 +1221,8 @@ elif [ -d "espalier" ]; then
   # v0.22.1: the comment-diet patch. Keep in sync with
   # migrate-v0.22.0-to-v0.22.1.sh's own idempotency check; same
   # skip-record-counts-as-handled rule (labels are v0.22.1-*).
-  ok2211() { grep -qF "$1" "$2" 2>/dev/null \
-             || grep -qF "v0.22.1-$3" espalier/.migrations-skipped 2>/dev/null; }
+  ok2211() { grep -qF "${1}" "${2}" 2>/dev/null \
+             || grep -qF "v0.22.1-${3}" espalier/.migrations-skipped 2>/dev/null; }
   if ! ok2211 'the default is NO comment' espalier/agents/harness-coder.md coder-comment-diet \
      || ! ok2211 'Default to NO comment' espalier/rules/coding-standards.md standards-comment-diet \
      || ! ok2211 'EXCESS comments' espalier/agents/harness-reviewer.md reviewer-excess-tag; then
@@ -1231,8 +1231,8 @@ elif [ -d "espalier" ]; then
   # v0.23.0: the round-economy fold. Keep in sync with
   # migrate-v0.22.1-to-v0.23.0.sh's own idempotency check; same
   # skip-record-counts-as-handled rule (labels are v0.23.0-*).
-  ok230() { grep -qF "$1" "$2" 2>/dev/null \
-            || grep -qF "v0.23.0-$3" espalier/.migrations-skipped 2>/dev/null; }
+  ok230() { grep -qF "${1}" "${2}" 2>/dev/null \
+            || grep -qF "v0.23.0-${3}" espalier/.migrations-skipped 2>/dev/null; }
   if ! grep -qF 'Contract Phase (folded)' espalier/pipeline.md 2>/dev/null \
      || ! grep -qF 'Stage 5/6 (folded)' espalier/skills/espalier/SKILL.md 2>/dev/null \
      || ! grep -qF 'REGRESSION_VERIFIED_SCOPE' espalier/skills/espalier-fix/SKILL.md 2>/dev/null \
@@ -1247,9 +1247,9 @@ elif [ -d "espalier" ]; then
   # v0.23.1: the class-sweep patch. Keep in sync with
   # migrate-v0.23.0-to-v0.23.1.sh's own idempotency check; same
   # skip-record-counts-as-handled rule (labels are v0.23.1-*).
-  ok231() { grep -qF "$1" "$2" 2>/dev/null \
-            || grep -qsF "$1" espalier/agents/modes/*.md 2>/dev/null \
-            || grep -qF "v0.23.1-$3" espalier/.migrations-skipped 2>/dev/null; }   # v0.25+: mode text lives in espalier/agents/modes/
+  ok231() { grep -qF "${1}" "${2}" 2>/dev/null \
+            || grep -qsF "${1}" espalier/agents/modes/*.md 2>/dev/null \
+            || grep -qF "v0.23.1-${3}" espalier/.migrations-skipped 2>/dev/null; }   # v0.25+: mode text lives in espalier/agents/modes/
   if ! grep -qF 'FIX ROUND {n}:' espalier/pipeline.md 2>/dev/null \
      || ! grep -qF 'FIX ROUND {n}:' espalier/skills/espalier/SKILL.md 2>/dev/null \
      || ! grep -qF 'FIX ROUND {n}:' espalier/skills/espalier-fix/SKILL.md 2>/dev/null \
@@ -1261,8 +1261,8 @@ elif [ -d "espalier" ]; then
   # v0.24.0: the simplify lane. Keep in sync with
   # migrate-v0.23.1-to-v0.24.0.sh's own idempotency check; same
   # skip-record-counts-as-handled rule (labels are v0.24.0-*).
-  ok240() { grep -qF "$1" "$2" 2>/dev/null \
-            || grep -qF "v0.24.0-$3" espalier/.migrations-skipped 2>/dev/null; }
+  ok240() { grep -qF "${1}" "${2}" 2>/dev/null \
+            || grep -qF "v0.24.0-${3}" espalier/.migrations-skipped 2>/dev/null; }
   if ! grep -q '^name: espalier-simplify' espalier/skills/espalier-simplify/SKILL.md 2>/dev/null \
      || ! grep -qF '/espalier-simplify' espalier/pipeline.md 2>/dev/null \
      || ! grep -qF 'simplify_from' espalier/skills/espalier/SKILL.md 2>/dev/null \
@@ -1277,8 +1277,8 @@ elif [ -d "espalier" ]; then
   # scoped_docs helper (the two surfaces every install gains) plus the coder
   # Handoff section; keep in sync with migrate-v0.24.0-to-v0.25.0.sh's own
   # idempotency check (labels are v0.25.0-*; skip records count as handled).
-  ok250() { grep -qF "$1" "$2" 2>/dev/null \
-            || grep -qF "v0.25.0-$3" espalier/.migrations-skipped 2>/dev/null; }
+  ok250() { grep -qF "${1}" "${2}" 2>/dev/null \
+            || grep -qF "v0.25.0-${3}" espalier/.migrations-skipped 2>/dev/null; }
   if ! grep -q '^grep-only-paths:' espalier/.espalier-config 2>/dev/null \
      || ! grep -qF 'scoped_docs()' espalier/hooks/drift-helpers.sh 2>/dev/null \
      || ! grep -qF 'HANDOFF: true' espalier/skills/espalier/SKILL.md 2>/dev/null \
@@ -1296,8 +1296,8 @@ elif [ -d "espalier" ]; then
   # install gains) plus the coder's Verify in One Call section and the
   # auditor's covered_by line; keep in sync with migrate-v0.25.1-to-v0.26.0.sh's
   # own idempotency check (labels are v0.26.0-*; skip records count as handled).
-  ok260() { grep -qF "$1" "$2" 2>/dev/null \
-            || grep -qF "v0.26.0-$3" espalier/.migrations-skipped 2>/dev/null; }
+  ok260() { grep -qF "${1}" "${2}" 2>/dev/null \
+            || grep -qF "v0.26.0-${3}" espalier/.migrations-skipped 2>/dev/null; }
   if ! grep -qF 'contract_gaps()' espalier/hooks/drift-helpers.sh 2>/dev/null \
      || ! grep -qF 'Session-Boundary' espalier/skills/espalier/SKILL.md 2>/dev/null \
      || ! grep -qF 'contract_gaps' espalier/skills/espalier/stages/5-6-contract.md 2>/dev/null \
@@ -1313,8 +1313,8 @@ elif [ -d "espalier" ]; then
   # init-written body carries them even when its prose differs); keep in sync with
   # migrate-v0.26.0-to-v0.27.0.sh's own idempotency check (labels are
   # v0.27.0-*; skip records count as handled).
-  ok270() { grep -qF "$1" "$2" 2>/dev/null \
-            || grep -qF "v0.27.0-$3" espalier/.migrations-skipped 2>/dev/null; }
+  ok270() { grep -qF "${1}" "${2}" 2>/dev/null \
+            || grep -qF "v0.27.0-${3}" espalier/.migrations-skipped 2>/dev/null; }
   if ! grep -qF 'delivery_brief()' espalier/hooks/drift-helpers.sh 2>/dev/null \
      || ! grep -qF 'delivery_brief' espalier/skills/espalier/SKILL.md 2>/dev/null \
      || ! grep -qF 'BLOCKED-ON-REQUIREMENT' espalier/skills/espalier/stages/3-coding.md 2>/dev/null \
@@ -1331,8 +1331,8 @@ elif [ -d "espalier" ]; then
   # `[ceiling]` row (the same phrases check 70 greps); keep in sync with
   # migrate-v0.27.0-to-v0.28.0.sh's own idempotency check (labels are
   # v0.28.0-*; skip records count as handled).
-  ok280() { grep -qF "$1" "$2" 2>/dev/null \
-            || grep -qF "v0.28.0-$3" espalier/.migrations-skipped 2>/dev/null; }
+  ok280() { grep -qF "${1}" "${2}" 2>/dev/null \
+            || grep -qF "v0.28.0-${3}" espalier/.migrations-skipped 2>/dev/null; }
   if [ ! -f espalier/skills/espalier-coding/references/platform-native.md ] \
      || ! grep -qF 'ceilings: markers=' espalier/hooks/espalier-stats.sh 2>/dev/null \
      || ! grep -qF 'CEILING MARKERS' espalier/skills/espalier-simplify/SKILL.md 2>/dev/null \
@@ -1347,8 +1347,8 @@ elif [ -d "espalier" ]; then
   # customised body would flag forever). A file that
   # migrate-v0.28.0-to-v0.28.1.sh left untouched counts as handled through
   # its record (labels are v0.28.1-trim-<installed path>).
-  ok281() { grep -qF "$1" "$2" 2>/dev/null \
-            || grep -qF "v0.28.1-trim-$2:" espalier/.migrations-skipped 2>/dev/null; }
+  ok281() { grep -qF "${1}" "${2}" 2>/dev/null \
+            || grep -qF "v0.28.1-trim-${2}:" espalier/.migrations-skipped 2>/dev/null; }
   if ! ok281 'Parse `{type}` from the requirement prefix: `feat:` → `feat`, `fix:` →' espalier/skills/espalier/SKILL.md \
      || ! ok281 'Stage 0 turns the bug input into a set of blamed commit SHAs (`SHAS` array),' espalier/skills/espalier-fix/SKILL.md; then
     NEEDS_V0281_PATCH=yes
@@ -1414,7 +1414,10 @@ elif [ -d "espalier" ]; then
      || ! grep -qF 'knowledge_match' espalier/skills/espalier/stages/1-2-requirements.md 2>/dev/null \
      || ! grep -qF 'tasks.md' espalier/skills/espalier/stages/3-coding.md 2>/dev/null \
      || ! grep -qF 'knowledge_candidates' espalier/skills/espalier/stages/7-10-delivery.md 2>/dev/null \
-     || ! grep -qF 'espalier/knowledge' espalier/hooks/espalier-pr.sh 2>/dev/null; then
+     || ! grep -qF 'espalier/knowledge' espalier/hooks/espalier-pr.sh 2>/dev/null \
+     || ! grep -qF 'about the flow, not the file' espalier/skills/espalier/stages/triage.md 2>/dev/null \
+     || ! grep -qF '$(5)!="diverges"' espalier/skills/espalier/SKILL.md 2>/dev/null \
+     || ! grep -qF 'print $(3)}' espalier/skills/espalier-fix/SKILL.md 2>/dev/null; then
     NEEDS_V0320_PATCH=yes
   fi
 fi

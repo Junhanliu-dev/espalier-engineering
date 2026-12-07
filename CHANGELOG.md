@@ -77,8 +77,13 @@ verdict sentinel, round cap and escalation path is as in v0.31.0.
     route, an exported signature other modules call, an event shape, a
     config key, a CLI flag).
   - **Sensitive floor** — no value on the five risk axes (money / identity /
-    permission / owner / state) and no file or flow
-    `wiki/critical-paths.md` names.
+    permission / owner / state) and no change to what a flow in
+    `wiki/critical-paths.md` does (a check, a calculation, a call, what is
+    stored or returned). The rule is about the flow, not the file: a
+    message, label, log line or comment inside a critical-path file is
+    quick. A rule keyed on the file made the quick lane unreachable in a
+    small project, where that page names every source file — found in a
+    live run.
   - **Fit** — one change, and its acceptance criteria can be written from
     the request alone. A request that needs a question is full: the quick
     lane has no grill to ask it and no gate to approve the answer.
@@ -112,6 +117,13 @@ verdict sentinel, round cap and escalation path is as in v0.31.0.
   key is appended `triage: off` — an existing install behaves exactly as before,
   and a re-bootstrap over an existing config does the same — and
   `/espalier-migrate` then asks whether to turn it on.
+- **Fixed: skill bodies no longer carry positional `$N`.** The harness
+  substitutes a command's arguments for `$0`–`$9` in a skill body, so
+  `/espalier <requirement>` rewrote the convention race guard's awk
+  (`$3==k && $5!="diverges"`) with words of the requirement. Awk fields now
+  read `$(N)` and shell positionals `${N}` in the espalier, espalier-fix,
+  espalier-prune and espalier-ask SKILLs and in `/espalier-migrate`.
+  Predates this release; migration #43 refreshes the four.
 - **Validation:** two new checks — 74 `triage` (both stage files, and the
   router and pipeline naming them) and 75 `plan-knowledge` (the knowledge
   helpers, the store, `tasks.md` and the recall / offer calls wired).

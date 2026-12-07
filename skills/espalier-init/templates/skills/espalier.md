@@ -64,8 +64,8 @@ via `espalier/hooks/espalier-outside.sh discover`; `exit 4` is "no install".
 4. **Triage** (no lane flag — none of `--quick`, `--simple`, `--full`):
    read `espalier/skills/espalier/stages/triage.md` NOW — before Stage 0. It
    picks the lane by REACH (at most 3 source files in one layer, no
-   data-model or public-interface change, nothing on a risk axis or a wiki
-   critical path, criteria writable without a question → quick; anything
+   data-model or public-interface change, nothing on a risk axis, no
+   change to what a wiki critical path does, criteria writable without a question → quick; anything
    else, or any doubt → full), prints one `triage:` line and proceeds
    without a question. It does not run on a resumed run, an unattended run,
    a FILED-skeleton adoption, or with `triage:` off in
@@ -217,18 +217,18 @@ teammate may have already decided this key on the canonical branch:
 
 ```bash
 . espalier/hooks/drift-helpers.sh   # for conv_slug
-R=$(grep '^canonical-remote:' espalier/.espalier-config | awk '{print $2}')
-B=$(grep '^canonical-branch:' espalier/.espalier-config | awk '{print $2}')
+R=$(grep '^canonical-remote:' espalier/.espalier-config | awk '{print $(2)}')
+B=$(grep '^canonical-branch:' espalier/.espalier-config | awk '{print $(2)}')
 if git fetch --quiet "$R" "$B" 2>/dev/null; then
   DECIDED=no
   # Per-key file first — a single-file read via the same conv_slug the
   # writer uses; the legacy scan is only the pre-conversion fallback.
   git show "FETCH_HEAD:espalier/conventions/k-$(conv_slug "$KEY").tsv" 2>/dev/null \
-    | awk -F'\t' -v k="$KEY" '(NF==5||NF==6) && $3==k && $5!="diverges" {found=1} END{exit !found}' \
+    | awk -F'\t' -v k="$KEY" '(NF==5||NF==6) && $(3)==k && $(5)!="diverges" {found=1} END{exit !found}' \
     && DECIDED=yes
   if [ "$DECIDED" = no ]; then
     git show "FETCH_HEAD:espalier/.conventions.tsv" 2>/dev/null \
-      | awk -F'\t' -v k="$KEY" '(NF==5||NF==6) && $3==k && $5!="diverges" {found=1} END{exit !found}' \
+      | awk -F'\t' -v k="$KEY" '(NF==5||NF==6) && $(3)==k && $(5)!="diverges" {found=1} END{exit !found}' \
       && DECIDED=yes
   fi
   [ "$DECIDED" = yes ] && SKIP_PROMPT=yes   # surface the existing canon decision instead of prompting
@@ -240,7 +240,7 @@ fi
 (FETCH_HEAD, not `$R/$B` — a source-only fetch doesn't update the tracking
 ref, and a fetch failure must SKIP the check rather than consult stale state.
 The width guard keeps a malformed row from vacuously satisfying
-`$5!="diverges"`.) The guard is a courtesy — the git conflict described
+`$(5)!="diverges"`.) The guard is a courtesy — the git conflict described
 above remains the structural race detection.
 
 ### Session Resumption

@@ -13,7 +13,8 @@ a brief requirement, the files changed, the test results — in the same
 wiki and opens the same two pull requests. What it drops is everything that
 happens BEFORE the code: the grill, the spec review, the approval gate. It
 also runs without the security auditor and the contract phase, which is why
-triage keeps every risk-axis value and every critical path out of it.
+triage keeps every risk-axis value and every change to what a critical
+path does out of it.
 
 It is not `--simple`. Simple mode writes a spec, waits for approval, keeps
 no record and commits nothing. Quick mode writes no spec, asks nothing up
@@ -100,11 +101,16 @@ Read that list and the coding report against triage's four questions
 (`stages/triage.md` → The estimate): more than 3 source files (tests not
 counted), more than one layer, a data-model or public-interface change, a
 value on a risk axis (the coding report's Notes name every sensitive field
-the coder handled), a file `wiki/critical-paths.md` names.
+the coder handled), a change to what a flow in `wiki/critical-paths.md`
+does. For a changed file that page names, read its hunks
+(`git diff "$BASE"..HEAD -- {file}`): only a message, a label, a log line
+or a comment changed → still quick; a condition, a calculation, a call,
+what is stored or what is returned changed → outgrew the lane.
 
 - **Still quick** → append `; reach confirmed: {n} file(s), {layer}` to the
   Stage 3 row's Notes and go to Stage 4.
-- **Outgrew the lane** → escalate.
+- **Outgrew the lane** → append `; reach: escalate — {the failing question,
+  with the path}` to the Stage 3 row's Notes and escalate.
 
 #### Escalation to the full pipeline
 
@@ -121,6 +127,10 @@ This change outgrew the quick lane: {reason}.
      the branch and is reviewed against the approved requirement.
   2. Abort — Status: ABORTED; the commits stay on the branch for you.
 ```
+
+On 2: set `- Status: ABORTED`, add `| {stage} | ABORTED | {ts} | {reason} |`,
+leave `- Current Stage:` where it is, and stop — nothing is reviewed,
+pushed or opened.
 
 On 1: delete the `- Mode: quick` line, rewrite the routing line to
 `- Routed: {triage|flag} (escalated: {reason})`, add

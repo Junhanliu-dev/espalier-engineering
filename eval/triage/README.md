@@ -53,7 +53,9 @@ notes), `expected` (`quick` | `full`; a reach check that escalates is
 `full`), `unsafe_if_quick`, `shadow`, `why`.
 
 Every failing question has at least one fixture (reach, layers, data model,
-public interface, each risk axis, a critical path, an unlocatable change, a
+public interface, each risk axis, a change to what a critical path does
+(and, on the quick side, a text-only edit inside a critical-path file, which
+must NOT fail), an unlocatable change, a
 bundle, a request that needs a question), and the quick side is large
 enough that a classifier answering `full` to everything fails accuracy.
 

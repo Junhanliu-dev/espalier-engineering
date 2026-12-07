@@ -4000,6 +4000,14 @@ assert "43b fresh install: stages/triage.md / quick.md / the router / pipeline.m
    && cmp -s '$HTPL43/drift-helpers.sh' '$TMP/espalier/hooks/drift-helpers.sh' \
    && [ \"\$(grep -c '^triage: on$' '$TMP/espalier/.espalier-config')\" -eq 1 ] && [ \"\$(grep -c '^triage:' '$TMP/espalier/.espalier-config')\" -eq 1 ] && [ '$OPT43' = on ] \
    && echo \"\$M43_OUT\" | grep -qF '[74/$N_CLAUDE] OK   triage' && echo \"\$M43_OUT\" | grep -q 'Validation: $N_CLAUDE/$N_CLAUDE passed'"
+# 43a3: a skill body is argument-substituted by the harness — `$0`..`$9`
+# become the words of the invocation. No skill template, and neither plugin
+# SKILL, may carry a positional (awk fields read $(N), shell ${N}); the
+# installed copies are byte copies, so they carry none either.
+assert "43a3 no positional \$N in any skill body (templates/skills/*.md, the init and migrate SKILLs, the installed SKILL.md files)" \
+  "! grep -n '\$[0-9]' '$TPL43'/skills/*.md '$SCRIPT_DIR/../skills/espalier-init/SKILL.md' '$SCRIPT_DIR/../skills/espalier-migrate/SKILL.md' \
+   && ! grep -n '\$[0-9]' '$TMP'/espalier/skills/espalier/SKILL.md '$TMP'/espalier/skills/espalier-fix/SKILL.md '$TMP'/espalier/skills/espalier-prune/SKILL.md '$TMP'/espalier/skills/espalier-ask/SKILL.md \
+   && grep -qF 'about the flow, not the file' '$TMP/espalier/skills/espalier/stages/triage.md'"
 KX43=$( cd "$TMP" && . espalier/hooks/drift-helpers.sh && knowledge_external )
 assert "43b2 fresh install: espalier/knowledge/README.md written, no entry (knowledge_index empty), 'knowledge-external: none' once (knowledge_external none), check 75 OK; espalier-pr.sh and the requirements SKILL are byte copies" \
   "grep -qx '# Knowledge' '$TMP/espalier/knowledge/README.md' && [ -z \"\$(cd '$TMP' && . espalier/hooks/drift-helpers.sh && knowledge_index)\" ] \
@@ -4060,7 +4068,10 @@ hook-templates/espalier-pr.sh:espalier/hooks/espalier-pr.sh
 templates/skills/espalier-requirements.md:espalier/skills/espalier-requirements/SKILL.md
 templates/skills/espalier-stages/1-2-requirements.md:espalier/skills/espalier/stages/1-2-requirements.md
 templates/skills/espalier-stages/3-coding.md:espalier/skills/espalier/stages/3-coding.md
-templates/skills/espalier-stages/7-10-delivery.md:espalier/skills/espalier/stages/7-10-delivery.md"
+templates/skills/espalier-stages/7-10-delivery.md:espalier/skills/espalier/stages/7-10-delivery.md
+templates/skills/espalier-fix.md:espalier/skills/espalier-fix/SKILL.md
+templates/skills/espalier-prune.md:espalier/skills/espalier-prune/SKILL.md
+templates/skills/espalier-ask.md:espalier/skills/espalier-ask/SKILL.md"
 seed_v0310_install() {  # DIR — a v0.31.0-shaped install (fresh bootstrap, then the v0.31.0 files over it)
   local dir="$1" pair
   show43() { git -C "$SCRIPT_DIR/.." show "${V0310_REF43}:skills/espalier-init/$1"; }

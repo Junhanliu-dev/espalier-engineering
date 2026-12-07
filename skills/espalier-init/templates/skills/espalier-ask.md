@@ -120,7 +120,7 @@ Append one row to `espalier/.ask-gaps.tsv`:
 
 ```bash
 # date<TAB>question<TAB>answered_from<TAB>suggested_doc — sanitize every field.
-_sanitize() { printf '%s' "$1" | tr -d '\t\n\r'; }
+_sanitize() { printf '%s' "${1}" | tr -d '\t\n\r'; }
 printf '%s\t%s\t%s\t%s\n' \
   "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
   "$(_sanitize "<the question>")" \
