@@ -1366,6 +1366,10 @@ stage_merge_decision() {
     _append_config_key grep-only-paths "__generated__/ schema.graphql schema.prisma"
     _append_config_key ci-verify off
     _append_config_key deploy-verify off
+    # An install that already has a config predates v0.32 or is being
+    # re-bootstrapped: triage stays OFF unless the user turns it on (the
+    # migrate skill asks). Only a config written fresh below starts `on`.
+    _append_config_key triage off
   else
     cat > espalier/.espalier-config << 'ESPALIERCFG'
 # Espalier pipeline tuning. Key-value, one per line: `<key>: <integer>`.
@@ -1393,6 +1397,11 @@ max-rollbacks: 3
 # wait on CI (Stage 8) or deploy and health-check (Stage 9).
 ci-verify: off
 deploy-verify: off
+
+# Lane triage (v0.32) — `on` or `off`. On: a plain /espalier picks the simple
+# lane or the full pipeline by reach (stages/triage.md); --simple / --full
+# force a lane. Off: every plain /espalier runs the full pipeline.
+triage: on
 
 # /espalier-map anti-waterfall cap: max OPEN decision tickets per map before
 # charting must narrow the destination, split the map, or raise this value.
@@ -1689,11 +1698,11 @@ stage_validate() {
   # greenfield Pass 1 (espalier/.greenfield present) renders every
   # Phase-2-artifact check (5, 9, 15-16, 30-32, 34-36, 38-45) as a
   # pending-skip — count and numbering unchanged.
-  local TOTAL_CHECKS=63
+  local TOTAL_CHECKS=64
   if want_copilot; then
-    TOTAL_CHECKS=73
+    TOTAL_CHECKS=74
   elif want_codex; then
-    TOTAL_CHECKS=68
+    TOTAL_CHECKS=69
   fi
   log "Stage 11: validation ($TOTAL_CHECKS checks — R6; platforms: $PLATFORMS)"
   if [ "$DRY_RUN" = "yes" ]; then
@@ -2049,10 +2058,17 @@ stage_validate() {
   # `typecheck: none` there instead of failing.
   run_check 73 "local-verify" 'grep -q "^full_gate()" espalier/hooks/drift-helpers.sh && grep -q "^stage_opt()" espalier/hooks/drift-helpers.sh && grep -qF "full_gate \"espalier/changes/\$TYPE/\$SLUG\"" espalier/skills/espalier/stages/7-10-delivery.md && grep -qF "full_gate \"espalier/changes/fix/" espalier/skills/espalier-fix/SKILL.md && grep -qF "stage_opt ci-verify" espalier/pipeline.md && grep -qF "stage_opt deploy-verify" espalier/pipeline.md && { ! grep -q "^run_build()" espalier/hooks/pre-push-gate.sh || { grep -q "^run_typecheck()" espalier/hooks/pre-push-gate.sh && ! grep -qF "{typecheck_command}" espalier/hooks/pre-push-gate.sh; } || grep -qF "v0.31.0-gate-typecheck" espalier/.migrations-skipped 2>/dev/null; }' &
 
+  # 74 (v0.32 triage): the lane-selection procedure and its promotion helper
+  # exist (pure copies — present from greenfield Pass 1) and both the router
+  # and the pipeline contract name the stage file. The `triage:` key itself
+  # is not checked — espalier/.espalier-config is user-owned, and off is a
+  # valid choice.
+  run_check 74 "triage" 'grep -q "^triage_promote()" espalier/hooks/drift-helpers.sh && test -f espalier/skills/espalier/stages/triage.md && grep -qF "stages/triage.md" espalier/skills/espalier/SKILL.md && grep -qF "stages/triage.md" espalier/pipeline.md' &
+
   wait
 
   # Emit deterministic order: 1-24 (sorted), then #25 (serial — its tier table
-  # must reach stdout, which the run_check harness discards), then 26-73.
+  # must reach stdout, which the run_check harness discards), then 26-74.
   cat "$tmpdir"/0? "$tmpdir"/1? "$tmpdir"/2[0-4] 2>/dev/null
   run_check_25 || echo "fail" > "$tmpdir/25.fail"
   cat "$tmpdir"/2[6-9] "$tmpdir"/3? "$tmpdir"/4[0-9] "$tmpdir"/5[0-9] "$tmpdir"/6[0-9] "$tmpdir"/7[0-9] 2>/dev/null

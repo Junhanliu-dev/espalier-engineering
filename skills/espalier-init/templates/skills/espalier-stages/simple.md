@@ -1,6 +1,7 @@
 # /espalier and /espalier-fix — Simple mode (`--simple`)
 
-> Loaded by either lane's router when the invocation carries `--simple`, at
+> Loaded by either lane's router when the invocation carries `--simple` — or,
+> for `/espalier`, when triage routes the run here (`stages/triage.md`) — at
 > Stage 1 entry (fix lane: before Stage 0), and kept resident for the whole
 > run — it OVERRIDES the stage files wherever it says so and is silent
 > everywhere else. `espalier/pipeline.md` stays the contract for the stages
@@ -39,6 +40,11 @@ mix of both — the point of the mode is that `git status` at the end IS the
 change. Dirt INSIDE `espalier/` → one line, continue: those records are
 excluded from the review diff and never touched here.
 
+**A triage-routed run never reaches the two refusals.** Triage does not run
+unattended, and on a dirty tree it falls back to the full pipeline before
+this file is read (`stages/triage.md` → The line, and the fallback). The
+refusals above are for a run the human asked for with `--simple`.
+
 ### The folder and the state file
 
 The run's folder is `espalier/.simple/{slug}/` — `{slug}` derived exactly as
@@ -60,13 +66,20 @@ lines:
 …
 ```
 
+A run triage routed here adds `- Routed: triage` directly under
+`- Mode: simple`; after Stage 1 it is re-checked against the written
+requirement and, when it outgrew the lane, moved to the full pipeline by
+`triage_promote` (`stages/triage.md` → The re-check). A `--simple` run
+carries no such line and is never moved.
+
 `- Mode: simple` is what every later read keys off. `- Base-Ref:` is written
 at CREATION, not at Stage 3: nothing is ever committed in this mode, so
 HEAD-at-start is the anchor for the whole run — the reviewer's diff, the
 exit gate's scope, the fix lane's regression check at the pre-fix tree.
 Never overwrite it. Resumption reads the same lines: a tail-matching
 `IN_PROGRESS` state file under `espalier/.simple/*/` resumes at its
-`Current Stage:` exactly as a change folder would; a bare `/espalier --simple`
+`Current Stage:` exactly as a change folder would (under `--simple`; a
+`- Routed: triage` run under a plain `/espalier` too); a bare `/espalier --simple`
 (or `/espalier-fix --simple` with no bug text) resumes the single in-flight
 simple run, or lists several and asks.
 

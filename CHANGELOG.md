@@ -1,5 +1,69 @@
 # Changelog
 
+## 0.32.0 — 2026-12-07
+
+Minor: **triage.** A plain `/espalier <requirement>` now picks its own lane:
+the simple lane (`--simple`, v0.30) for a small change, the full pipeline for
+everything else. Nothing inside either lane changes — every gate, rubric,
+verdict sentinel, round cap and escalation path is as in v0.31.0. What
+changes is which lane a flagless run enters, and only with `triage: on`.
+
+- **Triage measures reach, not vagueness.** Before Stage 0, with no agent
+  spawn and no file write, the orchestrator reads the request, the layer
+  table, and the wiki pages the request touches, and answers four questions
+  (`stages/triage.md`). A change is `simple` only when all hold:
+  - **Reach** — at most 3 source files (tests not counted), in ONE layer.
+  - **Shape** — no data-model change and no public-interface change (a
+    route, an exported signature other modules call, an event shape, a
+    config key, a CLI flag).
+  - **Sensitive floor** — no value on the five risk axes (money / identity /
+    permission / owner / state) and no file or flow
+    `wiki/critical-paths.md` names. The simple lane runs without the
+    security auditor (v0.30, unchanged); the floor is what keeps a trust
+    boundary out of it.
+  - **Fit** — one change, not a bundle, a simplify cut, or map-sized work.
+
+  Any doubt is `full`. How vague the request is stays the grill's question
+  and is answered in either lane.
+- **One line, no question.** `triage: simple — …` or `triage: full — …`
+  with the reason, then the run proceeds. `--simple` forces the simple lane
+  as before; the new `--full` forces the full pipeline. The requester can
+  also push back in their next message before the approval gate.
+- **Always full:** an unattended run (CI, a maprun worker, headless), a
+  resumed run (its state file names its lane), a run that adopts a
+  `Status: FILED` skeleton, and any install with `triage:` off or absent.
+- **A dirty tree falls back.** `--simple` still refuses a dirty tree — the
+  human asked for the lane. A triage-routed run prints one line and runs the
+  full pipeline instead.
+- **The re-check.** The estimate is made before the requirement is written.
+  A triage-routed simple run (`- Routed: triage` in its state file) is read
+  against the finished `requirements.md` after Stage 1; when it outgrew the
+  lane, `triage_promote SLUG TYPE REASON` (drift-helpers.sh) moves
+  `espalier/.simple/{slug}/` to `espalier/changes/{type}/{slug}/`, drops
+  `- Mode: simple`, and the run continues at Stage 2 as a full run after the
+  Stage 0 pre-flight it skipped. The helper refuses a `--simple` run, a run
+  at Stage 3 or later, and an existing destination. Promotion is one-way and
+  ends at the approval gate: once coding starts the lane is fixed.
+- **Resumption.** A plain invocation resumes a tail-matching simple run only
+  when triage routed it; a run started with `--simple` still resumes only
+  under `--simple`.
+- **`/espalier-fix` does not triage.** The simple lane keeps no causal link,
+  and the link is what the fix lane is for. `--simple` there is unchanged
+  and stays explicit.
+- **This changes behaviour where it is on.** A flagless `/espalier` on a
+  small change ends with uncommitted code, no records and no pull request,
+  where v0.31 opened two PRs. Fresh installs get `triage: on`.
+- **Migration #43** (`scripts/migrate-v0.31.0-to-v0.32.0.sh`). Pure-copy
+  refresh of `pipeline.md`, the espalier router, `stages/simple.md`,
+  `drift-helpers.sh`, and the new `stages/triage.md`. The config key is
+  appended `triage: off` — an existing install behaves exactly as before —
+  and `/espalier-migrate` then asks whether to turn it on.
+- **Validation:** one new check, 74 `triage` (the helper, the stage file,
+  and the router and pipeline naming it). Totals 64 / 69 / 74.
+- **Eval:** `eval/triage/` — 25 fixtures against a mock project, scored by
+  string compare on the routed lane (no LLM judge). Gates: zero sensitive
+  fixtures routed simple, accuracy ≥ 0.85 overall and on the shadow subset.
+
 ## 0.31.0 — 2026-12-07
 
 Minor: **local verification.** The check a human review waits on moves from

@@ -333,7 +333,7 @@ interactivity_mode() {
 # --- v0.25 context helpers ---------------------------------------------------
 # report_archive · contract_extract · req_shape_check · grep_only_files ·
 # scoped_docs · rule_bullets · contract_drift_lines · exit_gate · full_gate ·
-# stage_opt.
+# stage_opt · triage_promote.
 # awk / find / wc only — mawk-safe (no {n,m} intervals), BSD-safe (no find
 # -printf), and no unquoted word-splitting (an orchestrator may source this
 # file under zsh). None of them refuses on size: they move, extract, list, run.
@@ -731,7 +731,8 @@ EOF
 }
 
 # stage_opt KEY — `on` or `off` for an opt-in stage key in
-# espalier/.espalier-config (v0.31: `ci-verify`, `deploy-verify`). Only an
+# espalier/.espalier-config (v0.31: `ci-verify`, `deploy-verify`; v0.32:
+# `triage`). Only an
 # explicit on / yes / true is `on`; an absent file, an absent key or any
 # other value is `off` — an optional stage never runs by accident. A trailing
 # `# comment` and surrounding quotes are not part of the value.
@@ -739,6 +740,38 @@ stage_opt() {
   local v
   v=$(grep "^$1:" "$_DS_ROOT/espalier/.espalier-config" 2>/dev/null | head -1 | sed -e 's/^[^:]*:[[:space:]]*//' -e 's/[[:space:]]*#.*$//' | tr -d "[:space:]\"'" | tr 'A-Z' 'a-z')
   case "$v" in on|yes|true) echo on ;; *) echo off ;; esac
+}
+
+# triage_promote SLUG TYPE REASON — move a triage-routed simple run to the
+# full pipeline (v0.32): espalier/.simple/SLUG → espalier/changes/TYPE/SLUG,
+# with `- Mode: simple` dropped from its state file and `- Routed: triage`
+# rewritten to `- Routed: triage (promoted: REASON)`. Prints the new folder,
+# repo-relative. Refuses — exit 1, nothing moved or edited — when there is no
+# such run, when the run was started with --simple (no `- Routed: triage`
+# line: the human asked for that lane), when it has reached Stage 3 (code
+# exists and is uncommitted; there is nothing a full run could adopt), or
+# when the destination already exists.
+triage_promote() {
+  local slug="$1" type="$2" reason="$3" src dest state stage
+  case "$type" in feat|fix|refactor|docs) ;; *) echo "triage_promote: unknown type '$type'" >&2; return 1 ;; esac
+  case "$slug" in ""|*/*|*..*) echo "triage_promote: bad slug '$slug'" >&2; return 1 ;; esac
+  src="$_DS_ROOT/espalier/.simple/$slug"; dest="$_DS_ROOT/espalier/changes/$type/$slug"
+  state="$src/pipeline-state.md"
+  [ -f "$state" ] || { echo "triage_promote: no simple run at espalier/.simple/$slug" >&2; return 1; }
+  grep -q '^- Routed: triage[[:space:]]*$' "$state" \
+    || { echo "triage_promote: espalier/.simple/$slug was not routed by triage — a --simple run is never moved" >&2; return 1; }
+  stage=$(grep -E '^(- )?Current Stage:' "$state" | head -1 | grep -oE '[0-9]+' | head -1)
+  [ "${stage:-0}" -lt 3 ] \
+    || { echo "triage_promote: espalier/.simple/$slug is at Stage $stage — the lane is fixed once coding starts" >&2; return 1; }
+  [ ! -e "$dest" ] || { echo "triage_promote: espalier/changes/$type/$slug already exists" >&2; return 1; }
+  reason=$(printf '%s' "$reason" | tr '\n\t|' '   ' | cut -c1-80)
+  R="$reason" awk '
+    /^- Mode: simple[[:space:]]*$/ { next }
+    /^- Routed: triage[[:space:]]*$/ { print "- Routed: triage (promoted: " ENVIRON["R"] ")"; next }
+    { print }' "$state" > "$state.promote" || { rm -f "$state.promote"; return 1; }
+  mkdir -p "$(dirname "$dest")" || { rm -f "$state.promote"; return 1; }
+  mv "$state.promote" "$state" && mv "$src" "$dest" || return 1
+  printf 'espalier/changes/%s/%s\n' "$type" "$slug"
 }
 
 # --- v0.26 turn-economy helpers ----------------------------------------------

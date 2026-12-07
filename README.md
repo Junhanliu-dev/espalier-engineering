@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="./CHANGELOG.md"><img src="https://img.shields.io/badge/version-v0.31.0-2ea44f" alt="version v0.31.0"></a>
+  <a href="./CHANGELOG.md"><img src="https://img.shields.io/badge/version-v0.32.0-2ea44f" alt="version v0.32.0"></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
   <img src="https://img.shields.io/badge/works%20with-Claude%20Code%20%C2%B7%20Codex%20%C2%B7%20Copilot-8a63d2" alt="works with Claude Code, Codex, and GitHub Copilot">
 </p>
@@ -55,7 +55,7 @@ espalier/
 | Command | What it does |
 |---|---|
 | `/espalier-init [--outside]` | One-time setup: discover conventions, generate + wire the guardrails. `--outside` keeps every espalier file out of the project repo, in a sibling `espalier-main/<project>/` with its own local git |
-| `/espalier [--simple] <feature>` | Full 10-stage pipeline: grilled requirements → your approval → code → independent review → tests → the full local suite (build, typecheck, lint, every test) → gated push. Waiting on CI and deploying are opt-in. `--simple`: grill → spec → your approval → code → review → tests, then stop with everything uncommitted for your own review — no records kept, no PR |
+| `/espalier [--simple\|--full] <feature>` | Triage picks the lane by reach — a small change (≤ 3 files in one layer, no data-model or interface change, nothing security-sensitive) runs `--simple`, everything else the full pipeline; the flags force one. Full 10-stage pipeline: grilled requirements → your approval → code → independent review → tests → the full local suite (build, typecheck, lint, every test) → gated push. Waiting on CI and deploying are opt-in. `--simple`: grill → spec → your approval → code → review → tests, then stop with everything uncommitted for your own review — no records kept, no PR |
 | `/espalier-fix [--simple] <bug>` | Slimmer bug-fix lane that auto-links each fix to the change that caused it; `--simple` as above |
 | `/espalier-ask <question>` | Read-only Q&A — answers from your docs, verified against the code, every claim sourced |
 | `/espalier-audit` | Repo-wide security audit of *existing* code; findings hand off into fix runs |
@@ -151,6 +151,8 @@ Init is a one-time ~$2–5 on a medium repo (Opus main + Sonnet scouts + cache).
 5. **Every rule has a reason** — an observed pattern, or a known failure mode it prevents.
 
 ## Latest release
+
+**v0.32.0 — triage.** A plain `/espalier <requirement>` picks its own lane before Stage 0: the simple lane for a small change, the full pipeline for everything else. Triage measures reach, not vagueness — at most 3 source files in one layer, no data-model or public-interface change, no value on a risk axis and no wiki critical path, one change — and any doubt is full. It prints one `triage:` line and proceeds; `--simple` and the new `--full` force a lane. Unattended runs, resumed runs and FILED-skeleton adoptions are always full; a dirty tree falls back to full instead of refusing. A triage-routed simple run is re-checked against the written requirement after Stage 1 and moved to the full pipeline (`triage_promote`) when it outgrew the lane. `/espalier-fix` does not triage. Nothing inside either lane changes. **This changes behaviour where it is on:** a small flagless `/espalier` ends with uncommitted code and no pull request. Fresh installs get `triage: on`; migration #43 writes `triage: off` and `/espalier-migrate` asks. Validation check 74 (64 / 69 / 74 by platform set). Eval: `eval/triage/`.
 
 **v0.31.0 — local verification.** The check a human review waits on moves from CI to the machine the pipeline runs on. Stage 7 of `/espalier` and `/espalier-fix`, and the `--simple` Final Gate, now start with `full_gate`: the installed gate's build, typecheck and lint as concurrent jobs, then every test — not the scoped tests the coder's exit gate ran. Red goes back to the coder; no pull request opens on a tree that has not passed it, and the result lands in `verify-result.md` and the delivery brief. Typecheck is a fourth gate command (`run_typecheck`, from a new `ci_checks.typecheck` the scouts discover; a stack whose build already type-checks gets a clean no-op), run by the push hook, `exit_gate` and `full_gate` alike. Stage 8 (CI) and Stage 9 (deploy) become opt-in — `ci-verify: on` / `deploy-verify: on` in `espalier/.espalier-config`; off, the default, records a clean SKIPPED row. **This changes behaviour for existing installs:** after migration #42 a run no longer waits on CI or deploys unless a key is turned on, and `/espalier-migrate` asks. The cost is two full-suite runs per change (the explicit gate, then the push hook's backstop). Validation check 73 (63 / 68 / 73 by platform set).
 

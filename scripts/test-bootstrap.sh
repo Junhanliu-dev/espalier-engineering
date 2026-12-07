@@ -36,9 +36,9 @@ PLUGIN_DIR="$(cd "$SCRIPT_DIR/../skills/espalier-init" && pwd)"
 # Validation check totals per platform set. Bump these THREE lines when a
 # release adds checks — every total below derives from them (the hardcoded
 # totals were missed on two releases in a row).
-N_CLAUDE=63   # --platforms=claude (default)
-N_CODEX=68    # claude + codex
-N_ALL=73      # claude + codex + copilot
+N_CLAUDE=64   # --platforms=claude (default)
+N_CODEX=69    # claude + codex
+N_ALL=74      # claude + codex + copilot
 PASS=0
 FAIL=0
 FAILED_TESTS=()
@@ -2122,8 +2122,8 @@ DETECT35=$(mktemp -t detect35.XXXX); DETECT35F=$(mktemp -t detect35f.XXXX)
 awk '/^### Step 1: Preflight/{s=1} s && /^### Step 2/{exit} s' "$SCRIPT_DIR/../skills/espalier-migrate/SKILL.md" \
   | awk '/^```bash/{b=1; next} /^```/{b=0; next} b' > "$DETECT35"
 { cat "$DETECT35"; echo 'echo "FLAGS:$NEEDS_V0250_PATCH/$NEEDS_V0240_PATCH/$NEEDS_V0231_PATCH/$NEEDS_V0220_PATCH/$NEEDS_V0211_PATCH/$NEEDS_V0170_PATCH/$NEEDS_V0131_PATCH"'; } > "$DETECT35F"
-assert "35s migrate-skill detection on a fresh install: floor v0.31.0, 'Already fully up to date' (no retired-phrase probe fires)" \
-  "[ -s '$DETECT35' ] && ( cd '$TMP' && bash '$DETECT35' 2>&1 | grep -q 'floor: NEEDS_V0310_PATCH' ) \
+assert "35s migrate-skill detection on a fresh install: floor v0.32.0, 'Already fully up to date' (no retired-phrase probe fires)" \
+  "[ -s '$DETECT35' ] && ( cd '$TMP' && bash '$DETECT35' 2>&1 | grep -q 'floor: NEEDS_V0320_PATCH' ) \
    && ( cd '$TMP' && bash '$DETECT35' 2>&1 | grep -q 'Already fully up to date' )"
 [ "$KEEP" != "yes" ] && rm -rf "$TMP"
 
@@ -2237,6 +2237,12 @@ else
   M310_CHAIN35_RC=$?
   assert "35i11 chain: #42 applies after #41 on the same install (exit 0; full_gate lands, both opt-in keys written off; the seed's minimal gate — no section functions — is left alone with the gate-typecheck skip record, by design)" \
     "[ $M310_CHAIN35_RC -eq 0 ] && grep -q '^full_gate()' '$TMP/espalier/hooks/drift-helpers.sh' && grep -qx 'ci-verify: off' '$TMP/espalier/.espalier-config' && grep -qx 'deploy-verify: off' '$TMP/espalier/.espalier-config' && grep -qF 'v0.31.0-gate-typecheck' '$TMP/espalier/.migrations-skipped' && ! grep -q 'run_typecheck' '$TMP/espalier/hooks/pre-push-gate.sh'"
+  # …and #43 (v0.32.0 lane triage): the router, pipeline.md, stages/simple.md
+  # and drift-helpers.sh it refreshes are the CURRENT templates, and
+  # stages/triage.md is what validation check 74 reads.
+  M320_CHAIN35=$( cd "$TMP" && bash "$SCRIPT_DIR/migrate-v0.31.0-to-v0.32.0.sh" --yes --plugin-dir="$SCRIPT_DIR/.." 2>&1 ); M320_CHAIN35_RC=$?
+  assert "35i11t chain: #43 applies after #42 on the same install (exit 0; stages/triage.md and triage_promote land, a triage key is present, no skip record)" \
+    "[ $M320_CHAIN35_RC -eq 0 ] && [ -f '$TMP/espalier/skills/espalier/stages/triage.md' ] && grep -q '^triage_promote()' '$TMP/espalier/hooks/drift-helpers.sh' && grep -q '^triage: ' '$TMP/espalier/.espalier-config' && ! grep -qF 'v0.32.0-' '$TMP/espalier/.migrations-skipped' 2>/dev/null"
   ext35() { sed 's/{project_name}/Smoke/g' "$1"; }
   assert "35i apply on a real v0.24.0 install: exit 0, no skip records, every anchored file byte-identical to its template, pure copies refreshed with backups, config key + gitignore pattern once" \
     "[ $M250_RC -eq 0 ] \
@@ -2274,8 +2280,8 @@ else
   assert "35k re-run is a no-op" "echo \"\$M250_RERUN\" | grep -qi 'nothing to do'"
   assert "35l validate-only passes on the migrated install (checks 64-65 live, claude-only total $N_CLAUDE)" \
     "( cd '$TMP' && bash '$BOOTSTRAP' --validate-only --plugin-dir='$PLUGIN_DIR' 2>&1 | grep -q 'Validation: $N_CLAUDE/$N_CLAUDE passed' )"
-  assert "35u migrate-skill detection on the migrated (chained) install: floor v0.31.0, 'Already fully up to date'" \
-    "( cd '$TMP' && bash '$DETECT35' 2>&1 | grep -q 'floor: NEEDS_V0310_PATCH' ) \
+  assert "35u migrate-skill detection on the migrated (chained) install: floor v0.32.0, 'Already fully up to date'" \
+    "( cd '$TMP' && bash '$DETECT35' 2>&1 | grep -q 'floor: NEEDS_V0320_PATCH' ) \
      && ( cd '$TMP' && bash '$DETECT35' 2>&1 | grep -q 'Already fully up to date' )"
   [ "$KEEP" != "yes" ] && rm -rf "$TMP"
 fi
@@ -2425,8 +2431,8 @@ DETECT36=$(mktemp -t detect36.XXXX); DETECT36F=$(mktemp -t detect36f.XXXX)
 awk '/^### Step 1: Preflight/{s=1} s && /^### Step 2/{exit} s' "$SCRIPT_DIR/../skills/espalier-migrate/SKILL.md" \
   | awk '/^```bash/{b=1; next} /^```/{b=0; next} b' > "$DETECT36"
 { cat "$DETECT36"; echo 'echo "FLAGS:$NEEDS_V0260_PATCH/$NEEDS_V0250_PATCH/$NEEDS_V0240_PATCH/$NEEDS_V0231_PATCH/$NEEDS_V0220_PATCH"'; } > "$DETECT36F"
-assert "36f migrate-skill detection on a fresh install: floor v0.31.0, 'Already fully up to date'" \
-  "[ -s '$DETECT36' ] && ( cd '$TMP' && bash '$DETECT36' 2>&1 | grep -q 'floor: NEEDS_V0310_PATCH' ) \
+assert "36f migrate-skill detection on a fresh install: floor v0.32.0, 'Already fully up to date'" \
+  "[ -s '$DETECT36' ] && ( cd '$TMP' && bash '$DETECT36' 2>&1 | grep -q 'floor: NEEDS_V0320_PATCH' ) \
    && ( cd '$TMP' && bash '$DETECT36' 2>&1 | grep -q 'Already fully up to date' )"
 [ "$KEEP" != "yes" ] && rm -rf "$TMP"
 
@@ -2527,6 +2533,12 @@ else
   M310_CHAIN36_RC=$?
   assert "36i11 chain: #42 applies after #41 on the same install (exit 0; full_gate lands, both opt-in keys written off, no skip record)" \
     "[ $M310_CHAIN36_RC -eq 0 ] && grep -q '^full_gate()' '$TMP/espalier/hooks/drift-helpers.sh' && grep -qx 'ci-verify: off' '$TMP/espalier/.espalier-config' && grep -qx 'deploy-verify: off' '$TMP/espalier/.espalier-config' && ! grep -qF 'v0.31.0-' '$TMP/espalier/.migrations-skipped' 2>/dev/null"
+  # …and #43 (v0.32.0 lane triage): the router, pipeline.md, stages/simple.md
+  # and drift-helpers.sh it refreshes are the CURRENT templates, and
+  # stages/triage.md is what validation check 74 reads.
+  M320_CHAIN36=$( cd "$TMP" && bash "$SCRIPT_DIR/migrate-v0.31.0-to-v0.32.0.sh" --yes --plugin-dir="$SCRIPT_DIR/.." 2>&1 ); M320_CHAIN36_RC=$?
+  assert "36i11t chain: #43 applies after #42 on the same install (exit 0; stages/triage.md and triage_promote land, a triage key is present, no skip record)" \
+    "[ $M320_CHAIN36_RC -eq 0 ] && [ -f '$TMP/espalier/skills/espalier/stages/triage.md' ] && grep -q '^triage_promote()' '$TMP/espalier/hooks/drift-helpers.sh' && grep -q '^triage: ' '$TMP/espalier/.espalier-config' && ! grep -qF 'v0.32.0-' '$TMP/espalier/.migrations-skipped' 2>/dev/null"
   ext36() { sed -e 's/{project_name}/Smoke/g' -e 's/{project}/Smoke/g' "$1"; }
   assert "36i apply on a real v0.25.1 install: exit 0, no skip records, every anchored file byte-identical to its template, pure copies refreshed with backups, the push hook concurrent and parseable with its commands intact" \
     "[ $M260_RC -eq 0 ] \
@@ -2552,8 +2564,8 @@ else
   assert "36j re-run is a no-op" "echo \"\$M260_RERUN\" | grep -qi 'nothing to do'"
   assert "36k validate-only passes on the migrated install (checks 67-68 live, claude-only total $N_CLAUDE)" \
     "( cd '$TMP' && bash '$BOOTSTRAP' --validate-only --plugin-dir='$PLUGIN_DIR' 2>&1 | grep -q 'Validation: $N_CLAUDE/$N_CLAUDE passed' )"
-  assert "36l migrate-skill detection on the migrated (chained) install: floor v0.31.0, 'Already fully up to date'" \
-    "( cd '$TMP' && bash '$DETECT36' 2>&1 | grep -q 'floor: NEEDS_V0310_PATCH' ) \
+  assert "36l migrate-skill detection on the migrated (chained) install: floor v0.32.0, 'Already fully up to date'" \
+    "( cd '$TMP' && bash '$DETECT36' 2>&1 | grep -q 'floor: NEEDS_V0320_PATCH' ) \
      && ( cd '$TMP' && bash '$DETECT36' 2>&1 | grep -q 'Already fully up to date' )"
   [ "$KEEP" != "yes" ] && rm -rf "$TMP"
 fi
@@ -2639,8 +2651,8 @@ DETECT37=$(mktemp -t detect37.XXXX); DETECT37F=$(mktemp -t detect37f.XXXX)
 awk '/^### Step 1: Preflight/{s=1} s && /^### Step 2/{exit} s' "$SCRIPT_DIR/../skills/espalier-migrate/SKILL.md" \
   | awk '/^```bash/{b=1; next} /^```/{b=0; next} b' > "$DETECT37"
 { cat "$DETECT37"; echo 'echo "FLAGS:$NEEDS_V0270_PATCH/$NEEDS_V0260_PATCH/$NEEDS_V0250_PATCH/$NEEDS_V0240_PATCH/$NEEDS_V0231_PATCH"'; } > "$DETECT37F"
-assert "37f migrate-skill detection on a fresh install: floor v0.31.0, 'Already fully up to date'" \
-  "[ -s '$DETECT37' ] && ( cd '$TMP' && bash '$DETECT37' 2>&1 | grep -q 'floor: NEEDS_V0310_PATCH' ) \
+assert "37f migrate-skill detection on a fresh install: floor v0.32.0, 'Already fully up to date'" \
+  "[ -s '$DETECT37' ] && ( cd '$TMP' && bash '$DETECT37' 2>&1 | grep -q 'floor: NEEDS_V0320_PATCH' ) \
    && ( cd '$TMP' && bash '$DETECT37' 2>&1 | grep -q 'Already fully up to date' )"
 [ "$KEEP" != "yes" ] && rm -rf "$TMP"
 
@@ -2737,6 +2749,12 @@ else
   M310_CHAIN37_RC=$?
   assert "37i11 chain: #42 applies after #41 on the same install (exit 0; full_gate lands, both opt-in keys written off, no skip record)" \
     "[ $M310_CHAIN37_RC -eq 0 ] && grep -q '^full_gate()' '$TMP/espalier/hooks/drift-helpers.sh' && grep -qx 'ci-verify: off' '$TMP/espalier/.espalier-config' && grep -qx 'deploy-verify: off' '$TMP/espalier/.espalier-config' && ! grep -qF 'v0.31.0-' '$TMP/espalier/.migrations-skipped' 2>/dev/null"
+  # …and #43 (v0.32.0 lane triage): the router, pipeline.md, stages/simple.md
+  # and drift-helpers.sh it refreshes are the CURRENT templates, and
+  # stages/triage.md is what validation check 74 reads.
+  M320_CHAIN37=$( cd "$TMP" && bash "$SCRIPT_DIR/migrate-v0.31.0-to-v0.32.0.sh" --yes --plugin-dir="$SCRIPT_DIR/.." 2>&1 ); M320_CHAIN37_RC=$?
+  assert "37i11t chain: #43 applies after #42 on the same install (exit 0; stages/triage.md and triage_promote land, a triage key is present, no skip record)" \
+    "[ $M320_CHAIN37_RC -eq 0 ] && [ -f '$TMP/espalier/skills/espalier/stages/triage.md' ] && grep -q '^triage_promote()' '$TMP/espalier/hooks/drift-helpers.sh' && grep -q '^triage: ' '$TMP/espalier/.espalier-config' && ! grep -qF 'v0.32.0-' '$TMP/espalier/.migrations-skipped' 2>/dev/null"
   ext37() { sed -e 's/{project_name}/Smoke/g' -e 's/{project}/Smoke/g' "$1"; }
   assert "37i apply on a real v0.26.0 install: exit 0, no skip records, the three agent bodies byte-identical to their templates, pure copies refreshed with backups, the push hook and the LLM-written skills untouched" \
     "[ $M270_RC -eq 0 ] \
@@ -2762,8 +2780,8 @@ else
   assert "37j re-run is a no-op" "echo \"\$M270_RERUN\" | grep -qi 'nothing to do'"
   assert "37k validate-only passes on the migrated install (check 69 live, claude-only total $N_CLAUDE)" \
     "( cd '$TMP' && bash '$BOOTSTRAP' --validate-only --plugin-dir='$PLUGIN_DIR' 2>&1 | grep -q 'Validation: $N_CLAUDE/$N_CLAUDE passed' )"
-  assert "37l migrate-skill detection on the migrated install: floor v0.31.0, 'Already fully up to date'" \
-    "( cd '$TMP' && bash '$DETECT37' 2>&1 | grep -q 'floor: NEEDS_V0310_PATCH' ) \
+  assert "37l migrate-skill detection on the migrated install: floor v0.32.0, 'Already fully up to date'" \
+    "( cd '$TMP' && bash '$DETECT37' 2>&1 | grep -q 'floor: NEEDS_V0320_PATCH' ) \
      && ( cd '$TMP' && bash '$DETECT37' 2>&1 | grep -q 'Already fully up to date' )"
   [ "$KEEP" != "yes" ] && rm -rf "$TMP"
 fi
@@ -2842,8 +2860,8 @@ DETECT38=$(mktemp -t detect38.XXXX); DETECT38F=$(mktemp -t detect38f.XXXX)
 awk '/^### Step 1: Preflight/{s=1} s && /^### Step 2/{exit} s' "$SCRIPT_DIR/../skills/espalier-migrate/SKILL.md" \
   | awk '/^```bash/{b=1; next} /^```/{b=0; next} b' > "$DETECT38"
 { cat "$DETECT38"; echo 'echo "FLAGS:$NEEDS_V0280_PATCH/$NEEDS_V0270_PATCH/$NEEDS_V0260_PATCH/$NEEDS_V0250_PATCH/$NEEDS_V0240_PATCH"'; } > "$DETECT38F"
-assert "38f migrate-skill detection on a fresh v0.28.0 install: floor v0.31.0, 'Already fully up to date'" \
-  "[ -s '$DETECT38' ] && ( cd '$TMP' && bash '$DETECT38' 2>&1 | grep -q 'floor: NEEDS_V0310_PATCH' ) \
+assert "38f migrate-skill detection on a fresh v0.28.0 install: floor v0.32.0, 'Already fully up to date'" \
+  "[ -s '$DETECT38' ] && ( cd '$TMP' && bash '$DETECT38' 2>&1 | grep -q 'floor: NEEDS_V0320_PATCH' ) \
    && ( cd '$TMP' && bash '$DETECT38' 2>&1 | grep -q 'Already fully up to date' )"
 [ "$KEEP" != "yes" ] && rm -rf "$TMP"
 
@@ -2937,6 +2955,12 @@ else
   M310_CHAIN38_RC=$?
   assert "38i11 chain: #42 applies after #41 on the same install (exit 0; full_gate lands, both opt-in keys written off, no skip record)" \
     "[ $M310_CHAIN38_RC -eq 0 ] && grep -q '^full_gate()' '$TMP/espalier/hooks/drift-helpers.sh' && grep -qx 'ci-verify: off' '$TMP/espalier/.espalier-config' && grep -qx 'deploy-verify: off' '$TMP/espalier/.espalier-config' && ! grep -qF 'v0.31.0-' '$TMP/espalier/.migrations-skipped' 2>/dev/null"
+  # …and #43 (v0.32.0 lane triage): the router, pipeline.md, stages/simple.md
+  # and drift-helpers.sh it refreshes are the CURRENT templates, and
+  # stages/triage.md is what validation check 74 reads.
+  M320_CHAIN38=$( cd "$TMP" && bash "$SCRIPT_DIR/migrate-v0.31.0-to-v0.32.0.sh" --yes --plugin-dir="$SCRIPT_DIR/.." 2>&1 ); M320_CHAIN38_RC=$?
+  assert "38i11t chain: #43 applies after #42 on the same install (exit 0; stages/triage.md and triage_promote land, a triage key is present, no skip record)" \
+    "[ $M320_CHAIN38_RC -eq 0 ] && [ -f '$TMP/espalier/skills/espalier/stages/triage.md' ] && grep -q '^triage_promote()' '$TMP/espalier/hooks/drift-helpers.sh' && grep -q '^triage: ' '$TMP/espalier/.espalier-config' && ! grep -qF 'v0.32.0-' '$TMP/espalier/.migrations-skipped' 2>/dev/null"
   ext38() { sed -e 's/{project_name}/Smoke/g' -e 's/{project}/Smoke/g' "$1"; }
   assert "38i apply on a real v0.27.0 install: exit 0, no skip records, coder / reviewer / coding-standards byte-identical to their templates, pure copies refreshed with backups, the lookup file added, the push hook and the LLM-written skills untouched" \
     "[ $M280_RC -eq 0 ] \
@@ -2958,8 +2982,8 @@ else
   assert "38j re-run is a no-op" "echo \"\$M280_RERUN\" | grep -qi 'nothing to do'"
   assert "38k validate-only passes on the migrated install (check 70 live, claude-only total $N_CLAUDE)" \
     "( cd '$TMP' && bash '$BOOTSTRAP' --validate-only --plugin-dir='$PLUGIN_DIR' 2>&1 | grep -q 'Validation: $N_CLAUDE/$N_CLAUDE passed' )"
-  assert "38l migrate-skill detection on the migrated install: floor v0.31.0, 'Already fully up to date'" \
-    "( cd '$TMP' && bash '$DETECT38' 2>&1 | grep -q 'floor: NEEDS_V0310_PATCH' ) \
+  assert "38l migrate-skill detection on the migrated install: floor v0.32.0, 'Already fully up to date'" \
+    "( cd '$TMP' && bash '$DETECT38' 2>&1 | grep -q 'floor: NEEDS_V0320_PATCH' ) \
      && ( cd '$TMP' && bash '$DETECT38' 2>&1 | grep -q 'Already fully up to date' )"
   [ "$KEEP" != "yes" ] && rm -rf "$TMP"
 fi
@@ -3027,9 +3051,9 @@ DETECT39=$(mktemp -t detect39.XXXX); DETECT39F=$(mktemp -t detect39f.XXXX)
 awk '/^### Step 1: Preflight/{s=1} s && /^### Step 2/{exit} s' "$SCRIPT_DIR/../skills/espalier-migrate/SKILL.md" \
   | awk '/^```bash/{b=1; next} /^```/{b=0; next} b' > "$DETECT39"
 { cat "$DETECT39"; echo 'echo "FLAGS:$NEEDS_V0281_PATCH/$NEEDS_V0280_PATCH/$NEEDS_V0270_PATCH"'; } > "$DETECT39F"
-assert "39b fresh claude-only install: total $N_CLAUDE, detection floor v0.31.0, 'Already fully up to date'" \
+assert "39b fresh claude-only install: total $N_CLAUDE, detection floor v0.32.0, 'Already fully up to date'" \
   "echo \"\$M39_OUT\" | grep -q 'Validation: $N_CLAUDE/$N_CLAUDE passed' \
-   && [ -s '$DETECT39' ] && ( cd '$TMP' && bash '$DETECT39' 2>&1 | grep -q 'floor: NEEDS_V0310_PATCH' ) \
+   && [ -s '$DETECT39' ] && ( cd '$TMP' && bash '$DETECT39' 2>&1 | grep -q 'floor: NEEDS_V0320_PATCH' ) \
    && ( cd '$TMP' && bash '$DETECT39' 2>&1 | grep -q 'Already fully up to date' )"
 M281_FRESH=$( cd "$TMP" && bash "$MIGRATE281" --yes --plugin-dir="$SCRIPT_DIR/.." 2>&1 )
 M281_FRESH_RC=$?
@@ -3172,10 +3196,16 @@ else
   M310_CHAIN39_RC=$?
   assert "39h4 chain: #42 applies after #41 on the same install (exit 0; full_gate lands, both opt-in keys written off, no skip record)" \
     "[ $M310_CHAIN39_RC -eq 0 ] && grep -q '^full_gate()' '$TMP/espalier/hooks/drift-helpers.sh' && grep -qx 'ci-verify: off' '$TMP/espalier/.espalier-config' && grep -qx 'deploy-verify: off' '$TMP/espalier/.espalier-config' && ! grep -qF 'v0.31.0-' '$TMP/espalier/.migrations-skipped' 2>/dev/null"
+  # …and #43 (v0.32.0 lane triage): the router, pipeline.md, stages/simple.md
+  # and drift-helpers.sh it refreshes are the CURRENT templates, and
+  # stages/triage.md is what validation check 74 reads.
+  M320_CHAIN39=$( cd "$TMP" && bash "$SCRIPT_DIR/migrate-v0.31.0-to-v0.32.0.sh" --yes --plugin-dir="$SCRIPT_DIR/.." 2>&1 ); M320_CHAIN39_RC=$?
+  assert "39h4t chain: #43 applies after #42 on the same install (exit 0; stages/triage.md and triage_promote land, a triage key is present, no skip record)" \
+    "[ $M320_CHAIN39_RC -eq 0 ] && [ -f '$TMP/espalier/skills/espalier/stages/triage.md' ] && grep -q '^triage_promote()' '$TMP/espalier/hooks/drift-helpers.sh' && grep -q '^triage: ' '$TMP/espalier/.espalier-config' && ! grep -qF 'v0.32.0-' '$TMP/espalier/.migrations-skipped' 2>/dev/null"
   assert "39i validate-only passes on the migrated install (claude-only total $N_CLAUDE)" \
     "( cd '$TMP' && bash '$BOOTSTRAP' --validate-only --plugin-dir='$PLUGIN_DIR' 2>&1 | grep -q 'Validation: $N_CLAUDE/$N_CLAUDE passed' )"
-  assert "39j migrate-skill detection on the migrated install: floor v0.31.0, 'Already fully up to date'" \
-    "( cd '$TMP' && bash '$DETECT39' 2>&1 | grep -q 'floor: NEEDS_V0310_PATCH' ) \
+  assert "39j migrate-skill detection on the migrated install: floor v0.32.0, 'Already fully up to date'" \
+    "( cd '$TMP' && bash '$DETECT39' 2>&1 | grep -q 'floor: NEEDS_V0320_PATCH' ) \
      && ( cd '$TMP' && bash '$DETECT39' 2>&1 | grep -q 'Already fully up to date' )"
   # 39k: a customised file — one extra line inside a trimmed region — is left
   # byte-untouched and recorded; the sibling files still take the trim.
@@ -3225,8 +3255,8 @@ assert "40a fresh install: espalier-pr.sh executable + byte copy, wiki-sweep mod
 DETECT40=$(mktemp -t detect40.XXXX)
 awk '/^### Step 1: Preflight/{s=1} s && /^### Step 2/{exit} s' "$SCRIPT_DIR/../skills/espalier-migrate/SKILL.md" \
   | awk '/^```bash/{b=1; next} /^```/{b=0; next} b' > "$DETECT40"
-assert "40b migrate-skill detection on a fresh install: floor v0.31.0, 'Already fully up to date'" \
-  "( cd '$TMP' && bash '$DETECT40' 2>&1 | grep -q 'floor: NEEDS_V0310_PATCH' ) \
+assert "40b migrate-skill detection on a fresh install: floor v0.32.0, 'Already fully up to date'" \
+  "( cd '$TMP' && bash '$DETECT40' 2>&1 | grep -q 'floor: NEEDS_V0320_PATCH' ) \
    && ( cd '$TMP' && bash '$DETECT40' 2>&1 | grep -q 'Already fully up to date' )"
 M290_FRESH=$( cd "$TMP" && bash "$MIGRATE290" --yes --plugin-dir="$SCRIPT_DIR/.." 2>&1 ); M290_FRESH_RC=$?
 M290_FRESH2=$( cd "$TMP" && bash "$MIGRATE290" --yes --plugin-dir="$SCRIPT_DIR/.." 2>&1 )
@@ -3335,6 +3365,12 @@ else
   M310_CHAIN40=$( cd "$TMP" && bash "$SCRIPT_DIR/migrate-v0.30.0-to-v0.31.0.sh" --yes --plugin-dir="$SCRIPT_DIR/.." 2>&1 ); M310_CHAIN40_RC=$?
   assert "40k2 chain: #42 applies after #41 on the same install (exit 0; full_gate lands, both opt-in keys written off, no skip record)" \
     "[ $M310_CHAIN40_RC -eq 0 ] && grep -q '^full_gate()' '$TMP/espalier/hooks/drift-helpers.sh' && grep -qx 'ci-verify: off' '$TMP/espalier/.espalier-config' && grep -qx 'deploy-verify: off' '$TMP/espalier/.espalier-config' && ! grep -qF 'v0.31.0-' '$TMP/espalier/.migrations-skipped' 2>/dev/null"
+  # …and #43 (v0.32.0 lane triage): the router, pipeline.md, stages/simple.md
+  # and drift-helpers.sh it refreshes are the CURRENT templates, and
+  # stages/triage.md is what validation check 74 reads.
+  M320_CHAIN40=$( cd "$TMP" && bash "$SCRIPT_DIR/migrate-v0.31.0-to-v0.32.0.sh" --yes --plugin-dir="$SCRIPT_DIR/.." 2>&1 ); M320_CHAIN40_RC=$?
+  assert "40k2t chain: #43 applies after #42 on the same install (exit 0; stages/triage.md and triage_promote land, a triage key is present, no skip record)" \
+    "[ $M320_CHAIN40_RC -eq 0 ] && [ -f '$TMP/espalier/skills/espalier/stages/triage.md' ] && grep -q '^triage_promote()' '$TMP/espalier/hooks/drift-helpers.sh' && grep -q '^triage: ' '$TMP/espalier/.espalier-config' && ! grep -qF 'v0.32.0-' '$TMP/espalier/.migrations-skipped' 2>/dev/null"
   ext40() { sed 's/{project_name}/Smoke/g' "$1"; }
   M290_IDENT=yes
   for pair in hook-templates/espalier-pr.sh:espalier/hooks/espalier-pr.sh \
@@ -3362,8 +3398,8 @@ else
   assert "40m re-run of #40 and #41 is a no-op" "echo \"\$M290_RERUN\" | grep -qi 'nothing to do' && echo \"\$M300_RERUN40\" | grep -qi 'nothing to do'"
   assert "40n validate-only passes on the migrated install (checks 71-72 live; the .bak holding the retired text does not trip 72)" \
     "( cd '$TMP' && bash '$BOOTSTRAP' --validate-only --plugin-dir='$PLUGIN_DIR' 2>&1 | grep -q 'Validation: $N_CLAUDE/$N_CLAUDE passed' )"
-  assert "40o migrate-skill detection on the migrated install: floor v0.31.0, 'Already fully up to date'" \
-    "( cd '$TMP' && bash '$DETECT40' 2>&1 | grep -q 'floor: NEEDS_V0310_PATCH' ) && ( cd '$TMP' && bash '$DETECT40' 2>&1 | grep -q 'Already fully up to date' )"
+  assert "40o migrate-skill detection on the migrated install: floor v0.32.0, 'Already fully up to date'" \
+    "( cd '$TMP' && bash '$DETECT40' 2>&1 | grep -q 'floor: NEEDS_V0320_PATCH' ) && ( cd '$TMP' && bash '$DETECT40' 2>&1 | grep -q 'Already fully up to date' )"
   [ "$KEEP" != "yes" ] && rm -rf "$TMP"
 
   # 40p: a reviewer with a project section after You Must NOT takes the bullet
@@ -3410,8 +3446,8 @@ assert "41a fresh install: stages/simple.md, espalier-outside.sh (+x) and the es
    && [ -L '$TMP/.claude/skills/espalier-repot' ] && [ -e '$TMP/.claude/skills/espalier-repot' ] \
    && grep -qxF 'espalier/.simple/' '$TMP/.gitignore' \
    && echo \"\$M41_OUT\" | grep -qF '[2/$N_CLAUDE] OK' && echo \"\$M41_OUT\" | grep -q 'Validation: $N_CLAUDE/$N_CLAUDE passed'"
-assert "41b migrate-skill detection on a fresh install: floor v0.31.0, 'Already fully up to date'" \
-  "( cd '$TMP' && bash '$DETECT41' 2>&1 | grep -q 'floor: NEEDS_V0310_PATCH' ) \
+assert "41b migrate-skill detection on a fresh install: floor v0.32.0, 'Already fully up to date'" \
+  "( cd '$TMP' && bash '$DETECT41' 2>&1 | grep -q 'floor: NEEDS_V0320_PATCH' ) \
    && ( cd '$TMP' && bash '$DETECT41' 2>&1 | grep -q 'Already fully up to date' )"
 M300_FRESH=$( cd "$TMP" && bash "$MIGRATE300" --yes --plugin-dir="$SCRIPT_DIR/.." 2>&1 ); M300_FRESH_RC=$?
 M300_FRESH2=$( cd "$TMP" && bash "$MIGRATE300" --yes --plugin-dir="$SCRIPT_DIR/.." 2>&1 )
@@ -3669,8 +3705,8 @@ else
   assert "41n re-run is a no-op" "echo \"\$M300_RERUN\" | grep -qi 'nothing to do'"
   assert "41o validate-only passes on the migrated install (claude-only total $N_CLAUDE)" \
     "( cd '$TMP' && bash '$BOOTSTRAP' --validate-only --plugin-dir='$PLUGIN_DIR' 2>&1 | grep -q 'Validation: $N_CLAUDE/$N_CLAUDE passed' )"
-  assert "41p migrate-skill detection on the migrated install: floor v0.31.0, 'Already fully up to date'" \
-    "( cd '$TMP' && bash '$DETECT41' 2>&1 | grep -q 'floor: NEEDS_V0310_PATCH' ) && ( cd '$TMP' && bash '$DETECT41' 2>&1 | grep -q 'Already fully up to date' )"
+  assert "41p migrate-skill detection on the migrated install: floor v0.32.0, 'Already fully up to date'" \
+    "( cd '$TMP' && bash '$DETECT41' 2>&1 | grep -q 'floor: NEEDS_V0320_PATCH' ) && ( cd '$TMP' && bash '$DETECT41' 2>&1 | grep -q 'Already fully up to date' )"
   [ "$KEEP" != "yes" ] && rm -rf "$TMP"
 
   # 41q: a customised coder (the Fix Rounds anchor renamed) is left untouched
@@ -3737,8 +3773,8 @@ assert "42c re-run with all platforms: total $N_ALL, the two keys still once eac
   "echo \"\$M42_ALL\" | grep -q 'Validation: $N_ALL/$N_ALL passed' \
    && [ \"\$(grep -c '^ci-verify:' '$TMP/espalier/.espalier-config')\" -eq 1 ] && [ \"\$(grep -c '^deploy-verify:' '$TMP/espalier/.espalier-config')\" -eq 1 ]"
 M310_FRESH=$( cd "$TMP" && bash "$MIGRATE310" --yes --plugin-dir="$SCRIPT_DIR/.." 2>&1 ); M310_FRESH_RC=$?
-assert "42d fresh install: detection floor v0.31.0 + 'Already fully up to date'; the migration has nothing to do and writes no backup or skip record (the stub gate has no run_build — left alone)" \
-  "( cd '$TMP' && bash '$DETECT42' 2>&1 | grep -q 'floor: NEEDS_V0310_PATCH' ) && ( cd '$TMP' && bash '$DETECT42' 2>&1 | grep -q 'Already fully up to date' ) \
+assert "42d fresh install: detection floor v0.32.0 + 'Already fully up to date'; the migration has nothing to do and writes no backup or skip record (the stub gate has no run_build — left alone)" \
+  "( cd '$TMP' && bash '$DETECT42' 2>&1 | grep -q 'floor: NEEDS_V0320_PATCH' ) && ( cd '$TMP' && bash '$DETECT42' 2>&1 | grep -q 'Already fully up to date' ) \
    && [ $M310_FRESH_RC -eq 0 ] && echo \"\$M310_FRESH\" | grep -qi 'nothing to do' \
    && ! find '$TMP/espalier' -name '*.pre-v0.31.bak' | grep -q . && ! grep -qF 'v0.31.0-' '$TMP/espalier/.migrations-skipped' 2>/dev/null"
 # 42e: check 73 fails closed on a real gate with the placeholder left in, and
@@ -3864,8 +3900,8 @@ else
   assert "42l validate-only passes on the migrated install (check 73 live on a real gate; claude-only total $N_CLAUDE)" \
     "( cd '$TMP' && bash '$BOOTSTRAP' --validate-only --plugin-dir='$PLUGIN_DIR' 2>&1 | grep -qF '[73/$N_CLAUDE] OK   local-verify' ) \
      && ( cd '$TMP' && bash '$BOOTSTRAP' --validate-only --plugin-dir='$PLUGIN_DIR' 2>&1 | grep -q 'Validation: $N_CLAUDE/$N_CLAUDE passed' )"
-  assert "42m migrate-skill detection on the migrated install: floor v0.31.0, 'Already fully up to date'" \
-    "( cd '$TMP' && bash '$DETECT42' 2>&1 | grep -q 'floor: NEEDS_V0310_PATCH' ) && ( cd '$TMP' && bash '$DETECT42' 2>&1 | grep -q 'Already fully up to date' )"
+  assert "42m migrate-skill detection on the migrated install: floor v0.32.0, 'Already fully up to date'" \
+    "( cd '$TMP' && bash '$DETECT42' 2>&1 | grep -q 'floor: NEEDS_V0320_PATCH' ) && ( cd '$TMP' && bash '$DETECT42' 2>&1 | grep -q 'Already fully up to date' )"
   [ "$KEEP" != "yes" ] && rm -rf "$TMP"
 
   # 42n: a value the user already set survives — `ci-verify: on` before the
@@ -3909,6 +3945,187 @@ else
   [ "$KEEP" != "yes" ] && rm -rf "$TMP" "$BAD42"
 fi
 rm -f "$DETECT42"
+
+# ─── Test 43: v0.32.0 lane triage ────────────────────────────────────────────
+echo "Test 43: v0.32.0 lane triage (templates + install + migration)"
+MIGRATE320="$SCRIPT_DIR/migrate-v0.31.0-to-v0.32.0.sh"
+TPL43="$SCRIPT_DIR/../skills/espalier-init/templates"
+HTPL43="$SCRIPT_DIR/../skills/espalier-init/hook-templates"
+DETECT43=$(mktemp -t detect43.XXXX)
+awk '/^### Step 1: Preflight/{s=1} s && /^### Step 2/{exit} s' "$SCRIPT_DIR/../skills/espalier-migrate/SKILL.md" \
+  | awk '/^```bash/{b=1; next} /^```/{b=0; next} b' > "$DETECT43"
+
+# 43a: the templates — the stage file exists and names its helper, the router
+# and the contract route to it, the simple file knows a triage-routed run, the
+# helper is defined, the fix lane is untouched, the eleven headings stand.
+assert "43a templates: stages/triage.md carries the four questions, the fallback and triage_promote; the router has the triage step, --full and the table row; pipeline.md names the stage file and keeps its eleven stage headings; simple.md carries '- Routed: triage'; drift-helpers defines triage_promote; the fix lane does not triage" \
+  "grep -qF 'triage_promote \"\$SLUG\" \"\$TYPE\"' '$TPL43/skills/espalier-stages/triage.md' && grep -qF 'stage_opt triage' '$TPL43/skills/espalier-stages/triage.md' \
+   && grep -qF 'Sensitive floor' '$TPL43/skills/espalier-stages/triage.md' && grep -qF 'simple is not available' '$TPL43/skills/espalier-stages/triage.md' \
+   && grep -qF 'stages/triage.md' '$TPL43/skills/espalier.md' && grep -qF '| \`--full\` |' '$TPL43/skills/espalier.md' && grep -qF 'FULL_MODE=yes' '$TPL43/skills/espalier.md' \
+   && grep -qF 'stages/triage.md' '$TPL43/pipeline.md' && [ \"\$(grep -cE '^### [0-9]+(\\.5)?\\.? ' '$TPL43/pipeline.md')\" -eq 11 ] \
+   && grep -qF -- '- Routed: triage' '$TPL43/skills/espalier-stages/simple.md' \
+   && grep -q '^triage_promote() {' '$HTPL43/drift-helpers.sh' && bash -n '$HTPL43/drift-helpers.sh' \
+   && ! grep -qi 'triage' '$TPL43/skills/espalier-fix.md'"
+
+# 43a2: a re-bootstrap over a config that has no `triage:` key (an install
+# that predates v0.32) appends it OFF — only a config written fresh starts on.
+TMP43R=$(mktemp -d -t smoke43r.XXXX)
+make_smoke_repo "$TMP43R"
+simulate_llm_writes "$TMP43R" typescript
+( cd "$TMP43R" && bash "$BOOTSTRAP" --lang=typescript --merge-decision=ask-later --plugin-dir="$PLUGIN_DIR" --platforms=claude --yes --force >/dev/null 2>&1 )
+grep -v -e '^triage:' -e '^# Lane triage' "$TMP43R/espalier/.espalier-config" > "$TMP43R/cfg.tmp" && mv "$TMP43R/cfg.tmp" "$TMP43R/espalier/.espalier-config"
+( cd "$TMP43R" && bash "$BOOTSTRAP" --lang=typescript --merge-decision=ask-later --plugin-dir="$PLUGIN_DIR" --platforms=claude --yes --force >/dev/null 2>&1 )
+OPT43R=$( cd "$TMP43R" && . espalier/hooks/drift-helpers.sh && stage_opt triage )
+assert "43a2 re-bootstrap over a config without the key: 'triage: off' appended exactly once, stage_opt off — an existing install is never switched on unasked" \
+  "[ \"\$(grep -c '^triage:' '$TMP43R/espalier/.espalier-config')\" -eq 1 ] && grep -qx 'triage: off' '$TMP43R/espalier/.espalier-config' && [ '$OPT43R' = off ]"
+rm -rf "$TMP43R"
+
+# 43b-e: fresh install — the stage file and the helper land as byte copies,
+# the config carries the key ON exactly once, check 74 is live, detection
+# reports the floor, the migration has nothing to do, and check 74 fails
+# closed without the stage file.
+TMP=$(mktemp -d -t smoke43.XXXX)
+make_smoke_repo "$TMP"
+simulate_llm_writes "$TMP" typescript
+M43_OUT=$( cd "$TMP" && bash "$BOOTSTRAP" --lang=typescript --merge-decision=ask-later --plugin-dir="$PLUGIN_DIR" --platforms=claude --yes --force 2>&1 )
+OPT43=$( cd "$TMP" && . espalier/hooks/drift-helpers.sh && stage_opt triage )
+assert "43b fresh install: stages/triage.md / simple.md / the router / pipeline.md / drift-helpers are byte copies, 'triage: on' once (stage_opt on), check 74 OK, total $N_CLAUDE" \
+  "cmp -s '$TPL43/skills/espalier-stages/triage.md' '$TMP/espalier/skills/espalier/stages/triage.md' \
+   && cmp -s '$TPL43/skills/espalier-stages/simple.md' '$TMP/espalier/skills/espalier/stages/simple.md' \
+   && cmp -s '$TPL43/skills/espalier.md' '$TMP/espalier/skills/espalier/SKILL.md' && cmp -s '$TPL43/pipeline.md' '$TMP/espalier/pipeline.md' \
+   && cmp -s '$HTPL43/drift-helpers.sh' '$TMP/espalier/hooks/drift-helpers.sh' \
+   && [ \"\$(grep -c '^triage: on$' '$TMP/espalier/.espalier-config')\" -eq 1 ] && [ \"\$(grep -c '^triage:' '$TMP/espalier/.espalier-config')\" -eq 1 ] && [ '$OPT43' = on ] \
+   && echo \"\$M43_OUT\" | grep -qF '[74/$N_CLAUDE] OK   triage' && echo \"\$M43_OUT\" | grep -q 'Validation: $N_CLAUDE/$N_CLAUDE passed'"
+M43_ALL=$( cd "$TMP" && bash "$BOOTSTRAP" --lang=typescript --merge-decision=ask-later --plugin-dir="$PLUGIN_DIR" --platforms=claude,codex,copilot --yes --force 2>&1 )
+assert "43c re-run with all platforms: total $N_ALL, the key still once (a re-bootstrap appends nothing twice)" \
+  "echo \"\$M43_ALL\" | grep -q 'Validation: $N_ALL/$N_ALL passed' && echo \"\$M43_ALL\" | grep -qF '[74/$N_ALL] OK   triage' \
+   && [ \"\$(grep -c '^triage:' '$TMP/espalier/.espalier-config')\" -eq 1 ]"
+M320_FRESH=$( cd "$TMP" && bash "$MIGRATE320" --yes --plugin-dir="$SCRIPT_DIR/.." 2>&1 ); M320_FRESH_RC=$?
+assert "43d fresh install: detection floor v0.32.0 + 'Already fully up to date'; the migration has nothing to do, writes no backup and leaves 'triage: on' alone" \
+  "( cd '$TMP' && bash '$DETECT43' 2>&1 | grep -q 'floor: NEEDS_V0320_PATCH' ) && ( cd '$TMP' && bash '$DETECT43' 2>&1 | grep -q 'Already fully up to date' ) \
+   && [ $M320_FRESH_RC -eq 0 ] && echo \"\$M320_FRESH\" | grep -qi 'nothing to do' \
+   && ! find '$TMP/espalier' -name '*.pre-v0.32.bak' | grep -q . && grep -qx 'triage: on' '$TMP/espalier/.espalier-config'"
+# 43e: check 74 reads the files, not the key — off is a valid choice; a
+# missing stage file or helper is not.
+sed 's/^triage: on$/triage: off/' "$TMP/espalier/.espalier-config" > "$TMP/cfg43.tmp" && mv "$TMP/cfg43.tmp" "$TMP/espalier/.espalier-config"
+V43_OFF=$( cd "$TMP" && bash "$BOOTSTRAP" --validate-only --plugin-dir="$PLUGIN_DIR" 2>&1 )
+mv "$TMP/espalier/skills/espalier/stages/triage.md" "$TMP/triage43.md"
+V43_NOFILE=$( cd "$TMP" && bash "$BOOTSTRAP" --validate-only --plugin-dir="$PLUGIN_DIR" 2>&1 )
+mv "$TMP/triage43.md" "$TMP/espalier/skills/espalier/stages/triage.md"
+sed 's/^triage_promote() {$/triage_moved() {/' "$TMP/espalier/hooks/drift-helpers.sh" > "$TMP/dh43.tmp" && mv "$TMP/dh43.tmp" "$TMP/espalier/hooks/drift-helpers.sh"
+V43_NOFN=$( cd "$TMP" && bash "$BOOTSTRAP" --validate-only --plugin-dir="$PLUGIN_DIR" 2>&1 )
+assert "43e check 74: OK with the key off (user-owned, not checked); FAIL without stages/triage.md; FAIL without triage_promote" \
+  "echo \"\$V43_OFF\" | grep -qF '[74/$N_ALL] OK   triage' && echo \"\$V43_NOFILE\" | grep -qF '[74/$N_ALL] FAIL triage' && echo \"\$V43_NOFN\" | grep -qF '[74/$N_ALL] FAIL triage'"
+[ "$KEEP" != "yes" ] && rm -rf "$TMP"
+
+# 43f-l: migration v0.31.0 → v0.32.0 on a REAL v0.31.0 install — every file
+# this release changes taken from the v0.31.0 tag (the release commit as
+# fallback), the new stage file removed, the triage key and its comment
+# block stripped.
+V0310_REF43=""
+for ref in v0.31.0 3b68061; do
+  if git -C "$SCRIPT_DIR/.." rev-parse -q --verify "$ref^{commit}" >/dev/null 2>&1; then V0310_REF43="$ref"; break; fi
+done
+PURE43="templates/pipeline.md:espalier/pipeline.md
+templates/skills/espalier.md:espalier/skills/espalier/SKILL.md
+templates/skills/espalier-stages/simple.md:espalier/skills/espalier/stages/simple.md
+hook-templates/drift-helpers.sh:espalier/hooks/drift-helpers.sh"
+seed_v0310_install() {  # DIR — a v0.31.0-shaped install (fresh bootstrap, then the v0.31.0 files over it)
+  local dir="$1" pair
+  show43() { git -C "$SCRIPT_DIR/.." show "${V0310_REF43}:skills/espalier-init/$1"; }
+  make_smoke_repo "$dir"; simulate_llm_writes "$dir" typescript
+  ( cd "$dir" && bash "$BOOTSTRAP" --lang=typescript --merge-decision=ask-later --plugin-dir="$PLUGIN_DIR" --platforms=claude --yes --force >/dev/null 2>&1 )
+  for pair in $PURE43; do
+    show43 "${pair%%:*}" > "$dir/${pair##*:}"
+  done
+  rm -f "$dir/espalier/skills/espalier/stages/triage.md"
+  grep -vE '^triage:|Lane triage \(v0\.32\)|^# lane or the full pipeline by reach|^# force a lane\. Off:' "$dir/espalier/.espalier-config" > "$dir/cfg43.tmp" && mv "$dir/cfg43.tmp" "$dir/espalier/.espalier-config"
+  ( cd "$dir" && git add -A >/dev/null && gitq commit -qm v0310 >/dev/null )
+}
+if [ -z "$V0310_REF43" ]; then
+  echo "  SKIP 43f-n (no v0.31.0 ref in this clone — shallow checkout?)"
+else
+  TMP=$(mktemp -d -t smoke43m.XXXX)
+  seed_v0310_install "$TMP"
+  mkdir -p "$TMP/espalier/changes/feat/inflight"
+  printf -- '- Current Stage: 4\n- Status: IN_PROGRESS\n' > "$TMP/espalier/changes/feat/inflight/pipeline-state.md"
+  assert "43f the seed is a real v0.31.0 install: no triage_promote, no stages/triage.md, no triage key, the router does not name the stage file; validation fails check 74; detection BEFORE migration flags v0.32.0 (floor v0.31.0)" \
+    "! grep -q 'triage_promote' '$TMP/espalier/hooks/drift-helpers.sh' && [ ! -e '$TMP/espalier/skills/espalier/stages/triage.md' ] \
+     && ! grep -q 'triage' '$TMP/espalier/.espalier-config' && ! grep -qF 'stages/triage.md' '$TMP/espalier/skills/espalier/SKILL.md' \
+     && ( cd '$TMP' && bash '$BOOTSTRAP' --validate-only --plugin-dir='$PLUGIN_DIR' 2>&1 | grep -qF '[74/$N_CLAUDE] FAIL triage' ) \
+     && ( cd '$TMP' && bash '$DETECT43' 2>&1 | grep -q 'floor: NEEDS_V0310_PATCH' ) && ! ( cd '$TMP' && bash '$DETECT43' 2>&1 | grep -q 'Already fully up to date' )"
+  SNAP43=$( cd "$TMP" && find espalier -type f | sort | xargs shasum | shasum )
+  M320_DRY=$( cd "$TMP" && bash "$MIGRATE320" --dry-run --plugin-dir="$SCRIPT_DIR/.." 2>&1 )
+  SNAP43B=$( cd "$TMP" && find espalier -type f | sort | xargs shasum | shasum )
+  M320_OUT=$( cd "$TMP" && bash "$MIGRATE320" --yes --plugin-dir="$SCRIPT_DIR/.." 2>&1 ); M320_RC=$?
+  rm -rf "$TMP/espalier/changes/feat/inflight"
+  M320_IDENT=yes
+  for pair in $PURE43 templates/skills/espalier-stages/triage.md:espalier/skills/espalier/stages/triage.md; do
+    cmp -s "$SCRIPT_DIR/../skills/espalier-init/${pair%%:*}" "$TMP/${pair##*:}" || M320_IDENT="no:${pair##*:}"
+  done
+  assert "43g dry-run changes nothing and says triage stays OFF + names the in-flight change; apply exits 0 with every pure copy byte-identical to a fresh v0.32.0 one, a backup for each replaced file and none for the new one, no skip record" \
+    "[ \"\$SNAP43\" = \"\$SNAP43B\" ] && echo \"\$M320_DRY\" | grep -q 'triage is OFF' && echo \"\$M320_DRY\" | grep -q 'feat/inflight' \
+     && [ $M320_RC -eq 0 ] && [ '$M320_IDENT' = yes ] && echo \"\$M320_OUT\" | grep -q 'triage is OFF' && echo \"\$M320_OUT\" | grep -q 'feat/inflight' \
+     && [ -f '$TMP/espalier/pipeline.md.pre-v0.32.bak' ] && [ -f '$TMP/espalier/hooks/drift-helpers.sh.pre-v0.32.bak' ] \
+     && [ -f '$TMP/espalier/skills/espalier/SKILL.md.pre-v0.32.bak' ] && [ -f '$TMP/espalier/skills/espalier/stages/simple.md.pre-v0.32.bak' ] \
+     && [ ! -e '$TMP/espalier/skills/espalier/stages/triage.md.pre-v0.32.bak' ] \
+     && ! grep -qF 'v0.32.0-' '$TMP/espalier/.migrations-skipped' 2>/dev/null"
+  OPT43M=$( cd "$TMP" && . espalier/hooks/drift-helpers.sh && stage_opt triage )
+  assert "43h config: the key appended 'off' exactly once under one comment block (stage_opt off), every earlier key still there" \
+    "[ \"\$(grep -c '^triage: off$' '$TMP/espalier/.espalier-config')\" -eq 1 ] && [ \"\$(grep -c '^triage:' '$TMP/espalier/.espalier-config')\" -eq 1 ] \
+     && [ \"\$(grep -c 'Lane triage (v0.32)' '$TMP/espalier/.espalier-config')\" -eq 1 ] && [ '$OPT43M' = off ] \
+     && grep -q '^max-code-rounds: 3$' '$TMP/espalier/.espalier-config' && grep -q '^ci-verify: off$' '$TMP/espalier/.espalier-config' && grep -q '^canonical-branch: ' '$TMP/espalier/.espalier-config'"
+  # 43i: the migrated helper WORKS — executed, not grepped.
+  mkdir -p "$TMP/espalier/.simple/2026-12-07-x43"
+  printf -- '## Status\n- Current Stage: 1\n- Status: IN_PROGRESS\n- Mode: simple\n- Routed: triage\n' > "$TMP/espalier/.simple/2026-12-07-x43/pipeline-state.md"
+  TP43=$( cd "$TMP" && . espalier/hooks/drift-helpers.sh && triage_promote 2026-12-07-x43 feat 'touches an owner field'; echo "rc=$?" )
+  assert "43i the migrated triage_promote executed: the run moved to espalier/changes/feat/, '- Mode: simple' gone, the routing line rewritten" \
+    "echo \"\$TP43\" | grep -qx 'espalier/changes/feat/2026-12-07-x43' && echo \"\$TP43\" | grep -q 'rc=0' \
+     && [ ! -e '$TMP/espalier/.simple/2026-12-07-x43' ] && ! grep -q 'Mode: simple' '$TMP/espalier/changes/feat/2026-12-07-x43/pipeline-state.md' \
+     && grep -qx -- '- Routed: triage (promoted: touches an owner field)' '$TMP/espalier/changes/feat/2026-12-07-x43/pipeline-state.md'"
+  rm -rf "$TMP/espalier/changes/feat/2026-12-07-x43"
+  M320_RERUN=$( cd "$TMP" && bash "$MIGRATE320" --yes --plugin-dir="$SCRIPT_DIR/.." 2>&1 )
+  assert "43j re-run is a no-op" "echo \"\$M320_RERUN\" | grep -qi 'nothing to do'"
+  assert "43k validate-only passes on the migrated install (check 74 live; claude-only total $N_CLAUDE)" \
+    "( cd '$TMP' && bash '$BOOTSTRAP' --validate-only --plugin-dir='$PLUGIN_DIR' 2>&1 | grep -qF '[74/$N_CLAUDE] OK   triage' ) \
+     && ( cd '$TMP' && bash '$BOOTSTRAP' --validate-only --plugin-dir='$PLUGIN_DIR' 2>&1 | grep -q 'Validation: $N_CLAUDE/$N_CLAUDE passed' )"
+  assert "43l migrate-skill detection on the migrated install: floor v0.32.0, 'Already fully up to date'" \
+    "( cd '$TMP' && bash '$DETECT43' 2>&1 | grep -q 'floor: NEEDS_V0320_PATCH' ) && ( cd '$TMP' && bash '$DETECT43' 2>&1 | grep -q 'Already fully up to date' )"
+  [ "$KEEP" != "yes" ] && rm -rf "$TMP"
+
+  # 43m: a value the user already set survives — `triage: on` before the
+  # migration is still `on`, once, after it, and no second comment block.
+  TMP=$(mktemp -d -t smoke43k.XXXX)
+  seed_v0310_install "$TMP"
+  printf 'triage: on\n' >> "$TMP/espalier/.espalier-config"
+  ( cd "$TMP" && bash "$MIGRATE320" --yes --plugin-dir="$SCRIPT_DIR/.." >/dev/null 2>&1 )
+  OPT43K=$( cd "$TMP" && . espalier/hooks/drift-helpers.sh && stage_opt triage )
+  assert "43m a pre-set key survives: triage stays 'on' (one line, stage_opt on), no comment block appended, the copies still land" \
+    "[ \"\$(grep -c '^triage:' '$TMP/espalier/.espalier-config')\" -eq 1 ] && grep -qx 'triage: on' '$TMP/espalier/.espalier-config' && [ '$OPT43K' = on ] \
+     && ! grep -q 'Lane triage (v0.32)' '$TMP/espalier/.espalier-config' && [ -f '$TMP/espalier/skills/espalier/stages/triage.md' ]"
+  [ "$KEEP" != "yes" ] && rm -rf "$TMP"
+
+  # 43n: a plugin that is not v0.32.0 (its templates lack stages/triage.md)
+  # fails with the install untouched; a customised router is replaced with a
+  # backup that keeps the customisation.
+  TMP=$(mktemp -d -t smoke43c.XXXX)
+  seed_v0310_install "$TMP"
+  echo '<!-- local note 43 -->' >> "$TMP/espalier/skills/espalier/SKILL.md"
+  BAD43=$(mktemp -d -t bad43.XXXX)
+  cp -R "$SCRIPT_DIR/../skills" "$SCRIPT_DIR" "$BAD43/" 2>/dev/null; mv "$BAD43/$(basename "$SCRIPT_DIR")" "$BAD43/scripts" 2>/dev/null
+  rm -f "$BAD43/skills/espalier-init/templates/skills/espalier-stages/triage.md"
+  SNAP43=$( cd "$TMP" && find espalier -type f | sort | xargs shasum | shasum )
+  BAD43_RC=$( cd "$TMP" && bash "$MIGRATE320" --yes --plugin-dir="$BAD43" >/dev/null 2>&1; echo $? )
+  SNAP43B=$( cd "$TMP" && find espalier -type f | sort | xargs shasum | shasum )
+  M320_CUST=$( cd "$TMP" && bash "$MIGRATE320" --yes --plugin-dir="$SCRIPT_DIR/.." 2>&1 ); M320_CUST_RC=$?
+  assert "43n a plugin without stages/triage.md fails with the install untouched; the real one replaces a customised router, keeps the customisation in the .pre-v0.32.bak backup and names it" \
+    "[ '$BAD43_RC' != 0 ] && [ \"\$SNAP43\" = \"\$SNAP43B\" ] \
+     && [ $M320_CUST_RC -eq 0 ] && cmp -s '$TPL43/skills/espalier.md' '$TMP/espalier/skills/espalier/SKILL.md' \
+     && grep -qF 'local note 43' '$TMP/espalier/skills/espalier/SKILL.md.pre-v0.32.bak' && echo \"\$M320_CUST\" | grep -qF 'SKILL.md.pre-v0.32.bak' \
+     && ( cd '$TMP' && bash '$BOOTSTRAP' --validate-only --plugin-dir='$PLUGIN_DIR' 2>&1 | grep -q 'Validation: $N_CLAUDE/$N_CLAUDE passed' )"
+  [ "$KEEP" != "yes" ] && rm -rf "$TMP" "$BAD43"
+fi
+rm -f "$DETECT43"
 
 # ─── Summary ──────────────────────────────────────────────────────────────
 echo ""

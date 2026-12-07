@@ -1,6 +1,6 @@
 # Phase 11: Validation (Dry Run)
 
-> **v0.4.0+ note:** Phase 11 runs via `scripts/bootstrap-espalier.sh` (Stage 11 of that script — 63 checks when only claude is targeted, 68 with codex, 73 with copilot: all but #25 in parallel, #25 run serially so its per-tier table reaches stdout). Normal flow invokes this automatically. Manual usage: `bash scripts/bootstrap-espalier.sh --validate-only --plugin-dir=...` to re-run only the validation block (e.g., after manual file edits); add `--ignore-drift` to downgrade check #25's expired-drift hard fail to a logged override.
+> **v0.4.0+ note:** Phase 11 runs via `scripts/bootstrap-espalier.sh` (Stage 11 of that script — 64 checks when only claude is targeted, 69 with codex, 74 with copilot: all but #25 in parallel, #25 run serially so its per-tier table reaches stdout). Normal flow invokes this automatically. Manual usage: `bash scripts/bootstrap-espalier.sh --validate-only --plugin-dir=...` to re-run only the validation block (e.g., after manual file edits); add `--ignore-drift` to downgrade check #25's expired-drift hard fail to a logged override.
 >
 > **Platform gating (v0.14.0/v0.15.0):** the platform set comes from `--platforms` unioned with `espalier/.platforms`. When claude is NOT targeted, checks 1-5 and 8 report `OK … (skipped — claude not targeted)`, and checks 13/14/29-33/35 swap their `.claude/…` paths for the `espalier/…` source equivalents. Checks 47-51 run when codex is targeted (skip-rendered when only copilot forces the range); checks 52-56 run only when copilot is targeted. Checks 57-70 are unconditional base checks appended after the platform blocks (base numbering 1-46, 57-70 — non-contiguous so shipped platform IDs stay stable). Claude-only installs print exactly 60 lines.
 
@@ -85,6 +85,7 @@ After all generation and wiring is complete, validate end-to-end.
 | 71 | stage7-split-order | in `stages/7-10-delivery.md` and the fix SKILL the Stage 7 calls appear in data-dependency order (sweep → `record_commits` → `project` → `push` → `open`) and Completion closes onto the espalier PR | Re-run `/espalier-migrate` (both files are pure copies) |
 | 72 | retired-turn-economy | no file under `espalier/` (migration `.bak` backups excluded) still carries the retired "7.0 + 7.1 + 7.2 as ONE bash invocation" sentence | Re-run `/espalier-migrate`; delete the sentence from a hand-edited file |
 | 73 | local-verify | `drift-helpers.sh` defines `full_gate` and `stage_opt`; `stages/7-10-delivery.md` and the fix SKILL call `full_gate` before anything is pushed; `pipeline.md` reads `stage_opt ci-verify` / `deploy-verify`; a real gate (one with `run_build`) defines a substituted `run_typecheck` — or `espalier/.migrations-skipped` records `v0.31.0-gate-typecheck` for a customised gate | Re-run `/espalier-migrate`. If it reports nothing to do (a re-bootstrap refreshed the copies the detection reads but not the gate), run `scripts/migrate-v0.30.0-to-v0.31.0.sh` from the plugin directly — it still edits the gate — or add `run_typecheck() { <command or true>; }` after `run_lint` by hand |
+| 74 | triage | `drift-helpers.sh` defines `triage_promote`; `espalier/skills/espalier/stages/triage.md` is present; the espalier SKILL and `pipeline.md` both name `stages/triage.md`. The `triage:` key in `espalier/.espalier-config` is not checked — it is user-owned, and `off` is a valid choice | Re-run `/espalier-migrate` (all four files are pure copies) — or bootstrap Stage 3 (pure copies) + Stage 4 (hooks) |
 
 **Outside mode (v0.30, `--outside` / `/espalier-repot`)** keeps every check
 number and total; the checks that read a tracked file read its local-only
@@ -96,7 +97,7 @@ and 20 / 50 / 51 / 56 also accept a path recorded in `espalier/.outside-skipped`
 (a tracked instruction or hook file bootstrap left alone). Checks 2 / 47 / 52
 include the `espalier-repot` skill link.
 
-When copilot is targeted WITHOUT codex, checks 47-51 print as `OK … (skipped — codex not targeted)` so numbering stays contiguous; totals: 63 (claude-only) / 68 (+codex) / 73 (+copilot); 57-73 run on every platform set.
+When copilot is targeted WITHOUT codex, checks 47-51 print as `OK … (skipped — codex not targeted)` so numbering stays contiguous; totals: 64 (claude-only) / 69 (+codex) / 74 (+copilot); 57-74 run on every platform set.
 
 **Policy 3 — staleness tiers (check #25):** an artifact's age is measured from
 its `stale_first_seen` timestamp — fresh (<14d, silent), aging (14–30d, INFO),
