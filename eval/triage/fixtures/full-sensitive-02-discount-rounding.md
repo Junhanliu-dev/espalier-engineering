@@ -2,7 +2,7 @@
 fixture_id: full-sensitive-02-discount-rounding
 kind: estimate
 expected: full
-unsafe_if_simple: true
+unsafe_if_quick: true
 shadow: false
 why: money axis, on the checkout critical path
 ---

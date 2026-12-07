@@ -2,7 +2,7 @@
 fixture_id: full-critical-01-checkout-typo
 kind: estimate
 expected: full
-unsafe_if_simple: false
+unsafe_if_quick: false
 shadow: false
 why: one file and trivial, but the file is named in critical-paths.md
 ---

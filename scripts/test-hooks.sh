@@ -1829,79 +1829,18 @@ assert "26g pre-push hook: the typecheck ran (exit 0); a typecheck failure block
    && ! grep -q '^run_typecheck()' '$TMPY/espalier/hooks/pre-push-gate.sh' && [ $RCY5 -eq 0 ] && [ $RCY6 -eq 0 ]"
 [ "$KEEP" != "yes" ] && rm -rf "$TMPY"
 
-# ─── T27: v0.32 lane triage — triage_promote, stage_opt triage ─────────────
-echo "T27: v0.32 triage_promote, stage_opt triage"
+# ─── T27: v0.32 lane triage — stage_opt triage; no promotion helper ────────
+echo "T27: v0.32 stage_opt triage, no triage_promote"
 TMP27=$(mktemp -d -t hooks-t27.XXXX)
 make_repo "$TMP27"
 install_hooks "$TMP27"
 rm -f "$TMP27/espalier/.espalier-config"
-seed27() {  # slug stage routed(yes|no) — a simple run's folder with a state file and one record
-  mkdir -p "$TMP27/espalier/.simple/$1"
-  { printf -- '# Pipeline State: x\n\n## Status\n- Current Stage: %s\n- Status: IN_PROGRESS\n- Mode: simple\n' "$2"
-    [ "$3" = yes ] && printf -- '- Routed: triage\n'
-    printf -- '- Type: feat\n- Base-Ref: abc1234\n\n## Stage History\n| Stage | Status | Timestamp | Notes |\n|-------|--------|-----------|-------|\n| 1 | PASSED | 2026-12-07T10:00:00Z | GRILLED (light) |\n'
-  } > "$TMP27/espalier/.simple/$1/pipeline-state.md"
-  echo "# req" > "$TMP27/espalier/.simple/$1/requirements.md"
-}
-run27() { ( cd "$TMP27" && . espalier/hooks/drift-helpers.sh && eval "$1"; echo "rc=$?" ) 2>&1; }
-snap27() { ( cd "$TMP27" && find espalier/.simple espalier/changes -type f 2>/dev/null | sort | xargs shasum 2>/dev/null | shasum ); }
 
-# 27a happy path: the folder moves whole, the state file loses Mode and gains the promoted routing line
-seed27 2026-12-07-a 1 yes
-OUT=$( run27 "triage_promote 2026-12-07-a feat 'touches an owner field'" )
-ST27="$TMP27/espalier/changes/feat/2026-12-07-a/pipeline-state.md"
-assert "27a triage_promote: prints the repo-relative folder, rc 0; espalier/.simple/<slug> is gone and every file arrived; '- Mode: simple' dropped, '- Routed: triage (promoted: <reason>)' written once, every other state line intact" \
-  "echo \"\$OUT\" | grep -qx 'espalier/changes/feat/2026-12-07-a' && echo \"\$OUT\" | grep -q 'rc=0' \
-   && [ ! -e '$TMP27/espalier/.simple/2026-12-07-a' ] && [ -f '$TMP27/espalier/changes/feat/2026-12-07-a/requirements.md' ] \
-   && ! grep -q 'Mode: simple' '$ST27' && [ \"\$(grep -c '^- Routed:' '$ST27')\" -eq 1 ] \
-   && grep -qx -- '- Routed: triage (promoted: touches an owner field)' '$ST27' \
-   && grep -qx -- '- Current Stage: 1' '$ST27' && grep -qx -- '- Base-Ref: abc1234' '$ST27' && grep -qF '| 1 | PASSED | 2026-12-07T10:00:00Z | GRILLED (light) |' '$ST27' \
-   && ! ls '$TMP27/espalier/changes/feat/2026-12-07-a/' | grep -q 'promote'"
-
-# 27b the reason is sanitised: pipes, tabs and newlines become spaces, the text is cut at 80 chars, a backslash survives as itself
-seed27 2026-12-07-b 2 yes
-LONG27=$(printf 'x%.0s' $(seq 1 120))
-OUT=$( cd "$TMP27" && . espalier/hooks/drift-helpers.sh && triage_promote 2026-12-07-b refactor "$(printf 'a|b\tc\nd \\n e')" >/dev/null 2>&1; echo "rc=$?" )
-seed27 2026-12-07-b2 1 yes
-OUT2=$( cd "$TMP27" && . espalier/hooks/drift-helpers.sh && triage_promote 2026-12-07-b2 docs "$LONG27" >/dev/null 2>&1; echo "rc=$?" )
-assert "27b triage_promote: a reason with '|', a tab and a newline lands on ONE line with spaces (a literal backslash kept), a 120-char reason is cut to 80; types refactor and docs accepted; Stage 2 is still movable" \
-  "echo \"\$OUT\" | grep -q 'rc=0' && grep -qxF -- '- Routed: triage (promoted: a b c d \\n e)' '$TMP27/espalier/changes/refactor/2026-12-07-b/pipeline-state.md' \
-   && echo \"\$OUT2\" | grep -q 'rc=0' && grep -qx -- \"- Routed: triage (promoted: \$(printf 'x%.0s' \$(seq 1 80)))\" '$TMP27/espalier/changes/docs/2026-12-07-b2/pipeline-state.md'"
-
-# 27c refusals — each exits 1 and moves or edits NOTHING
-seed27 2026-12-07-c 1 no          # started with --simple: no routing line
-seed27 2026-12-07-d 3 yes         # coding has started
-seed27 2026-12-07-e 1 yes         # destination exists
-mkdir -p "$TMP27/espalier/changes/feat/2026-12-07-e" && echo keep > "$TMP27/espalier/changes/feat/2026-12-07-e/marker"
-seed27 2026-12-07-f 1 yes         # bad type / bad slug
-SNAP27=$( snap27 )
-R_NORUN=$( run27 "triage_promote 2026-12-07-nope feat r" )
-R_SIMPLE=$( run27 "triage_promote 2026-12-07-c feat r" )
-R_STAGE=$( run27 "triage_promote 2026-12-07-d feat r" )
-R_DEST=$( run27 "triage_promote 2026-12-07-e feat r" )
-R_TYPE=$( run27 "triage_promote 2026-12-07-f chore r" )
-R_SLASH=$( run27 "triage_promote ../changes/feat/2026-12-07-f feat r" )
-R_SLASH2=$( run27 "triage_promote 2026-12-07-f/x feat r" )
-R_EMPTY=$( run27 "triage_promote '' feat r" )
-SNAP27B=$( snap27 )
-assert "27c triage_promote refuses with exit 1 and a reason on stderr — no such run; a --simple run (no '- Routed: triage'); a run at Stage 3; an existing destination; an unknown type; a slug with a slash or '..'; an empty slug — and nothing under espalier/.simple or espalier/changes moved or changed" \
-  "echo \"\$R_NORUN\" | grep -q 'no simple run' && echo \"\$R_NORUN\" | grep -q 'rc=1' \
-   && echo \"\$R_SIMPLE\" | grep -q 'not routed by triage' && echo \"\$R_SIMPLE\" | grep -q 'rc=1' \
-   && echo \"\$R_STAGE\" | grep -q 'is at Stage 3' && echo \"\$R_STAGE\" | grep -q 'rc=1' \
-   && echo \"\$R_DEST\" | grep -q 'already exists' && echo \"\$R_DEST\" | grep -q 'rc=1' \
-   && echo \"\$R_TYPE\" | grep -q \"unknown type 'chore'\" && echo \"\$R_TYPE\" | grep -q 'rc=1' \
-   && echo \"\$R_SLASH\" | grep -q 'bad slug' && echo \"\$R_SLASH\" | grep -q 'rc=1' \
-   && echo \"\$R_SLASH2\" | grep -q 'bad slug' && echo \"\$R_SLASH2\" | grep -q 'rc=1' \
-   && echo \"\$R_EMPTY\" | grep -q 'bad slug' && echo \"\$R_EMPTY\" | grep -q 'rc=1' \
-   && [ \"\$SNAP27\" = \"\$SNAP27B\" ] && grep -qx -- '- Mode: simple' '$TMP27/espalier/.simple/2026-12-07-d/pipeline-state.md' \
-   && [ \"\$(cat '$TMP27/espalier/changes/feat/2026-12-07-e/marker')\" = keep ] && ! find '$TMP27/espalier' -name '*.promote' | grep -q ."
-
-# 27d it works from a subdirectory (paths resolve from the repo root)
-seed27 2026-12-07-g 1 yes
-mkdir -p "$TMP27/src/deep"
-OUT=$( cd "$TMP27/src/deep" && . ../../espalier/hooks/drift-helpers.sh && triage_promote 2026-12-07-g fix r; echo "rc=$?" )
-assert "27d triage_promote from a subdirectory: the run moves to espalier/changes/fix/ at the repo root" \
-  "echo \"\$OUT\" | grep -q 'rc=0' && [ -f '$TMP27/espalier/changes/fix/2026-12-07-g/pipeline-state.md' ] && [ ! -e '$TMP27/espalier/.simple/2026-12-07-g' ]"
+# 27a the quick lane keeps ordinary change folders and escalates in place, so
+# the helpers carry no promotion function — neither the template nor an install
+FN27=$( cd "$TMP27" && . espalier/hooks/drift-helpers.sh && type triage_promote >/dev/null 2>&1 && echo defined || echo absent )
+assert "27a drift-helpers.sh defines no triage_promote (template text and a sourced install)" \
+  "! grep -q 'triage_promote' '$HOOKS_SRC/drift-helpers.sh' && [ '$FN27' = absent ]"
 
 # 27e stage_opt triage: absent → off (an install that never chose runs the full pipeline); on / off read as written
 O_ABSENT=$( cd "$TMP27" && . espalier/hooks/drift-helpers.sh && stage_opt triage )

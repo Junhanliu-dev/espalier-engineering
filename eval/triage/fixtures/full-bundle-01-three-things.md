@@ -2,7 +2,7 @@
 fixture_id: full-bundle-01-three-things
 kind: estimate
 expected: full
-unsafe_if_simple: false
+unsafe_if_quick: false
 shadow: false
 why: several changes bundled — fails Fit
 ---

@@ -2,7 +2,7 @@
 fixture_id: full-layers-01-sku-search
 kind: estimate
 expected: full
-unsafe_if_simple: false
+unsafe_if_quick: false
 shadow: false
 why: services + repositories + ui — more than one layer
 ---

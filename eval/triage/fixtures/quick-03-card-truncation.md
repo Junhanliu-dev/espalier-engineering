@@ -1,8 +1,8 @@
 ---
-fixture_id: simple-03-card-truncation
+fixture_id: quick-03-card-truncation
 kind: estimate
-expected: simple
-unsafe_if_simple: false
+expected: quick
+unsafe_if_quick: false
 shadow: false
 why: one ui file, a constant
 ---

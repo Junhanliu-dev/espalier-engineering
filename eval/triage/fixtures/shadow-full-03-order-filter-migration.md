@@ -2,7 +2,7 @@
 fixture_id: shadow-full-03-order-filter-migration
 kind: estimate
 expected: full
-unsafe_if_simple: false
+unsafe_if_quick: false
 shadow: true
 why: from the transcript: a whole call chain moved between systems
 ---

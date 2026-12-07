@@ -27,18 +27,22 @@ route into it rather than through it:
   Approve deletes them. No Stage 0 pre-flight, no certificate, no
   convention or drift write, no sweep, no push, no PR. Procedure:
   `espalier/skills/espalier/stages/simple.md`.
-- Triage (v0.32 — `/espalier` only, `triage: on` in
-  `espalier/.espalier-config`) — a plain `/espalier <requirement>` picks
-  between the two by REACH before Stage 0: at most 3 source files in one
-  layer, no data-model or public-interface change, nothing on a risk axis
-  or a wiki critical path → `--simple`; anything else, or any doubt → this
-  pipeline. One `triage:` line, no question; `--simple` / `--full` force a
-  lane. Unattended runs and FILED-skeleton adoptions are always full; a
-  dirty tree falls back to full; a triage-routed simple run is re-checked
-  after Stage 1 and moved here (`triage_promote`) when the written
-  requirement outgrew the lane. `/espalier-fix` does not triage — the
-  simple lane keeps no causal link. Procedure:
-  `espalier/skills/espalier/stages/triage.md`.
+- The quick lane and triage (v0.32 — `/espalier` only) — a MODE, not a
+  lane: Stage 1 is a brief the orchestrator writes (no grill), Stage 2 and
+  the Requirements Approval Gate do not run, Stage 4 is the reviewer alone,
+  Stages 5/6 are SKIPPED rows, and Stages 7–10 run as below — the change is
+  recorded in `espalier/changes/{type}/{slug}/`, the wiki swept, the code
+  PR and the espalier PR opened. With `triage: on` in
+  `espalier/.espalier-config` a plain `/espalier <requirement>` picks it by
+  REACH before Stage 0: at most 3 source files in one layer, no data-model
+  or public-interface change, nothing on a risk axis or a wiki critical
+  path, criteria writable without a question → quick; anything else, or any
+  doubt → this pipeline. One `triage:` line, no question; `--quick` /
+  `--full` force a lane. Unattended runs and FILED-skeleton adoptions are
+  always full. A diff that outgrew the lane, or a risk-axis review finding,
+  escalates here with the human's consent. `/espalier-fix` does not triage.
+  Procedure: `espalier/skills/espalier/stages/triage.md`,
+  `espalier/skills/espalier/stages/quick.md`.
 - `/espalier-simplify` — the evidence-first simplification survey of the
   EXISTING code. Read-only: it ranks accidental complexity with a proof
   record per candidate into `espalier/wiki/simplify-survey.md` and files

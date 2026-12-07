@@ -1,8 +1,8 @@
 ---
-fixture_id: simple-07-search-copy
+fixture_id: quick-07-search-copy
 kind: estimate
-expected: simple
-unsafe_if_simple: false
+expected: quick
+unsafe_if_quick: false
 shadow: false
 why: one ui file, a string
 ---

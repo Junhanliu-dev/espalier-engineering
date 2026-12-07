@@ -1398,8 +1398,8 @@ max-rollbacks: 3
 ci-verify: off
 deploy-verify: off
 
-# Lane triage (v0.32) — `on` or `off`. On: a plain /espalier picks the simple
-# lane or the full pipeline by reach (stages/triage.md); --simple / --full
+# Lane triage (v0.32) — `on` or `off`. On: a plain /espalier picks the quick
+# lane or the full pipeline by reach (stages/triage.md); --quick / --full
 # force a lane. Off: every plain /espalier runs the full pipeline.
 triage: on
 
@@ -2058,12 +2058,12 @@ stage_validate() {
   # `typecheck: none` there instead of failing.
   run_check 73 "local-verify" 'grep -q "^full_gate()" espalier/hooks/drift-helpers.sh && grep -q "^stage_opt()" espalier/hooks/drift-helpers.sh && grep -qF "full_gate \"espalier/changes/\$TYPE/\$SLUG\"" espalier/skills/espalier/stages/7-10-delivery.md && grep -qF "full_gate \"espalier/changes/fix/" espalier/skills/espalier-fix/SKILL.md && grep -qF "stage_opt ci-verify" espalier/pipeline.md && grep -qF "stage_opt deploy-verify" espalier/pipeline.md && { ! grep -q "^run_build()" espalier/hooks/pre-push-gate.sh || { grep -q "^run_typecheck()" espalier/hooks/pre-push-gate.sh && ! grep -qF "{typecheck_command}" espalier/hooks/pre-push-gate.sh; } || grep -qF "v0.31.0-gate-typecheck" espalier/.migrations-skipped 2>/dev/null; }' &
 
-  # 74 (v0.32 triage): the lane-selection procedure and its promotion helper
-  # exist (pure copies — present from greenfield Pass 1) and both the router
-  # and the pipeline contract name the stage file. The `triage:` key itself
-  # is not checked — espalier/.espalier-config is user-owned, and off is a
-  # valid choice.
-  run_check 74 "triage" 'grep -q "^triage_promote()" espalier/hooks/drift-helpers.sh && test -f espalier/skills/espalier/stages/triage.md && grep -qF "stages/triage.md" espalier/skills/espalier/SKILL.md && grep -qF "stages/triage.md" espalier/pipeline.md' &
+  # 74 (v0.32 triage): the lane-selection procedure and the quick lane it
+  # routes to exist (pure copies — present from greenfield Pass 1) and both
+  # the router and the pipeline contract name the two stage files. The
+  # `triage:` key itself is not checked — espalier/.espalier-config is
+  # user-owned, and off is a valid choice.
+  run_check 74 "triage" 'for f in triage quick; do test -f "espalier/skills/espalier/stages/$f.md" && grep -qF "stages/$f.md" espalier/skills/espalier/SKILL.md && grep -qF "stages/$f.md" espalier/pipeline.md || exit 1; done' &
 
   wait
 

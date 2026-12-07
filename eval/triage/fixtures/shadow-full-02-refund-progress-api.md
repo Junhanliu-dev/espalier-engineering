@@ -2,7 +2,7 @@
 fixture_id: shadow-full-02-refund-progress-api
 kind: estimate
 expected: full
-unsafe_if_simple: true
+unsafe_if_quick: true
 shadow: true
 why: from the transcript: a new API on the refunds critical path
 ---

@@ -1,8 +1,8 @@
 ---
-fixture_id: simple-01-footer-year
+fixture_id: quick-01-footer-year
 kind: estimate
-expected: simple
-unsafe_if_simple: false
+expected: quick
+unsafe_if_quick: false
 shadow: false
 why: one ui file, a literal
 ---

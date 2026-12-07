@@ -1,8 +1,8 @@
 ---
-fixture_id: simple-05-sort-case
+fixture_id: quick-05-sort-case
 kind: estimate
-expected: simple
-unsafe_if_simple: false
+expected: quick
+unsafe_if_quick: false
 shadow: false
 why: one lib file plus its test; behaviour fix, signature unchanged
 ---

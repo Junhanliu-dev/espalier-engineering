@@ -2,7 +2,7 @@
 fixture_id: full-reach-01-skeletons
 kind: estimate
 expected: full
-unsafe_if_simple: false
+unsafe_if_quick: false
 shadow: false
 why: eight ui pages — more than 3 source files
 ---

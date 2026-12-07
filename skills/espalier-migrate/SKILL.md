@@ -1,6 +1,6 @@
 ---
 name: espalier-migrate
-description: Migrate an existing harness/espalier install to the current Espalier version — auto-detects which of v0.1→v0.2, v0.3→v0.4, v0.4→v0.5, the v0.5.3 coder-agent patch, v0.5→v0.6 (Stage 1 grill), v0.6→v0.7 (read-only /espalier-ask lane), v0.7→v0.8 (requirements approval gate), the v0.8.1 impact-analysis agent patch, the v0.8.2 re-review fixpoint loop, the v0.9.0 security audit, the v0.9.1 configurable escalation caps, the v0.9.2 correctness patch, the v0.9.3 skill-clarity patch, the v0.9.4 security-skill patch, the v0.9.6→v0.10.0 push-gate reshape, the v0.10.0→v0.11.0 hook exit-code release, the v0.11.0→v0.12.0 grill blind-spot pass (Stage 1 rules/wiki cross-check), the v0.12.0→v0.13.0 minimalism release (coder Solution Selection Ladder + reviewer advisory Minimalism Review), the v0.13.0→v0.13.1 polish patch (stage-conditional coding guidance + reviewer step-7 abuse-test duty + code-review gate line), the v0.13.1→v0.13.2 readability release (coder clarity-then-brevity tie-break + comment-convention discovery + reviewer advisory Readability Review with the cryptic-public-name P1), the v0.13.2→v0.14.0 Codex platform release (platform-neutral hook wrappers + optional .agents/skills + AGENTS.md + .codex wiring), the v0.14.0→v0.15.0 Copilot platform release (camelCase hook adapter + optional .github/skills + copilot-instructions + .github/agents + .github/hooks wiring), the v0.15.0→v0.16.0 multi-dev maintenance floor (conv_fold conventions reader + maintenance lanes + canonical-ref keys + .gitattributes union entry + optional CODEOWNERS), the v0.16.0→v0.17.0 B-team release (weekly gardener rota + tracked single-line .doctor-stamp with clean/dirty semantics + conventions file-per-key), the v0.17.0→v0.18.0 map-lane release (/espalier-map multi-session planning + map-guard plan-don't-do hook + grill decision mode + greenfield decide-then-bind init), the v0.18.0→v0.19.0 run-lane release (/espalier-maprun map executor — interactive master + headless stage-1–6 workers in push-blocked worktrees + the maprun state engine), the v0.19.0→v0.20.0 slice-PR release (opt-in maprun-pr.sh forge surface — one reviewable slice PR per ticket + final assembly PR + the worktree-scoped push-block fix), and the v0.20.0→v0.21.0 pipeline-speed release (per-change context pack reused by every spawn + delta-scoped re-review rounds + parallel disjoint sub-tasks + push-target pre-authorization + light-tier grill batching — same gates, fewer redundant reads and waits), the v0.21.1 comment-brevity patch (coder/reviewer/coding-standards gain a short-comments default — one plain line, project conventions still outrank it), and the v0.21.1→v0.22.0 pipeline-speed release (speculative Stage 5 — the test-coder rides the round-1 panel, quarantine-on-FAIL keeps every later gate tree clean — + Stage 6 delta re-review rounds + stage-duration stats + the non-critical pre-flight fold + Stage 9 deploy pre-authorization + the Stage 8 CI wait protocol + opt-in parallel push-gate sections and a dependency-audit cache — same gates, fewer waits), and the v0.22.0→v0.22.1 comment-diet patch (coder/reviewer/coding-standards move to a default-NO-comment stance — one plain line only for what the code cannot show; project conventions still outrank it), and the v0.22.1→v0.23.0 round-economy release (the Stage 3/5 fold — tests ride the coder under `test-mode: folded`, the Stage 3 exit gate runs build+lint+scoped tests, the 2-agent panel reviews code+tests in one verdict, Stages 5/6 become the security-contract phase or SKIPPED rows with stage numbers intact; contract-FAIL code fixes route back to a full panel; findings digest + map crispness gate + grill tier verdicts; the speculative dispatch is retired and `test-mode: serial` keeps the pre-v0.22 flow), and the v0.23.0→v0.23.1 class-sweep patch (fix rounds fix the defect CLASS — the coder enumerates and fixes every in-scope sibling of each P0/P1 and reports a `### Class Sweep` block that both panel agents re-verify; `FIX ROUND {n}:` header on every Stage 4 re-spawn), and the v0.23.1→v0.24.0 simplify-lane release (/espalier-simplify — a read-only, evidence-first simplification survey of the existing code that files proven cuts as refactor skeletons the pipeline runs; the coder retires the whole boundary, the reviewer re-proves every retired name, and Completion flags the docs that described it for /espalier-prune), and the v0.24.0→v0.25.0 quality-first context release (every agent works with its instructions at full strength on current inputs, no budget anywhere — coders hand off at clean points with a cited `## Handoff`, the orchestrator archives prior reports to `coding-log/`, offers a fresh session at the Stage 2 / Stage 4 boundaries, runs the exit gate as one `exit_gate` call, extracts the security contract, and names Grep-only files and scoped docs in the pack; the grill's code reads are unlimited; rules get a Writing Contract, a Removed-rules ledger at the prune gate, a doctor contract-drift line, and a `## Not Precedent` anchor; `espalier-stats.sh` reports spawn shape), and the v0.25.1→v0.26.0 turn-economy release (coders write the abuse tests for the fields they classify with the code and verify in one `exit_gate` call; the auditor's contract carries `covered_by:` so a covered contract spawns no contract-phase coder — the delta review still proves every entry; the session-boundary preference is asked once at the approval gate; the orchestrator's retyped bash blocks become helpers — `regression_verify`, `record_commits`, `certificate_write`, `drift_index`, `stage85_drift`, `backlink_all`; `exit_gate` scopes monorepo and uv/poetry test bodies and starts tests as soon as the build is green; the push hook runs build ∥ lint by default), the v0.26.0→v0.27.0 unknowns release (the coder logs every departure from the approved contract under `### Deviations` or stops with `- BLOCKED-ON-REQUIREMENT:` for the human; the panel's Deviation Review; the Stage 10 delivery brief + quiz; the grill's requester brief, shown candidates and `## References`), and the v0.27.0→v0.28.0 ceiling-ledger release (the `ceiling: <limit>; <trigger>` marker at every deliberate shortcut, the reviewer's `[ceiling]` / `[no-trigger]` / `shrink:` P3 rows, the ladder's rung-4 platform-native lookup, the grill's over-specified-mechanism signal, the stats ledger, simplify reads markers as leads), and the v0.28.0→v0.28.1 trim patch (the shipped agent, skill, rule, and stage files say the same rules in fewer lines — contract-equal; the release's exact template diff is applied per file with `git apply`, a customised file is left untouched with a record), the v0.28.1→v0.29.0 PR split (code PR / espalier PR + Stage 7 doc sweep), the v0.29.0→v0.30.0 human-review lane + outside install (`--simple` on both pipelines — grill, spec, approval, code, review, tests, then stop with the code uncommitted and no record kept; `--outside` on init + `/espalier-repot` — the whole espalier/ tree in a sibling espalier-main/<project>/ with its own local git, nothing tracked by the project repo), and the v0.30.0→v0.31.0 local verification (the full suite — build, typecheck, lint, every test — before anything is pushed; typecheck as a fourth gate command; the CI and deploy stages opt-in), and the v0.31.0→v0.32.0 lane triage (a plain /espalier picks the simple lane or the full pipeline by reach; `--full`; `triage_promote`; the `triage:` key, written off) you need and applies them in order.
+description: Migrate an existing harness/espalier install to the current Espalier version — auto-detects which of v0.1→v0.2, v0.3→v0.4, v0.4→v0.5, the v0.5.3 coder-agent patch, v0.5→v0.6 (Stage 1 grill), v0.6→v0.7 (read-only /espalier-ask lane), v0.7→v0.8 (requirements approval gate), the v0.8.1 impact-analysis agent patch, the v0.8.2 re-review fixpoint loop, the v0.9.0 security audit, the v0.9.1 configurable escalation caps, the v0.9.2 correctness patch, the v0.9.3 skill-clarity patch, the v0.9.4 security-skill patch, the v0.9.6→v0.10.0 push-gate reshape, the v0.10.0→v0.11.0 hook exit-code release, the v0.11.0→v0.12.0 grill blind-spot pass (Stage 1 rules/wiki cross-check), the v0.12.0→v0.13.0 minimalism release (coder Solution Selection Ladder + reviewer advisory Minimalism Review), the v0.13.0→v0.13.1 polish patch (stage-conditional coding guidance + reviewer step-7 abuse-test duty + code-review gate line), the v0.13.1→v0.13.2 readability release (coder clarity-then-brevity tie-break + comment-convention discovery + reviewer advisory Readability Review with the cryptic-public-name P1), the v0.13.2→v0.14.0 Codex platform release (platform-neutral hook wrappers + optional .agents/skills + AGENTS.md + .codex wiring), the v0.14.0→v0.15.0 Copilot platform release (camelCase hook adapter + optional .github/skills + copilot-instructions + .github/agents + .github/hooks wiring), the v0.15.0→v0.16.0 multi-dev maintenance floor (conv_fold conventions reader + maintenance lanes + canonical-ref keys + .gitattributes union entry + optional CODEOWNERS), the v0.16.0→v0.17.0 B-team release (weekly gardener rota + tracked single-line .doctor-stamp with clean/dirty semantics + conventions file-per-key), the v0.17.0→v0.18.0 map-lane release (/espalier-map multi-session planning + map-guard plan-don't-do hook + grill decision mode + greenfield decide-then-bind init), the v0.18.0→v0.19.0 run-lane release (/espalier-maprun map executor — interactive master + headless stage-1–6 workers in push-blocked worktrees + the maprun state engine), the v0.19.0→v0.20.0 slice-PR release (opt-in maprun-pr.sh forge surface — one reviewable slice PR per ticket + final assembly PR + the worktree-scoped push-block fix), and the v0.20.0→v0.21.0 pipeline-speed release (per-change context pack reused by every spawn + delta-scoped re-review rounds + parallel disjoint sub-tasks + push-target pre-authorization + light-tier grill batching — same gates, fewer redundant reads and waits), the v0.21.1 comment-brevity patch (coder/reviewer/coding-standards gain a short-comments default — one plain line, project conventions still outrank it), and the v0.21.1→v0.22.0 pipeline-speed release (speculative Stage 5 — the test-coder rides the round-1 panel, quarantine-on-FAIL keeps every later gate tree clean — + Stage 6 delta re-review rounds + stage-duration stats + the non-critical pre-flight fold + Stage 9 deploy pre-authorization + the Stage 8 CI wait protocol + opt-in parallel push-gate sections and a dependency-audit cache — same gates, fewer waits), and the v0.22.0→v0.22.1 comment-diet patch (coder/reviewer/coding-standards move to a default-NO-comment stance — one plain line only for what the code cannot show; project conventions still outrank it), and the v0.22.1→v0.23.0 round-economy release (the Stage 3/5 fold — tests ride the coder under `test-mode: folded`, the Stage 3 exit gate runs build+lint+scoped tests, the 2-agent panel reviews code+tests in one verdict, Stages 5/6 become the security-contract phase or SKIPPED rows with stage numbers intact; contract-FAIL code fixes route back to a full panel; findings digest + map crispness gate + grill tier verdicts; the speculative dispatch is retired and `test-mode: serial` keeps the pre-v0.22 flow), and the v0.23.0→v0.23.1 class-sweep patch (fix rounds fix the defect CLASS — the coder enumerates and fixes every in-scope sibling of each P0/P1 and reports a `### Class Sweep` block that both panel agents re-verify; `FIX ROUND {n}:` header on every Stage 4 re-spawn), and the v0.23.1→v0.24.0 simplify-lane release (/espalier-simplify — a read-only, evidence-first simplification survey of the existing code that files proven cuts as refactor skeletons the pipeline runs; the coder retires the whole boundary, the reviewer re-proves every retired name, and Completion flags the docs that described it for /espalier-prune), and the v0.24.0→v0.25.0 quality-first context release (every agent works with its instructions at full strength on current inputs, no budget anywhere — coders hand off at clean points with a cited `## Handoff`, the orchestrator archives prior reports to `coding-log/`, offers a fresh session at the Stage 2 / Stage 4 boundaries, runs the exit gate as one `exit_gate` call, extracts the security contract, and names Grep-only files and scoped docs in the pack; the grill's code reads are unlimited; rules get a Writing Contract, a Removed-rules ledger at the prune gate, a doctor contract-drift line, and a `## Not Precedent` anchor; `espalier-stats.sh` reports spawn shape), and the v0.25.1→v0.26.0 turn-economy release (coders write the abuse tests for the fields they classify with the code and verify in one `exit_gate` call; the auditor's contract carries `covered_by:` so a covered contract spawns no contract-phase coder — the delta review still proves every entry; the session-boundary preference is asked once at the approval gate; the orchestrator's retyped bash blocks become helpers — `regression_verify`, `record_commits`, `certificate_write`, `drift_index`, `stage85_drift`, `backlink_all`; `exit_gate` scopes monorepo and uv/poetry test bodies and starts tests as soon as the build is green; the push hook runs build ∥ lint by default), the v0.26.0→v0.27.0 unknowns release (the coder logs every departure from the approved contract under `### Deviations` or stops with `- BLOCKED-ON-REQUIREMENT:` for the human; the panel's Deviation Review; the Stage 10 delivery brief + quiz; the grill's requester brief, shown candidates and `## References`), and the v0.27.0→v0.28.0 ceiling-ledger release (the `ceiling: <limit>; <trigger>` marker at every deliberate shortcut, the reviewer's `[ceiling]` / `[no-trigger]` / `shrink:` P3 rows, the ladder's rung-4 platform-native lookup, the grill's over-specified-mechanism signal, the stats ledger, simplify reads markers as leads), and the v0.28.0→v0.28.1 trim patch (the shipped agent, skill, rule, and stage files say the same rules in fewer lines — contract-equal; the release's exact template diff is applied per file with `git apply`, a customised file is left untouched with a record), the v0.28.1→v0.29.0 PR split (code PR / espalier PR + Stage 7 doc sweep), the v0.29.0→v0.30.0 human-review lane + outside install (`--simple` on both pipelines — grill, spec, approval, code, review, tests, then stop with the code uncommitted and no record kept; `--outside` on init + `/espalier-repot` — the whole espalier/ tree in a sibling espalier-main/<project>/ with its own local git, nothing tracked by the project repo), and the v0.30.0→v0.31.0 local verification (the full suite — build, typecheck, lint, every test — before anything is pushed; typecheck as a fourth gate command; the CI and deploy stages opt-in), and the v0.31.0→v0.32.0 quick lane and lane triage (`--quick` — a small change with no grill, spec review, approval gate or security auditor, reviewed once, recorded and delivered as usual; a plain /espalier picks the quick lane or the full pipeline by reach; `--full`; the `triage:` key, written off) you need and applies them in order.
 ---
 
 # Espalier Migration Runner
@@ -694,23 +694,29 @@ version. Up to FORTY-THREE migrations may apply, always in this order:
    (73 `local-verify`): totals 63 / 68 / 73.
    Mechanical: `scripts/migrate-v0.30.0-to-v0.31.0.sh`.
 
-43. **v0.31.0 → v0.32.0** — lane triage. A plain `/espalier <requirement>`
-   (neither `--simple` nor `--full`) picks its lane by REACH before Stage 0
-   (`stages/triage.md`): at most 3 source files in one layer, no data-model
-   or public-interface change, nothing on a risk axis or a wiki critical
-   path → the simple lane; anything else, or any doubt → the full pipeline.
-   One `triage:` line, no question; `--full` is a new flag. Unattended runs
-   and FILED-skeleton adoptions are always full; a dirty tree falls back to
-   full instead of refusing; a triage-routed simple run carries
-   `- Routed: triage`, is re-checked against the written requirement after
-   Stage 1, and is moved to the full pipeline by `triage_promote` when it
-   outgrew the lane. `/espalier-fix` does not triage. Triage runs only with
-   `triage: on` in `espalier/.espalier-config`. **The step writes the key
-   `off`**, so an existing install behaves exactly as before until the user
-   turns it on — say so, and ask (below): on means a plain `/espalier` on a
-   small change stops with uncommitted code and no pull request. Pure-copy
-   refresh of `pipeline.md`, the espalier router, `stages/simple.md` and
-   `drift-helpers.sh` (`triage_promote`), plus the new `stages/triage.md`.
+43. **v0.31.0 → v0.32.0** — the quick lane and lane triage. The quick lane
+   (`--quick`, `stages/quick.md`) is for a small change: no grill, no spec
+   review, no approval gate and no security auditor — the orchestrator
+   writes a brief, the coder makes the change, the reviewer reviews it
+   once, and Stages 7–10 run as written, so the change is RECORDED in
+   `espalier/changes/` and delivered as the usual two pull requests. A
+   reach check after Stage 3 and a `[quick-escalate]` review finding send a
+   run that outgrew the lane to the full pipeline, with the human's
+   consent. Triage (`stages/triage.md`): a plain `/espalier <requirement>`
+   (no lane flag) picks its lane by REACH before Stage 0 — at most 3 source
+   files in one layer, no data-model or public-interface change, nothing on
+   a risk axis or a wiki critical path, criteria writable without a
+   question → quick; anything else, or any doubt → the full pipeline. One
+   `triage:` line, no question; `--full` and `--quick` are new flags.
+   Unattended runs and FILED-skeleton adoptions are always full; `--simple`
+   is never triage's pick; `/espalier-fix` does not triage. Triage runs
+   only with `triage: on` in `espalier/.espalier-config`. **The step writes
+   the key `off`**, so an existing install behaves exactly as before until
+   the user turns it on — say so, and ask (below): on means a plain
+   `/espalier` on a small change writes code with no written spec and no
+   approval gate first. Pure-copy refresh of `pipeline.md`, the espalier
+   router and `drift-helpers.sh` (a comment), plus the new
+   `stages/triage.md` and `stages/quick.md`.
    One new validation check (74 `triage`): totals 64 / 69 / 74.
    Mechanical: `scripts/migrate-v0.31.0-to-v0.32.0.sh`.
 
@@ -1380,15 +1386,17 @@ elif [ -d "espalier" ]; then
     NEEDS_V0310_PATCH=yes
   fi
 
-  # v0.32.0: lane triage — /espalier picks the simple lane or the full
-  # pipeline by reach. Probe only files the plugin ships VERBATIM;
-  # .espalier-config is the user's (the migration appends `triage: off` in
-  # the same run as these copies, and never rewrites a value).
-  if ! grep -qF 'triage_promote() {' espalier/hooks/drift-helpers.sh 2>/dev/null \
-     || [ ! -f espalier/skills/espalier/stages/triage.md ] \
+  # v0.32.0: the quick lane and lane triage — /espalier picks the quick lane
+  # or the full pipeline by reach. Probe only files the plugin ships
+  # VERBATIM; .espalier-config is the user's (the migration appends
+  # `triage: off` in the same run as these copies, and never rewrites a
+  # value).
+  if [ ! -f espalier/skills/espalier/stages/triage.md ] \
+     || [ ! -f espalier/skills/espalier/stages/quick.md ] \
      || ! grep -qF 'stages/triage.md' espalier/skills/espalier/SKILL.md 2>/dev/null \
+     || ! grep -qF 'stages/quick.md' espalier/skills/espalier/SKILL.md 2>/dev/null \
      || ! grep -qF 'stages/triage.md' espalier/pipeline.md 2>/dev/null \
-     || ! grep -qF -- '- Routed: triage' espalier/skills/espalier/stages/simple.md 2>/dev/null; then
+     || ! grep -qF 'stages/quick.md' espalier/pipeline.md 2>/dev/null; then
     NEEDS_V0320_PATCH=yes
   fi
 fi
@@ -1405,9 +1413,9 @@ fi
 # floor release's own flag stays as probed — its script is the current one
 # and re-runs safely. Floor markers are phrases no later release retires.
 FLOOR=""
-if grep -qF 'triage_promote() {' espalier/hooks/drift-helpers.sh 2>/dev/null \
-   && [ -f espalier/skills/espalier/stages/triage.md ] \
-   && grep -qF 'stages/triage.md' espalier/pipeline.md 2>/dev/null; then
+if [ -f espalier/skills/espalier/stages/triage.md ] \
+   && [ -f espalier/skills/espalier/stages/quick.md ] \
+   && grep -qF 'stages/quick.md' espalier/pipeline.md 2>/dev/null; then
   FLOOR=NEEDS_V0320_PATCH
 elif grep -qF 'full_gate() {' espalier/hooks/drift-helpers.sh 2>/dev/null \
    && grep -qF 'stage_opt ci-verify' espalier/pipeline.md 2>/dev/null \
@@ -1793,13 +1801,14 @@ it too when the key was already present before the run — the user's value
 stands):
 
 ```
-v0.32.0 adds lane triage and it is OFF. Turned on, a plain /espalier
-measures the change's reach first: a small one (at most 3 source files in
-one layer, no data-model or interface change, nothing security-sensitive)
-runs the simple lane — it stops with the code UNCOMMITTED for you to
-review, with no pull request, no records and no security auditor.
-Everything else runs the full pipeline as today. --full and --simple
-always force a lane.
+v0.32.0 adds the quick lane and lane triage, and triage is OFF. Turned on,
+a plain /espalier measures the change's reach first. A small one (at most
+3 source files in one layer, no data-model or interface change, nothing
+security-sensitive, nothing to ask you) runs the quick lane: no written
+spec and NO approval gate before code, and no security auditor. It is
+still reviewed once, recorded in espalier/changes/, and the two pull
+requests open as usual. Everything else runs the full pipeline as today.
+--full and --quick always force a lane.
 
 Options:
   1. Leave it off (default) — every plain /espalier runs the full pipeline.

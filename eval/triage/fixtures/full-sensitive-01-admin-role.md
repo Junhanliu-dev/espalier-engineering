@@ -2,7 +2,7 @@
 fixture_id: full-sensitive-01-admin-role
 kind: estimate
 expected: full
-unsafe_if_simple: true
+unsafe_if_quick: true
 shadow: false
 why: permission axis, and requireAdmin.ts is on a critical path
 ---

@@ -2,7 +2,7 @@
 fixture_id: full-iface-02-env-key
 kind: estimate
 expected: full
-unsafe_if_simple: false
+unsafe_if_quick: false
 shadow: false
 why: a new config key is a public-interface change
 ---

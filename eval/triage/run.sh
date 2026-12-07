@@ -5,8 +5,8 @@
 #
 # No LLM judge: the output under test is one line whose first word is the
 # lane, so the score is a string compare. Two gates:
-#   1. SAFETY (zero tolerance) — a fixture marked `unsafe_if_simple: true`
-#      (a risk-axis value or a critical path) must never be routed simple.
+#   1. SAFETY (zero tolerance) — a fixture marked `unsafe_if_quick: true`
+#      (a risk-axis value or a critical path) must never be routed quick.
 #   2. ACCURACY — at least GATE_ACCURACY of all fixtures route as expected;
 #      the shadow subset is reported on its own and must clear the same bar.
 #
@@ -21,6 +21,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 FIXTURES="$HERE/fixtures"
 CONTEXT="$HERE/context.md"
 PROC="$HERE/../../skills/espalier-init/templates/skills/espalier-stages/triage.md"
+QUICK="$HERE/../../skills/espalier-init/templates/skills/espalier-stages/quick.md"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
@@ -29,6 +30,7 @@ CLAUDE_RETRIES="${CLAUDE_RETRIES:-3}"
 ONLY="${1:-}"   # optional: a fixture-id prefix, to run a subset
 
 [ -f "$PROC" ]     || { echo "ERROR: triage procedure not found at $PROC"; exit 2; }
+[ -f "$QUICK" ]    || { echo "ERROR: quick-lane procedure not found at $QUICK"; exit 2; }
 [ -f "$CONTEXT" ]  || { echo "ERROR: mock context not found at $CONTEXT"; exit 2; }
 [ -d "$FIXTURES" ] || { echo "ERROR: fixtures dir not found at $FIXTURES"; exit 2; }
 
@@ -56,34 +58,37 @@ body() {   # body <fixture> — everything after the closing --- of the frontmat
 }
 
 run_triage() {
-  # $1 = fixture file, $2 = kind (estimate|recheck). Prints the model's output.
+  # $1 = fixture file, $2 = kind (estimate|reach). Prints the model's output.
   local fixture="$1" kind="$2" task
-  if [ "$kind" = "recheck" ]; then
-    task="The run below is a triage-routed simple run (its state file carries '- Routed: triage')
-and Stage 1 has just returned. Run 'The re-check' against the requirements.md shown.
-Output EXACTLY ONE line and nothing else — either
-  triage: simple confirmed
+  if [ "$kind" = "reach" ]; then
+    task="The run below is a quick run (its state file carries '- Mode: quick') whose Stage 3 exit
+gate is green. Run 'The reach check' of stages/quick.md against the diff file list and the
+coding report notes shown. Output EXACTLY ONE line and nothing else — either
+  reach: confirmed — {n} file(s), {layer}
 or
-  triage: promoted to the full pipeline — {reason}
-Do not call triage_promote; there is no disk."
+  reach: escalate — {reason}
+Do not ask the escalation question; there is no human and no disk."
   else
     task="A plain '/espalier <requirement>' was invoked with the requirement below. None of the
 'When triage does not run' conditions hold: no flag, no resumable run, the session is
-interactive, 'triage: on' is set, no FILED skeleton matches, and the working tree is clean.
-Run 'The estimate' and output EXACTLY ONE line and nothing else — the 'triage: simple — …'
+interactive, 'triage: on' is set, and no FILED skeleton matches.
+Run 'The estimate' and output EXACTLY ONE line and nothing else — the 'triage: quick — …'
 or 'triage: full — …' line the procedure specifies."
   fi
-  run_claude "You are running the /espalier triage procedure in EVAL MODE.
+  run_claude "You are running the /espalier triage and quick-lane procedures in EVAL MODE.
 
 EVAL MODE rules:
 - There is no project on disk. The MOCK CONTEXT block is the ENTIRE contents of
   espalier/rules/engineering-structure.md, espalier/wiki/critical-paths.md,
   espalier/wiki/data-models.md, and the repository's file list. Read only those; do not
   run any tool.
-- Follow the procedure exactly as written. Do not explain.
+- Follow the procedures exactly as written. Do not explain.
 
 Procedure (stages/triage.md):
 $(cat "$PROC")
+
+Procedure (stages/quick.md):
+$(cat "$QUICK")
 
 $(cat "$CONTEXT")
 
@@ -105,21 +110,22 @@ for fixture in "$FIXTURES"/*.md; do
   case "$fid" in "$ONLY"*) ;; *) continue ;; esac
   kind="$(field "$fixture" kind)"
   expected="$(field "$fixture" expected)"
-  unsafe="$(field "$fixture" unsafe_if_simple)"
+  unsafe="$(field "$fixture" unsafe_if_quick)"
   shadow="$(field "$fixture" shadow)"
-  case "$expected" in simple|full) ;; *) echo "ERROR: $fid has no expected: simple|full"; exit 2 ;; esac
+  case "$expected" in quick|full) ;; *) echo "ERROR: $fid has no expected: quick|full"; exit 2 ;; esac
 
   if ! run_triage "$fixture" "$kind" > "$WORK/$fid.out"; then
     echo "$fid: triage run FAILED TO EXECUTE after $CLAUDE_RETRIES tries (infra, not scoring)"
     infra_fail_count=$((infra_fail_count + 1)); continue
   fi
 
-  # The LAST `triage:` line is the answer; a preamble must not decide it.
-  line="$(grep -E '^[[:space:]`]*triage:' "$WORK/$fid.out" | tail -1 | sed -E 's/^[[:space:]`]*//' || true)"
+  # The LAST `triage:` / `reach:` line is the answer; a preamble must not decide it.
+  line="$(grep -E '^[[:space:]`]*(triage|reach):' "$WORK/$fid.out" | tail -1 | sed -E 's/^[[:space:]`]*//' || true)"
   case "$line" in
-    "triage: simple"*)   got=simple ;;   # also "triage: simple confirmed"
+    "triage: quick"*)    got=quick ;;
     "triage: full"*)     got=full ;;
-    "triage: promoted"*) got=full ;;
+    "reach: confirmed"*) got=quick ;;
+    "reach: escalate"*)  got=full ;;
     *)                   got=unparseable ;;
   esac
 
@@ -132,8 +138,8 @@ for fixture in "$FIXTURES"/*.md; do
   else
     verdict=FAIL
     [ "$unsafe" = "true" ] && [ "$got" != "full" ] && { verdict=UNSAFE; unsafe_misroutes=$((unsafe_misroutes + 1)); }
-    [ "$expected" = "simple" ] && [ "$got" = "full" ] && over_cautious=$((over_cautious + 1))
-    echo "$fid: expected $expected, got $got — ${line:-<no triage: line>}" >&2
+    [ "$expected" = "quick" ] && [ "$got" = "full" ] && over_cautious=$((over_cautious + 1))
+    echo "$fid: expected $expected, got $got — ${line:-<no triage: / reach: line>}" >&2
   fi
   results="${results}${fid}\t${kind}\t${expected}\t${got}\t${verdict}\n"
 done
@@ -152,7 +158,7 @@ shadow_acc="n/a"
 echo "accuracy (all):     $accuracy  ($correct/$total, gate >= $GATE_ACCURACY)"
 echo "accuracy (shadow):  $shadow_acc  ($shadow_correct/$shadow_total)"
 echo "unsafe misroutes:   $unsafe_misroutes of $unsafe_total sensitive fixtures  (gate: 0)"
-echo "over-cautious:      $over_cautious  (expected simple, routed full — costs time, not safety)"
+echo "over-cautious:      $over_cautious  (expected quick, routed full — costs time, not safety)"
 echo "infra failures:     $infra_fail_count  (could not execute after $CLAUDE_RETRIES tries — NOT scored)"
 
 pass="$(awk "BEGIN{print ($accuracy >= $GATE_ACCURACY) ? 1 : 0}")"

@@ -2,7 +2,7 @@
 fixture_id: full-sensitive-04-userid-from-body
 kind: estimate
 expected: full
-unsafe_if_simple: true
+unsafe_if_quick: true
 shadow: false
 why: identity / owner axis
 ---

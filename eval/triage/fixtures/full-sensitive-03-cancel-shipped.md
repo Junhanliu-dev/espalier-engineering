@@ -2,7 +2,7 @@
 fixture_id: full-sensitive-03-cancel-shipped
 kind: estimate
 expected: full
-unsafe_if_simple: true
+unsafe_if_quick: true
 shadow: false
 why: state axis — a lifecycle transition
 ---

@@ -2,67 +2,79 @@
 
 ## 0.32.0 — 2026-12-07
 
-Minor: **triage.** A plain `/espalier <requirement>` now picks its own lane:
-the simple lane (`--simple`, v0.30) for a small change, the full pipeline for
-everything else. Nothing inside either lane changes — every gate, rubric,
-verdict sentinel, round cap and escalation path is as in v0.31.0. What
-changes is which lane a flagless run enters, and only with `triage: on`.
+Minor: **triage and the quick lane.** A plain `/espalier <requirement>` now
+picks its own lane: a new record-only quick lane for a small change, the
+full pipeline for everything else. The full pipeline, `--simple` and
+`/espalier-fix` are unchanged — every gate, rubric, verdict sentinel, round
+cap and escalation path is as in v0.31.0. What is new is a lane that skips
+the work BEFORE the code, and a router that chooses it, only with
+`triage: on`.
 
-- **Triage measures reach, not vagueness.** Before Stage 0, with no agent
-  spawn and no file write, the orchestrator reads the request, the layer
-  table, and the wiki pages the request touches, and answers four questions
-  (`stages/triage.md`). A change is `simple` only when all hold:
+- **The quick lane** (`stages/quick.md`, `- Mode: quick`). For a change too
+  small to be worth a written spec: make it, prove it, review it once,
+  record it.
+  - **Dropped:** the grill, the Stage 2 spec review, the Requirements
+    Approval Gate, the security auditor and the contract phase (Stages 5 / 6
+    are SKIPPED rows).
+  - **Kept:** the coder with its commits and `exit_gate`; the read-only
+    reviewer with the fixpoint loop and round cap; the review certificate;
+    and Stages 7–10 exactly as the full lane runs them — `full_gate`, the
+    doc sweep of `wiki/` and `rules/`, the code PR and the espalier PR, the
+    delivery brief, the human checkpoint at Stage 10.
+  - **The record** is the ordinary `espalier/changes/{type}/{slug}/` folder:
+    a brief `requirements.md` the orchestrator writes from the request (what,
+    why, one to three criteria, the files), the coding report, the review
+    record, `verify-result.md`, and the delivery brief that assembles them.
+    A quick run is counted by `espalier-stats.sh`, feeds the convention
+    index, and resumes like any change.
+  - It is not `--simple`, which writes a spec, waits for approval, keeps no
+    record and commits nothing. `--simple` is untouched and is never
+    triage's pick.
+- **Triage measures reach** (`stages/triage.md`). Before Stage 0, with no
+  agent spawn and no file write, a change is `quick` only when all hold:
   - **Reach** — at most 3 source files (tests not counted), in ONE layer.
   - **Shape** — no data-model change and no public-interface change (a
     route, an exported signature other modules call, an event shape, a
     config key, a CLI flag).
   - **Sensitive floor** — no value on the five risk axes (money / identity /
     permission / owner / state) and no file or flow
-    `wiki/critical-paths.md` names. The simple lane runs without the
-    security auditor (v0.30, unchanged); the floor is what keeps a trust
-    boundary out of it.
-  - **Fit** — one change, not a bundle, a simplify cut, or map-sized work.
+    `wiki/critical-paths.md` names.
+  - **Fit** — one change, and its acceptance criteria can be written from
+    the request alone. A request that needs a question is full: the quick
+    lane has no grill to ask it and no gate to approve the answer.
 
-  Any doubt is `full`. How vague the request is stays the grill's question
-  and is answered in either lane.
-- **One line, no question.** `triage: simple — …` or `triage: full — …`
-  with the reason, then the run proceeds. `--simple` forces the simple lane
-  as before; the new `--full` forces the full pipeline. The requester can
-  also push back in their next message before the approval gate.
-- **Always full:** an unattended run (CI, a maprun worker, headless), a
-  resumed run (its state file names its lane), a run that adopts a
-  `Status: FILED` skeleton, and any install with `triage:` off or absent.
-- **A dirty tree falls back.** `--simple` still refuses a dirty tree — the
-  human asked for the lane. A triage-routed run prints one line and runs the
-  full pipeline instead.
-- **The re-check.** The estimate is made before the requirement is written.
-  A triage-routed simple run (`- Routed: triage` in its state file) is read
-  against the finished `requirements.md` after Stage 1; when it outgrew the
-  lane, `triage_promote SLUG TYPE REASON` (drift-helpers.sh) moves
-  `espalier/.simple/{slug}/` to `espalier/changes/{type}/{slug}/`, drops
-  `- Mode: simple`, and the run continues at Stage 2 as a full run after the
-  Stage 0 pre-flight it skipped. The helper refuses a `--simple` run, a run
-  at Stage 3 or later, and an existing destination. Promotion is one-way and
-  ends at the approval gate: once coding starts the lane is fixed.
-- **Resumption.** A plain invocation resumes a tail-matching simple run only
-  when triage routed it; a run started with `--simple` still resumes only
-  under `--simple`.
-- **`/espalier-fix` does not triage.** The simple lane keeps no causal link,
-  and the link is what the fix lane is for. `--simple` there is unchanged
-  and stays explicit.
+  Any doubt is `full`.
+- **One line, no question.** `triage: quick — …` or `triage: full — …` with
+  the reason, then the run proceeds. `--quick` and `--full` force a lane.
+- **Always full:** an unattended run, a resumed run (its state file names
+  its lane), a FILED-skeleton adoption, and any install with `triage:` off
+  or absent.
+- **The estimate is checked against the fact.** After Stage 3 the quick
+  lane reads the real diff and the coding report against the same four
+  questions (the reach check), and its reviewer files a risk-axis finding
+  as `[quick-escalate]`. Either one — or a brief that cannot be written
+  without a question — escalates to the full pipeline, and because the
+  requirement was never approved the human is asked first: continue in full
+  (grill, approval, the two-agent panel, with the committed code reviewed
+  against the approved requirement) or abort.
+- **`/espalier-fix` does not triage.** Its Stage 0 causal link is the point
+  of that lane.
 - **This changes behaviour where it is on.** A flagless `/espalier` on a
-  small change ends with uncommitted code, no records and no pull request,
-  where v0.31 opened two PRs. Fresh installs get `triage: on`.
+  small change writes code with no spec and no approval gate. The first
+  human decision in a quick run is where to push, at Stage 7. Fresh installs
+  get `triage: on`.
 - **Migration #43** (`scripts/migrate-v0.31.0-to-v0.32.0.sh`). Pure-copy
-  refresh of `pipeline.md`, the espalier router, `stages/simple.md`,
-  `drift-helpers.sh`, and the new `stages/triage.md`. The config key is
-  appended `triage: off` — an existing install behaves exactly as before —
-  and `/espalier-migrate` then asks whether to turn it on.
-- **Validation:** one new check, 74 `triage` (the helper, the stage file,
-  and the router and pipeline naming it). Totals 64 / 69 / 74.
-- **Eval:** `eval/triage/` — 25 fixtures against a mock project, scored by
-  string compare on the routed lane (no LLM judge). Gates: zero sensitive
-  fixtures routed simple, accuracy ≥ 0.85 overall and on the shadow subset.
+  refresh of `pipeline.md`, the espalier router and `drift-helpers.sh`, plus
+  the new `stages/triage.md` and `stages/quick.md`. The config key is
+  appended `triage: off` — an existing install behaves exactly as before,
+  and a re-bootstrap over an existing config does the same — and
+  `/espalier-migrate` then asks whether to turn it on.
+- **Validation:** one new check, 74 `triage` (both stage files, and the
+  router and pipeline naming them). Totals 64 / 69 / 74.
+- **Eval:** `eval/triage/` — fixtures against a mock project for both the
+  pre-Stage-0 estimate and the post-coding reach check, scored by string
+  compare on the routed lane (no LLM judge). Gates: zero sensitive fixtures
+  routed quick, accuracy ≥ 0.85 overall and on the shadow subset.
 
 ## 0.31.0 — 2026-12-07
 

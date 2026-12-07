@@ -2,7 +2,7 @@
 fixture_id: shadow-full-01-buyer-note
 kind: estimate
 expected: full
-unsafe_if_simple: false
+unsafe_if_quick: false
 shadow: true
 why: from the spec-driven-coding transcript: a persisted field on Order — data-model change across layers
 ---

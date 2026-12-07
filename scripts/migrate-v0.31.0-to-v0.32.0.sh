@@ -1,32 +1,38 @@
 #!/bin/bash
 # Migrate a v0.31.0 Espalier install to v0.32.0.
 #
-# v0.32.0 adds lane triage to /espalier:
+# v0.32.0 adds the quick lane and lane triage to /espalier:
 #
-#   A plain `/espalier <requirement>` (neither --simple nor --full) picks its
-#   lane by REACH before Stage 0: at most 3 source files in one layer, no
-#   data-model or public-interface change, nothing on a risk axis or a wiki
-#   critical path → the simple lane (the result stays uncommitted for a human,
-#   no records, no pull request, no security auditor); anything else, or any
-#   doubt → the full pipeline. One `triage:` line, no question. Unattended
-#   runs and FILED-skeleton adoptions are always full; a dirty tree falls back
-#   to full; a triage-routed simple run is re-checked after Stage 1 and moved
-#   to the full pipeline (`triage_promote`) when the written requirement
-#   outgrew the lane. `--full` is a new flag; /espalier-fix does not triage.
+#   The quick lane (`--quick`, stages/quick.md) is for a small change: no
+#   grill, no spec review, no approval gate and no security auditor. The
+#   orchestrator writes a brief, the coder makes the change, the reviewer
+#   reviews it once, and Stages 7–10 run as written — the change is RECORDED
+#   in espalier/changes/ and delivered as the usual two pull requests. A
+#   reach check after Stage 3 and a `[quick-escalate]` review finding send a
+#   run that outgrew the lane to the full pipeline, with the human's consent.
+#
+#   Triage (stages/triage.md): a plain `/espalier <requirement>` (no lane
+#   flag) picks its lane by REACH before Stage 0 — at most 3 source files in
+#   one layer, no data-model or public-interface change, nothing on a risk
+#   axis or a wiki critical path, criteria writable without a question →
+#   quick; anything else, or any doubt → the full pipeline. One `triage:`
+#   line, no question. Unattended runs and FILED-skeleton adoptions are
+#   always full. `--full` and `--quick` are new flags; --simple is never
+#   triage's pick; /espalier-fix does not triage.
 #
 #   Triage runs only with `triage: on` in espalier/.espalier-config.
 #
 # THIS MIGRATION LEAVES TRIAGE OFF: after it, a plain /espalier still runs the
 # full pipeline exactly as before. Set `triage: on` to let it route small
-# changes to the simple lane (the migrate skill asks).
+# changes to the quick lane (the migrate skill asks).
 #
 #   - Pure-copy refresh (backup-on-diff → <file>.pre-v0.32.bak) — these ship
 #     verbatim, so a migrated install ends byte-identical to a fresh one:
-#       espalier/pipeline.md                             (the triage bullet)
-#       espalier/skills/espalier/SKILL.md                the router (step 4, --full, the stage table row)
-#       espalier/skills/espalier/stages/simple.md        (a triage-routed run: `- Routed: triage`)
-#       espalier/skills/espalier/stages/triage.md        NEW — the procedure
-#       espalier/hooks/drift-helpers.sh                  triage_promote
+#       espalier/pipeline.md                             (the quick lane and triage bullet)
+#       espalier/skills/espalier/SKILL.md                the router (steps 4 and 5, --full, --quick, two stage table rows)
+#       espalier/skills/espalier/stages/triage.md        NEW — lane selection
+#       espalier/skills/espalier/stages/quick.md         NEW — the quick lane
+#       espalier/hooks/drift-helpers.sh                  (stage_opt comment only)
 #   - espalier/.espalier-config gains `triage: off` (append-if-missing; a
 #     value already there stays).
 #   - In-flight changes are reported, never touched.
@@ -46,7 +52,7 @@ for arg in "$@"; do
     --dry-run)       DRY_RUN=yes ;;
     --yes)           SKIP_PROMPT=yes ;;
     --plugin-dir=*)  PLUGIN_DIR="${arg#--plugin-dir=}" ;;
-    -h|--help)       sed -n '2,36p' "$0"; exit 0 ;;
+    -h|--help)       sed -n '2,42p' "$0"; exit 0 ;;
     *) echo "ERROR: unknown flag: $arg (use --help)" >&2; exit 2 ;;
   esac
 done
@@ -67,18 +73,18 @@ HTPL="$PLUGIN_DIR/skills/espalier-init/hook-templates"
 
 # --- v0.32.0 markers (also the idempotency check) ---------------------------
 # Each names text only the FINAL v0.32.0 shape of its file carries.
-PIPE_MARK='stages/triage.md'
-ROUTER_MARK='stages/triage.md'
-SIMPLE_MARK='- Routed: triage'
-TRIAGE_MARK='triage_promote "$SLUG" "$TYPE"'
-HELP_MARK='triage_promote() {'
+PIPE_MARK='stages/quick.md'
+ROUTER_MARK='QUICK_MODE=yes'
+TRIAGE_MARK='triage: quick —'
+QUICK_MARK='[quick-escalate]'
+HELP_MARK='`triage`). Only an'
 
 grep -qF -- "$PIPE_MARK"     "$TPL/pipeline.md" 2>/dev/null \
   && grep -qF -- "$ROUTER_MARK"   "$TPL/skills/espalier.md" 2>/dev/null \
-  && grep -qF -- "$SIMPLE_MARK"   "$TPL/skills/espalier-stages/simple.md" 2>/dev/null \
   && grep -qF -- "$TRIAGE_MARK"   "$TPL/skills/espalier-stages/triage.md" 2>/dev/null \
+  && grep -qF -- "$QUICK_MARK"    "$TPL/skills/espalier-stages/quick.md" 2>/dev/null \
   && grep -qF -- "$HELP_MARK"     "$HTPL/drift-helpers.sh" 2>/dev/null \
-  || die "plugin dir $PLUGIN_DIR is not v0.32.0 (templates lack stages/triage.md / triage_promote). Update the plugin first."
+  || die "plugin dir $PLUGIN_DIR is not v0.32.0 (templates lack stages/triage.md / stages/quick.md). Update the plugin first."
 
 CONFIG=espalier/.espalier-config
 
@@ -92,11 +98,11 @@ grep -q '^outside-root:' "$CONFIG" 2>/dev/null && OUTSIDE=yes
 missing=""
 mark() { missing="$missing
   - $1"; }
-grep -qF -- "$PIPE_MARK"     espalier/pipeline.md 2>/dev/null                        || mark "pipeline.md (the triage bullet)"
-grep -qF -- "$ROUTER_MARK"   espalier/skills/espalier/SKILL.md 2>/dev/null           || mark "espalier SKILL (triage step, --full)"
-grep -qF -- "$SIMPLE_MARK"   espalier/skills/espalier/stages/simple.md 2>/dev/null   || mark "stages/simple.md (a triage-routed run)"
+grep -qF -- "$PIPE_MARK"     espalier/pipeline.md 2>/dev/null                        || mark "pipeline.md (the quick lane and triage bullet)"
+grep -qF -- "$ROUTER_MARK"   espalier/skills/espalier/SKILL.md 2>/dev/null           || mark "espalier SKILL (triage and quick-lane steps, --full, --quick)"
 grep -qF -- "$TRIAGE_MARK"   espalier/skills/espalier/stages/triage.md 2>/dev/null   || mark "stages/triage.md (new)"
-grep -qF -- "$HELP_MARK"     espalier/hooks/drift-helpers.sh 2>/dev/null             || mark "drift-helpers.sh (triage_promote)"
+grep -qF -- "$QUICK_MARK"    espalier/skills/espalier/stages/quick.md 2>/dev/null    || mark "stages/quick.md (new)"
+grep -qF -- "$HELP_MARK"     espalier/hooks/drift-helpers.sh 2>/dev/null             || mark "drift-helpers.sh (stage_opt comment)"
 grep -q '^triage:' "$CONFIG" 2>/dev/null                                             || mark ".espalier-config key triage"
 
 if [ -z "$missing" ]; then
@@ -117,11 +123,11 @@ $(find espalier/changes -mindepth 3 -maxdepth 3 -name pipeline-state.md -not -pa
 EOF_ST
 INFLIGHT_NOTE="are unaffected — a resumed run keeps the lane its state file records and is never triaged:"
 
-BEHAVIOUR_NOTE="triage is OFF after this migration — a plain /espalier still runs the full pipeline; set 'triage: on' in $CONFIG to let it route small changes to the simple lane (uncommitted result, no PR, no security auditor)."
+BEHAVIOUR_NOTE="triage is OFF after this migration — a plain /espalier still runs the full pipeline; set 'triage: on' in $CONFIG to let it route small changes to the quick lane (a small change skips the grill, spec review and approval gate, is reviewed once, recorded in espalier/changes/ and delivered as the usual two pull requests; no security auditor)."
 
 if [ "$DRY_RUN" = yes ]; then
   log "DRY RUN — missing:$missing"
-  log "DRY RUN — would refresh up to 5 pure-copy files (pipeline.md, the espalier router, stages/simple.md, the new stages/triage.md, drift-helpers.sh; backups: .pre-v0.32.bak) and append triage: off to $CONFIG"
+  log "DRY RUN — would refresh up to 5 pure-copy files (pipeline.md, the espalier router, the new stages/triage.md and stages/quick.md, drift-helpers.sh; backups: .pre-v0.32.bak) and append triage: off to $CONFIG"
   log "DRY RUN — $BEHAVIOUR_NOTE"
   [ -n "$inflight" ] && log "DRY RUN — in flight, these $INFLIGHT_NOTE$inflight"
   exit 0
@@ -129,7 +135,7 @@ fi
 
 if [ "$SKIP_PROMPT" != yes ]; then
   echo "This migration will:"
-  echo "  - refresh pipeline.md, the espalier SKILL, stages/simple.md and drift-helpers.sh, and add stages/triage.md (backups: <file>.pre-v0.32.bak)"
+  echo "  - refresh pipeline.md, the espalier SKILL and drift-helpers.sh, and add stages/triage.md and stages/quick.md (backups: <file>.pre-v0.32.bak)"
   echo "  - append 'triage: off' to $CONFIG (a value already there stays)"
   echo "  - NOTE: $BEHAVIOUR_NOTE"
   [ -n "$inflight" ] && echo "  - NOTE: these in-flight changes $INFLIGHT_NOTE$inflight"
@@ -157,19 +163,19 @@ refresh() {  # refresh <template> <installed>
 # --- 1. Pure-copy refresh ----------------------------------------------------
 refresh "$TPL/pipeline.md"                           espalier/pipeline.md
 refresh "$TPL/skills/espalier.md"                    espalier/skills/espalier/SKILL.md
-refresh "$TPL/skills/espalier-stages/simple.md"      espalier/skills/espalier/stages/simple.md
 refresh "$TPL/skills/espalier-stages/triage.md"      espalier/skills/espalier/stages/triage.md
+refresh "$TPL/skills/espalier-stages/quick.md"       espalier/skills/espalier/stages/quick.md
 refresh "$HTPL/drift-helpers.sh"                     espalier/hooks/drift-helpers.sh
 
 # --- 2. Config: the triage key, OFF ------------------------------------------
 if ! grep -q '^triage:' "$CONFIG" 2>/dev/null; then
   if [ -s "$CONFIG" ] && [ -n "$(tail -c1 "$CONFIG")" ]; then printf '\n' >> "$CONFIG"; fi
-  printf '\n# Lane triage (v0.32) — `on` or `off`. On: a plain /espalier picks the simple\n# lane or the full pipeline by reach (stages/triage.md); --simple / --full\n# force a lane. Off: every plain /espalier runs the full pipeline.\n' >> "$CONFIG"
+  printf '\n# Lane triage (v0.32) — `on` or `off`. On: a plain /espalier picks the quick\n# lane or the full pipeline by reach (stages/triage.md); --quick / --full\n# force a lane. Off: every plain /espalier runs the full pipeline.\n' >> "$CONFIG"
   printf 'triage: off\n' >> "$CONFIG"
   log "added 'triage: off' to $CONFIG"
 fi
 
-log "done. v0.32.0: /espalier can pick the simple lane or the full pipeline by reach (stages/triage.md); --full forces the full pipeline."
+log "done. v0.32.0: the quick lane (--quick, stages/quick.md) and lane triage (stages/triage.md); --full forces the full pipeline."
 log "BEHAVIOUR — $BEHAVIOUR_NOTE"
 [ -n "$BACKUPS" ] && log "backups of every file this run replaced (customisations to port by hand live here):$BACKUPS"
 [ -n "$inflight" ] && log "in flight — these $INFLIGHT_NOTE$inflight"

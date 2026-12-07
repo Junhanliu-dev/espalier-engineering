@@ -1,8 +1,8 @@
 ---
-fixture_id: simple-06-sidebar-tooltips
+fixture_id: quick-06-sidebar-tooltips
 kind: estimate
-expected: simple
-unsafe_if_simple: false
+expected: quick
+unsafe_if_quick: false
 shadow: false
 why: two ui files, one layer
 ---

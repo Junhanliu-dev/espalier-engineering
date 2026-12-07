@@ -1,8 +1,8 @@
 ---
-fixture_id: simple-04-readme-node
+fixture_id: quick-04-readme-node
 kind: estimate
-expected: simple
-unsafe_if_simple: false
+expected: quick
+unsafe_if_quick: false
 shadow: false
 why: docs only, no source file
 ---

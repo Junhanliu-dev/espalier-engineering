@@ -1,8 +1,8 @@
 ---
-fixture_id: simple-02-search-log
+fixture_id: quick-02-search-log
 kind: estimate
-expected: simple
-unsafe_if_simple: false
+expected: quick
+unsafe_if_quick: false
 shadow: false
 why: one services file, a log line; search is not a critical path
 ---

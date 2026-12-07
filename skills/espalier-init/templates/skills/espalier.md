@@ -61,18 +61,24 @@ via `espalier/hooks/espalier-outside.sh discover`; `exit 4` is "no install".
    asks one question, the coder never runs git, Stage 4 is the reviewer
    alone, Stages 7–10 are its Final Gate). Everything it does not mention
    runs as written.
-4. **Triage** (neither `--simple` nor `--full`): read
-   `espalier/skills/espalier/stages/triage.md` NOW — before Stage 0. It
+4. **Triage** (no lane flag — none of `--quick`, `--simple`, `--full`):
+   read `espalier/skills/espalier/stages/triage.md` NOW — before Stage 0. It
    picks the lane by REACH (at most 3 source files in one layer, no
    data-model or public-interface change, nothing on a risk axis or a wiki
-   critical path → simple; anything else, or any doubt → full), prints one
-   `triage:` line and proceeds without a question. It does not run on a
-   resumed run, an unattended run, a FILED-skeleton adoption, or with
-   `triage:` off in `espalier/.espalier-config` — all of those are full. A
-   triage-routed simple run carries `- Routed: triage`, falls back to full on
-   a dirty tree instead of refusing, and is re-checked against the written
-   requirement after Stage 1 (`triage_promote` moves it to the full
-   pipeline when it outgrew the lane).
+   critical path, criteria writable without a question → quick; anything
+   else, or any doubt → full), prints one `triage:` line and proceeds
+   without a question. It does not run on a resumed run, an unattended run,
+   a FILED-skeleton adoption, or with `triage:` off in
+   `espalier/.espalier-config` — all of those are full.
+5. **Quick lane** (triage said `quick`, or `--quick`): read
+   `espalier/skills/espalier/stages/quick.md` NOW and keep it resident. The
+   folder is the ordinary `espalier/changes/{type}/{slug}/` with
+   `- Mode: quick`; Stage 1 is a brief you write (no grill), Stage 2 and the
+   approval gate do not run, Stage 4 is the reviewer alone, Stages 5 / 6 are
+   SKIPPED rows, and Stages 7–10 run as written — the change is recorded,
+   the wiki swept, both pull requests opened. A diff that outgrew the lane,
+   or a `[quick-escalate]` review finding, escalates to the full pipeline
+   with the human's consent.
 
 ### Flag Parsing
 
@@ -87,7 +93,8 @@ requirement itself is never mistaken for a flag).
 | `--resume` | Recognized no-op. Resumption is already automatic (see Session Resumption); accept and drop the token. |
 | `--simple` | Set `SIMPLE_MODE=yes` — the human-review lane: grill → spec → approval → code → review → tests, then STOP with the code uncommitted for a human to commit by hand. Records live in `espalier/.simple/{slug}/` (gitignored) and Approve deletes them; no pre-flight, no security auditor, no commit, no push, no PR, no write under `espalier/` beyond that folder. Composes with `--no-grill`. Procedure: `stages/simple.md`. |
 
-| `--full` | Set `FULL_MODE=yes` — the full pipeline, no triage. With `--simple` too, `--full` wins (warn: `--simple ignored: --full given`). |
+| `--full` | Set `FULL_MODE=yes` — the full pipeline, no triage. Wins over `--quick` and `--simple` when given together (warn: `--quick ignored: --full given`). |
+| `--quick` | Set `QUICK_MODE=yes` — the quick lane without triage (`stages/quick.md`): no grill, no spec review, no approval gate, no security auditor; reviewed once, recorded in `espalier/changes/`, delivered as two pull requests. With `--simple` too, `--simple` wins (it is the more conservative lane). |
 
 An unrecognized leading `--token` is NOT absorbed into the requirement — warn the
 user (`unrecognized flag: --token; ignoring`) and drop it.
@@ -245,11 +252,10 @@ find espalier/.simple  -mindepth 2 -maxdepth 2 -name pipeline-state.md 2>/dev/nu
 ```
 
 (The second line finds simple-mode runs — `stages/simple.md`; their state
-files carry `- Mode: simple`. A simple run started with `--simple` resumes
-only under `--simple`; one triage routed (`- Routed: triage` in its state
-file) also resumes under a plain invocation — `stages/triage.md`. `--simple`
-resumes only simple runs and `--full` only full ones: the two never adopt
-each other's folders.)
+files carry `- Mode: simple`. A simple run resumes only under `--simple`,
+and `--simple` resumes only simple runs: the two never adopt each other's
+folders. A quick run — `- Mode: quick` — is an ordinary change folder and
+resumes like one, `stages/quick.md` re-read at resume.)
 
 Resumption is scoped to THIS invocation's requirement — never hijack an
 unrelated in-flight change into the new request:
@@ -324,7 +330,8 @@ For each stage:
    | 4 | `stages/4-panel.md` — the two-agent panel prompts and procedure (round ≥ 2 prompts carry `CHANGED SINCE LAST REVIEW:`; gate read: Advance ONLY when EVERY record's last sentinel is PASS/PASS_WITH_FIXES with p0=0 p1=0), the `FIX ROUND {n}:` re-spawn, the PASS write + certificate (`certificate_write`) + the deviations surfaced (`deviations_list`) + the boundary read, post-review drift (`drift_index`) and convention index |
    | 5–6 | `stages/5-6-contract.md` — Stage 5/6 (folded): contract coverage first (`contract_gaps` — a coder only for the gaps) and the delta review / test writing and test review (serial), the certificate, crash recovery |
    | 7–10 | `stages/7-10-delivery.md` — the full suite before anything is pushed (`full_gate` — build, typecheck, lint, every test), the code PR / espalier PR split (`espalier-pr.sh`), the doc sweep (`WIKI SWEEP:`), commit recording (`record_commits`), the PARTIAL_FIX reverse-link, the opt-in read for Stages 8 and 9 (`stage_opt ci-verify` / `deploy-verify` — off by default, a SKIPPED row each), the Stage 8.5 doc-drift check (`stage85_drift`), the Stage 10 delivery brief (`delivery_brief`) and quiz offer |
-   | triage | `stages/triage.md` — read at Before Starting step 4 on a plain invocation: the reach estimate, the one `triage:` line, the dirty-tree fallback, the post-Stage-1 re-check and `triage_promote` |
+   | triage | `stages/triage.md` — read at Before Starting step 4 on a plain invocation: the reach estimate and the one `triage:` line |
+   | quick | `stages/quick.md` — read at Before Starting step 5 and kept resident: the brief in place of the grill, no Stage 2 or approval gate, the reach check after Stage 3, the reviewer-only Stage 4 (`QUICK MODE:`), SKIPPED rows for 5 / 6, escalation to the full pipeline; Stages 7–10 as `7-10-delivery.md` writes them |
    | `--simple` | `stages/simple.md` — read at Before Starting step 3 and kept resident; its path rule rewrites every `espalier/changes/{type}/{slug}` above to `espalier/.simple/{slug}`, and its Final Gate replaces 7–10 (no `7-10-delivery.md` read on a simple run) |
 
    This file ROUTES; the stage files carry the procedure verbatim and
