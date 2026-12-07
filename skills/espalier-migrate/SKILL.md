@@ -714,10 +714,21 @@ version. Up to FORTY-THREE migrations may apply, always in this order:
    the key `off`**, so an existing install behaves exactly as before until
    the user turns it on — say so, and ask (below): on means a plain
    `/espalier` on a small change writes code with no written spec and no
-   approval gate first. Pure-copy refresh of `pipeline.md`, the espalier
-   router and `drift-helpers.sh` (a comment), plus the new
-   `stages/triage.md` and `stages/quick.md`.
-   One new validation check (74 `triage`): totals 64 / 69 / 74.
+   approval gate first. The full pipeline gains a task plan — Stage 1
+   writes `tasks.md` (tasks in dependency order, each with files,
+   signatures and a done condition), the approval gate shows it, Stage 3
+   dispatches it one commit per task — and a knowledge store:
+   `espalier/knowledge/` (one file per entry: keywords, one sentence,
+   detail) is recalled by keyword at Stage 1 (`knowledge_match`), together
+   with the project's own knowledge tool when `knowledge-external:` names
+   one, and grows only with what the human keeps at Stage 10
+   (`knowledge_candidates` → `knowledge_add`). Pure-copy refresh of
+   `pipeline.md`, the espalier router, stages 1–2 / 3 / 7–10, the
+   espalier-requirements SKILL, `drift-helpers.sh` and `espalier-pr.sh`,
+   plus the new `stages/triage.md` and `stages/quick.md`; creates
+   `espalier/knowledge/` and appends `knowledge-external: none`.
+   Two new validation checks (74 `triage`, 75 `plan-knowledge`): totals
+   65 / 70 / 75.
    Mechanical: `scripts/migrate-v0.31.0-to-v0.32.0.sh`.
 
 Your job: detect which one(s) apply, locate the scripts, preview, get
@@ -1387,7 +1398,8 @@ elif [ -d "espalier" ]; then
   fi
 
   # v0.32.0: the quick lane and lane triage — /espalier picks the quick lane
-  # or the full pipeline by reach. Probe only files the plugin ships
+  # or the full pipeline by reach — plus the full pipeline's task plan
+  # (tasks.md) and knowledge store (espalier/knowledge/). Probe only files the plugin ships
   # VERBATIM; .espalier-config is the user's (the migration appends
   # `triage: off` in the same run as these copies, and never rewrites a
   # value).
@@ -1396,7 +1408,13 @@ elif [ -d "espalier" ]; then
      || ! grep -qF 'stages/triage.md' espalier/skills/espalier/SKILL.md 2>/dev/null \
      || ! grep -qF 'stages/quick.md' espalier/skills/espalier/SKILL.md 2>/dev/null \
      || ! grep -qF 'stages/triage.md' espalier/pipeline.md 2>/dev/null \
-     || ! grep -qF 'stages/quick.md' espalier/pipeline.md 2>/dev/null; then
+     || ! grep -qF 'stages/quick.md' espalier/pipeline.md 2>/dev/null \
+     || ! grep -q '^knowledge_candidates()' espalier/hooks/drift-helpers.sh 2>/dev/null \
+     || ! grep -qF 'tasks.md' espalier/skills/espalier-requirements/SKILL.md 2>/dev/null \
+     || ! grep -qF 'knowledge_match' espalier/skills/espalier/stages/1-2-requirements.md 2>/dev/null \
+     || ! grep -qF 'tasks.md' espalier/skills/espalier/stages/3-coding.md 2>/dev/null \
+     || ! grep -qF 'knowledge_candidates' espalier/skills/espalier/stages/7-10-delivery.md 2>/dev/null \
+     || ! grep -qF 'espalier/knowledge' espalier/hooks/espalier-pr.sh 2>/dev/null; then
     NEEDS_V0320_PATCH=yes
   fi
 fi
@@ -1819,6 +1837,16 @@ On **Turn it on**, set the key's value to `on` in
 `espalier/.espalier-config` — edit the existing `triage: off` line, never
 append a second one — and confirm with
 `. espalier/hooks/drift-helpers.sh && stage_opt triage` (prints `on`).
+
+**After the v0.32.0 step — the project's own knowledge tool.** Same
+condition, and only when `knowledge-external:` reads `none`: run the
+check `/espalier-init` runs after bootstrap (its SKILL → "After bootstrap
+— the project's own knowledge tool"): look for a memory / notes /
+documentation MCP server the project configures, a skill about recalling
+or storing learnings, or a directory of decision records; when one is
+found, ask whether the pipeline should consult it, and on yes set the one
+`knowledge-external:` line (`mcp:<server>` · `skill:<name>` ·
+`dir:<path>`). Nothing found, or unattended: leave `none`, say nothing.
 
 **Outside install (v0.30.0+).** When `espalier/.espalier-config` carries
 `outside-root:`, the `espalier/` tree is a symlink into

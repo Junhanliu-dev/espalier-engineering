@@ -1856,6 +1856,99 @@ assert "27e stage_opt triage: no config → off; a config without the key → of
   "[ '$O_ABSENT' = off ] && [ '$O_NOKEY' = off ] && [ '$O_ON' = on ] && [ '$O_OFF' = off ] && [ '$O_OTHER' = off ]"
 [ "$KEEP" != "yes" ] && rm -rf "$TMP27"
 
+# ─── T28: v0.32 knowledge helpers ──────────────────────────────────────────
+echo "T28: v0.32 knowledge_external / knowledge_index / knowledge_match / knowledge_add / knowledge_candidates"
+TMP28=$(mktemp -d -t hooks-t28.XXXX)
+make_repo "$TMP28"
+install_hooks "$TMP28"
+rm -f "$TMP28/espalier/.espalier-config"; rm -rf "$TMP28/espalier/knowledge"
+k28() { ( cd "$TMP28" && . espalier/hooks/drift-helpers.sh && "$@" ); }
+
+# 28a no store, no config: nothing recalled, exit 0, external none
+E28_NONE=$(k28 knowledge_external)
+M28_EMPTY=$(echo "refund the order" | k28 knowledge_match; echo "rc=$?")
+printf 'triage: on\nknowledge-external: mcp:notes   # team wiki\n' > "$TMP28/espalier/.espalier-config"
+E28_SET=$(k28 knowledge_external)
+printf 'knowledge-external:\n' > "$TMP28/espalier/.espalier-config"
+E28_BLANK=$(k28 knowledge_external)
+assert "28a no store → knowledge_match prints nothing and exits 0; knowledge_external: no config → none, a value is read without its trailing comment, an empty value → none" \
+  "[ '$M28_EMPTY' = 'rc=0' ] && [ '$E28_NONE' = none ] && [ '$E28_SET' = 'mcp:notes' ] && [ '$E28_BLANK' = none ]"
+
+# 28b knowledge_add writes one self-describing file and NO shared index file
+A28=$(k28 knowledge_add refund-full "refund,  Full Refund ,amount paid" "A refund equal to the  amount paid is a full refund" feat/x)
+printf 'Detail line one.\nDetail line two.\n' > "$TMP28/body28.md"
+k28 knowledge_add coupon-scope "coupon, 退款" "Coupons are excluded from refunds" fix/y "$TMP28/body28.md" >/dev/null
+assert "28b knowledge_add: prints the entry path, writes keywords / source / added frontmatter and the sentence as the heading, normalises the keyword list, uses the body file when given — and stores no index file" \
+  "[ '$A28' = 'espalier/knowledge/refund-full.md' ] && grep -qx 'keywords: refund, Full Refund, amount paid' '$TMP28/espalier/knowledge/refund-full.md' \
+   && grep -qx 'source: feat/x' '$TMP28/espalier/knowledge/refund-full.md' && grep -qE '^added: [0-9]{4}-[0-9]{2}-[0-9]{2}$' '$TMP28/espalier/knowledge/refund-full.md' \
+   && grep -qx '# A refund equal to the amount paid is a full refund' '$TMP28/espalier/knowledge/refund-full.md' \
+   && grep -qx 'Detail line two.' '$TMP28/espalier/knowledge/coupon-scope.md' && [ ! -e '$TMP28/espalier/knowledge/index.md' ] \
+   && [ \"\$(ls '$TMP28/espalier/knowledge' | wc -l | tr -d ' ')\" -eq 2 ]"
+
+# 28c refusals write nothing
+R28_DUP=$(k28 knowledge_add refund-full "x" "y" >/dev/null 2>&1; echo $?)
+R28_SLUG=$(k28 knowledge_add "Bad Slug" "x" "y" >/dev/null 2>&1; echo $?)
+R28_PATH=$(k28 knowledge_add "../evil" "x" "y" >/dev/null 2>&1; echo $?)
+R28_NOKW=$(k28 knowledge_add no-kw " , " "y" >/dev/null 2>&1; echo $?)
+R28_NOSENT=$(k28 knowledge_add no-sent "x" "  " >/dev/null 2>&1; echo $?)
+R28_NOBODY=$(k28 knowledge_add no-body "x" "y" feat/x "$TMP28/missing.md" >/dev/null 2>&1; echo $?)
+assert "28c knowledge_add refuses (exit 1, nothing written): an existing slug, a non-kebab slug, a path-traversing slug, no keyword, an empty sentence, a missing body file" \
+  "[ '$R28_DUP' = 1 ] && [ '$R28_SLUG' = 1 ] && [ '$R28_PATH' = 1 ] && [ '$R28_NOKW' = 1 ] && [ '$R28_NOSENT' = 1 ] && [ '$R28_NOBODY' = 1 ] \
+   && [ \"\$(ls '$TMP28/espalier/knowledge' | wc -l | tr -d ' ')\" -eq 2 ] && [ ! -e '$TMP28/espalier/evil.md' ] && [ ! -e '$TMP28/evil.md' ]"
+
+# 28d the index is computed: sorted, README and non-entries skipped
+printf '# Knowledge\n\nwith `keywords:` in prose only\n' > "$TMP28/espalier/knowledge/README.md"
+printf '# A stray note with no frontmatter\n' > "$TMP28/espalier/knowledge/stray.md"
+I28=$(k28 knowledge_index)
+assert "28d knowledge_index: one line per entry in file order, built from each file's keywords and heading; README.md and a file without a keywords line are not entries" \
+  "[ \"\$(echo \"\$I28\" | wc -l | tr -d ' ')\" -eq 2 ] \
+   && [ \"\$(echo \"\$I28\" | sed -n 1p)\" = '- [coupon, 退款] Coupons are excluded from refunds → coupon-scope.md' ] \
+   && [ \"\$(echo \"\$I28\" | sed -n 2p)\" = '- [refund, Full Refund, amount paid] A refund equal to the amount paid is a full refund → refund-full.md' ]"
+
+# 28e matching: whole word/phrase, case and punctuation blind, no substring hits for ASCII, substring for non-ASCII
+M28_WORD=$(echo "Handle the REFUND, please" | k28 knowledge_match)
+M28_PHRASE=$(echo "show a Full-refund badge" | k28 knowledge_match | wc -l | tr -d ' ')
+M28_SUB=$(echo "add a fund transfer and refunds page" | k28 knowledge_match)
+M28_CJK=$(echo "处理退款流程" | k28 knowledge_match)
+M28_BOTH=$(echo "coupon on a refund" | k28 knowledge_match | wc -l | tr -d ' ')
+printf 'Change the amount paid display\n' > "$TMP28/req28.md"
+M28_FILE=$(k28 knowledge_match "$TMP28/req28.md")
+M28_NOFILE=$(k28 knowledge_match "$TMP28/nope.md"; echo "rc=$?")
+assert "28e knowledge_match: a keyword hits as a whole word whatever the case or punctuation, a phrase across a hyphen, each entry once; 'fund' and 'refunds' do not hit 'refund'; a non-ASCII keyword hits inside unspaced text; a FILE argument is read; a missing file is empty, exit 0" \
+  "echo \"\$M28_WORD\" | grep -qF '→ refund-full.md' && [ \"\$(echo \"\$M28_WORD\" | wc -l | tr -d ' ')\" -eq 1 ] && [ '$M28_PHRASE' -eq 1 ] && [ -z '$M28_SUB' ] \
+   && echo \"\$M28_CJK\" | grep -qF '→ coupon-scope.md' && [ '$M28_BOTH' -eq 2 ] && echo \"\$M28_FILE\" | grep -qF '→ refund-full.md' && [ '$M28_NOFILE' = 'rc=0' ]"
+
+# 28f candidates: copied from the run's records, de-duplicated, `none` lines dropped
+C28="$TMP28/espalier/changes/feat/k"
+mkdir -p "$C28/coding-log"
+printf '# Report\n### Pitfalls\n- src/a.ts:3 — the cache is per-request\n- none\n\n### Deviations\n- "crit one" → built: other; because: reason\n\n### Class Sweep\n- swept\n' > "$C28/coding-report.md"
+printf '### Pitfalls\n- src/a.ts:3 — the cache is per-request\n- src/b.ts:9 — ids are strings here\n### Class Sweep\n- not a pitfall\n' > "$C28/coding-log/01-round.md"
+printf '| Stage | Status | Time | Note |\n| 3 | BLOCKED 1 | t | criterion two contradicts the code |\n| 4 | ROUND 1 FAIL | t | [P0 x] |\n| 4 | ROUND 2 PASS | t | ok |\n' > "$C28/pipeline-state.md"
+O28=$(k28 knowledge_candidates espalier/changes/feat/k)
+mkdir -p "$TMP28/espalier/changes/feat/quiet"; printf '### Pitfalls\n- none\n' > "$TMP28/espalier/changes/feat/quiet/coding-report.md"
+O28_Q=$(k28 knowledge_candidates espalier/changes/feat/quiet)
+O28_MISS=$(k28 knowledge_candidates espalier/changes/feat/absent >/dev/null 2>&1; echo $?)
+assert "28f knowledge_candidates: log.md carries each pitfall once (current report + coding-log, '- none' dropped, other sections not read), the deviation, the BLOCKED row and the failed round — not the passing one; prints the path and the count; a quiet run counts 0 with four 'none' lines; a missing folder exits 1" \
+  "echo \"\$O28\" | grep -qx 'knowledge candidates: 5' && echo \"\$O28\" | grep -qF 'espalier/changes/feat/k/log.md' \
+   && [ \"\$(grep -c 'the cache is per-request' '$C28/log.md')\" -eq 1 ] && grep -qF 'ids are strings here' '$C28/log.md' && ! grep -q 'not a pitfall' '$C28/log.md' \
+   && grep -qF 'crit one' '$C28/log.md' && grep -qF 'BLOCKED 1' '$C28/log.md' && grep -qF 'ROUND 1 FAIL' '$C28/log.md' && ! grep -q 'ROUND 2 PASS' '$C28/log.md' \
+   && echo \"\$O28_Q\" | grep -qx 'knowledge candidates: 0' && [ \"\$(grep -cx 'none' '$TMP28/espalier/changes/feat/quiet/log.md')\" -eq 4 ] && [ '$O28_MISS' = 1 ]"
+
+# 28g the espalier PR carries the store: project's default paths include espalier/knowledge
+P28="$TMP28/pr"
+( mkdir -p "$P28" && cd "$P28" && git init -q --bare remote.git && git init -q -b main repo && cd repo && git remote add origin ../remote.git \
+  && mkdir -p espalier/hooks src && cp "$HOOKS_SRC/espalier-pr.sh" "$HOOKS_SRC/drift-helpers.sh" espalier/hooks/ && chmod +x espalier/hooks/espalier-pr.sh \
+  && printf 'canonical-branch: main\n' > espalier/.espalier-config && echo base > src/a.py \
+  && git add -A && git -c user.name=t -c user.email=t@t commit -qm base && git push -q origin main \
+  && git checkout -qb feat/k && echo c >> src/a.py && git -c user.name=t -c user.email=t@t commit -qam 'feat: k' \
+  && mkdir -p espalier/changes/feat/k && printf -- '- Base-Ref: %s\n' "$(git rev-parse main)" > espalier/changes/feat/k/pipeline-state.md \
+  && . espalier/hooks/drift-helpers.sh && knowledge_add ids-are-strings "order id, ids" "Order ids are strings" feat/k >/dev/null \
+  && GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t espalier/hooks/espalier-pr.sh feat k project >/dev/null 2>&1 ) ; P28_RC=$?
+P28_FILES=$( cd "$P28/repo" 2>/dev/null && git diff --name-only main feat/k-espalier 2>/dev/null | sort | tr '\n' ' ' )
+assert "28g espalier-pr.sh project (no paths): the espalier branch carries the change's records AND the new knowledge entry, never code" \
+  "[ $P28_RC -eq 0 ] && [ '$P28_FILES' = 'espalier/changes/feat/k/pipeline-state.md espalier/knowledge/ids-are-strings.md ' ]"
+[ "$KEEP" != "yes" ] && rm -rf "$TMP28"
+
 # ─── Summary ──────────────────────────────────────────────────────────────
 echo ""
 echo "═══════════════════════════════════════════"

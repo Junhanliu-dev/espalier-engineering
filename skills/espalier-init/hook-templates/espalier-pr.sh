@@ -244,6 +244,7 @@ case "$CMD" in
       if [ "$#" -eq 0 ]; then
         set -- "espalier/changes/$TYPE/$SLUG"
         [ -d "$REPO/espalier/conventions" ] && set -- "$@" espalier/conventions
+        [ -d "$REPO/espalier/knowledge" ] && set -- "$@" espalier/knowledge
       fi
       for rel in "$@"; do
         case "$rel" in espalier/*) ;; *) echo "pr: ERROR — '$rel' is outside espalier/; the outside repo carries espalier/** only."; exit 1 ;; esac
@@ -267,10 +268,12 @@ case "$CMD" in
     # A whole-tree copy sweeps in other in-flight changes' records, migration
     # .bak backups, and any unrelated local edit — all of which would land in
     # THIS change's pull request. Default: this change's own records, plus the
-    # convention index when the run wrote there. The sweep passes its own paths.
+    # convention index and the knowledge store (v0.32) when the install has
+    # them. The sweep passes its own paths.
     if [ "$#" -eq 0 ]; then
       set -- "espalier/changes/$TYPE/$SLUG"
       [ -d "$REPO/espalier/conventions" ] && set -- "$@" espalier/conventions
+      [ -d "$REPO/espalier/knowledge" ] && set -- "$@" espalier/knowledge
     fi
     # The espalier branch carries espalier/** and nothing else — that is the
     # whole contract of the split. A caller path outside it is a bug upstream.
@@ -426,6 +429,7 @@ case "$CMD" in
     if [ "$#" -eq 0 ]; then
       set -- "espalier/changes/$TYPE/$SLUG"
       [ -d "$REPO/espalier/conventions" ] && set -- "$@" espalier/conventions
+      [ -d "$REPO/espalier/knowledge" ] && set -- "$@" espalier/knowledge
     fi
     git -C "$REPO" fetch --quiet "$REMOTE" "$ESP_BRANCH" 2>/dev/null || true
     LOCAL_TIP="$(git -C "$REPO" rev-parse --verify --quiet "refs/heads/$ESP_BRANCH" || true)"

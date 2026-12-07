@@ -364,6 +364,50 @@ Stage History, the `## Commits` rows, the step 0 full-suite result
 with no source is one `none` line. It prints the path and one count line
 (`delivery brief: {n} deviations, {m} rounds, {k} commits`).
 
+**Knowledge — offered, never written unasked.** In the same bash as the
+brief, assemble what this run learned:
+
+```bash
+. espalier/hooks/drift-helpers.sh && knowledge_candidates "espalier/changes/$TYPE/$SLUG"
+```
+
+It writes `log.md` in the change folder — the coder's `### Pitfalls` lines,
+the deviations, the BLOCKED and failed-round rows, copied — and prints
+`knowledge candidates: N`. When N is 0, say nothing and ask nothing. When
+N > 0 and the run is interactive, draft from `log.md` the entries worth
+keeping — a pitfall the next change in this area would hit again, an
+implicit rule, a reason the code is the way it is; NOT a one-off slip, a
+finding the fix removed for good, or anything a rule or wiki page already
+says — each as a slug, trigger keywords (the words a future REQUEST would
+use, not internal names only) and one sentence. Show them numbered, after
+the brief, and add ONE question to the checkpoint's `AskUserQuestion` call:
+
+```
+This run surfaced {K} thing(s) worth remembering (listed above).
+Add to espalier/knowledge/?
+  1. Keep all
+  2. Keep some — tell me which numbers, or how to reword
+  3. Keep none
+```
+
+For each entry the human keeps, in one bash:
+
+```bash
+knowledge_add "{slug}" "{keyword, keyword}" "{one sentence}" "$TYPE/$SLUG" "{body file, or omit}"
+```
+
+`knowledge_add` writes `espalier/knowledge/{slug}.md` (one file per entry,
+no shared index to conflict on);
+the entries ride the espalier PR with the change's records (Completion's
+`close`), so they are recalled once that PR has merged. When
+`knowledge_external` is not `none`, offer in the same breath to store the
+kept entries in that tool too — only on a yes, only through the tool's own
+write path, and say so plainly when this session cannot reach it.
+Unattended: write nothing; `log.md` keeps the candidates for whoever reads
+the change later. Nothing is ever added without the human's answer — the
+store is matched on every future run, and a noisy one is worse than a
+short one.
+
 Present the brief at the Stage 10 checkpoint (`AskUserQuestion`: Approve /
 Request Changes, as pipeline.md) — the reviewer of this change starts with
 the same unknowns the requester had; the brief carries what settled them.

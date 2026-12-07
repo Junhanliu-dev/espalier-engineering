@@ -325,11 +325,11 @@ For each stage:
 
    | Stage | Procedure: read `espalier/skills/espalier/stages/{file}` now, then run it |
    |-------|------------------------------------------------------------------------|
-   | 1–2 | `stages/1-2-requirements.md` — Stage 1/2 loads, the Requirements Approval Gate (BLOCKING) with the push / deploy pre-authorization and the session-boundary preference |
-   | 3 | `stages/3-coding.md` — Stage 3 Entry: Context Pack, sub-task sizing and parallel dispatch, the coder spawn, the Stage 3 exit gate (the `- HANDOFF: true` sentinel → archive → `exit_gate` → continuation; the `- BLOCKED-ON-REQUIREMENT:` sentinel → the human resolves the criterion, `open_question_append`, continuation with `RESOLUTION:`), the `test-mode` read |
+   | 1–2 | `stages/1-2-requirements.md` — knowledge recall (`knowledge_match`, `knowledge_external`), Stage 1/2 loads incl. the task plan (`tasks.md`), the Requirements Approval Gate (BLOCKING) with the push / deploy pre-authorization and the session-boundary preference |
+   | 3 | `stages/3-coding.md` — Stage 3 Entry: Context Pack, dispatch of `tasks.md` in dependency order (parallel within a wave), the coder spawn, the Stage 3 exit gate (the `- HANDOFF: true` sentinel → archive → `exit_gate` → continuation; the `- BLOCKED-ON-REQUIREMENT:` sentinel → the human resolves the criterion, `open_question_append`, continuation with `RESOLUTION:`), the `test-mode` read |
    | 4 | `stages/4-panel.md` — the two-agent panel prompts and procedure (round ≥ 2 prompts carry `CHANGED SINCE LAST REVIEW:`; gate read: Advance ONLY when EVERY record's last sentinel is PASS/PASS_WITH_FIXES with p0=0 p1=0), the `FIX ROUND {n}:` re-spawn, the PASS write + certificate (`certificate_write`) + the deviations surfaced (`deviations_list`) + the boundary read, post-review drift (`drift_index`) and convention index |
    | 5–6 | `stages/5-6-contract.md` — Stage 5/6 (folded): contract coverage first (`contract_gaps` — a coder only for the gaps) and the delta review / test writing and test review (serial), the certificate, crash recovery |
-   | 7–10 | `stages/7-10-delivery.md` — the full suite before anything is pushed (`full_gate` — build, typecheck, lint, every test), the code PR / espalier PR split (`espalier-pr.sh`), the doc sweep (`WIKI SWEEP:`), commit recording (`record_commits`), the PARTIAL_FIX reverse-link, the opt-in read for Stages 8 and 9 (`stage_opt ci-verify` / `deploy-verify` — off by default, a SKIPPED row each), the Stage 8.5 doc-drift check (`stage85_drift`), the Stage 10 delivery brief (`delivery_brief`) and quiz offer |
+   | 7–10 | `stages/7-10-delivery.md` — the full suite before anything is pushed (`full_gate` — build, typecheck, lint, every test), the code PR / espalier PR split (`espalier-pr.sh`), the doc sweep (`WIKI SWEEP:`), commit recording (`record_commits`), the PARTIAL_FIX reverse-link, the opt-in read for Stages 8 and 9 (`stage_opt ci-verify` / `deploy-verify` — off by default, a SKIPPED row each), the Stage 8.5 doc-drift check (`stage85_drift`), the Stage 10 delivery brief (`delivery_brief`), the knowledge offer (`knowledge_candidates` → `knowledge_add`) and quiz offer |
    | triage | `stages/triage.md` — read at Before Starting step 4 on a plain invocation: the reach estimate and the one `triage:` line |
    | quick | `stages/quick.md` — read at Before Starting step 5 and kept resident: the brief in place of the grill, no Stage 2 or approval gate, the reach check after Stage 3, the reviewer-only Stage 4 (`QUICK MODE:`), SKIPPED rows for 5 / 6, escalation to the full pipeline; Stages 7–10 as `7-10-delivery.md` writes them |
    | `--simple` | `stages/simple.md` — read at Before Starting step 3 and kept resident; its path rule rewrites every `espalier/changes/{type}/{slug}` above to `espalier/.simple/{slug}`, and its Final Gate replaces 7–10 (no `7-10-delivery.md` read on a simple run) |
@@ -500,8 +500,9 @@ When Stage 10 passes:
   carrying `espalier/` paths). A charted change names its map dir in the SAME
   call, so the digest + Spawned-Changes update ride with it:
   `espalier/hooks/espalier-pr.sh {type} {slug} close 'chore(espalier): close {slug}'`
-  (+ ` espalier/changes/{type}/{slug} espalier/conventions espalier/maps/{map-slug}`
-  when charted). `close` projects and pushes — everything Stages 8–10 wrote
+  (+ ` espalier/changes/{type}/{slug} espalier/conventions espalier/knowledge espalier/maps/{map-slug}`
+  when charted — drop a path that does not exist). With no paths, `close`
+  projects the change folder, `espalier/conventions` and `espalier/knowledge`. `close` projects and pushes — everything Stages 8–10 wrote
   (CI and deploy results when those stages ran, the Stage 8.5 table, the brief, `COMPLETE`) reaches
   the espalier PR here and nowhere else — then retires this checkout's copies
   that the pushed branch now holds byte-for-byte. They cannot stay: once the

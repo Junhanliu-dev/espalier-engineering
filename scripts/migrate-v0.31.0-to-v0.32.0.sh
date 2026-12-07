@@ -1,7 +1,8 @@
 #!/bin/bash
 # Migrate a v0.31.0 Espalier install to v0.32.0.
 #
-# v0.32.0 adds the quick lane and lane triage to /espalier:
+# v0.32.0 adds the quick lane and lane triage to /espalier, and a task plan
+# and a knowledge store to the full pipeline:
 #
 #   The quick lane (`--quick`, stages/quick.md) is for a small change: no
 #   grill, no spec review, no approval gate and no security auditor. The
@@ -22,6 +23,17 @@
 #
 #   Triage runs only with `triage: on` in espalier/.espalier-config.
 #
+#   The task plan (full pipeline): Stage 1 writes tasks.md beside
+#   requirements.md — tasks in dependency order, each with its files,
+#   signatures and a done condition. The approval gate shows it; Stage 3
+#   dispatches it (parallel within a wave, one commit per task).
+#
+#   Knowledge: espalier/knowledge/ (one file per entry; the index is computed). Stage 1
+#   recalls the entries whose keywords occur in the request (knowledge_match)
+#   — and the project's own knowledge tool when `knowledge-external:` names
+#   one; Stage 10 offers what the run learned and writes only what the human
+#   keeps (knowledge_add). The espalier PR carries the store.
+#
 # THIS MIGRATION LEAVES TRIAGE OFF: after it, a plain /espalier still runs the
 # full pipeline exactly as before. Set `triage: on` to let it route small
 # changes to the quick lane (the migrate skill asks).
@@ -32,11 +44,18 @@
 #       espalier/skills/espalier/SKILL.md                the router (steps 4 and 5, --full, --quick, two stage table rows)
 #       espalier/skills/espalier/stages/triage.md        NEW — lane selection
 #       espalier/skills/espalier/stages/quick.md         NEW — the quick lane
-#       espalier/hooks/drift-helpers.sh                  (stage_opt comment only)
-#   - espalier/.espalier-config gains `triage: off` (append-if-missing; a
-#     value already there stays).
-#   - In-flight changes are reported, never touched.
-#   One new validation check (74 triage): totals 64 / 69 / 74.
+#       espalier/skills/espalier/stages/1-2-requirements.md  (knowledge recall, tasks.md at the gate)
+#       espalier/skills/espalier/stages/3-coding.md      (dispatch of tasks.md, Pitfalls)
+#       espalier/skills/espalier/stages/7-10-delivery.md (the Stage 10 knowledge offer)
+#       espalier/skills/espalier-requirements/SKILL.md   (tasks.md format)
+#       espalier/hooks/drift-helpers.sh                  (knowledge_* helpers)
+#       espalier/hooks/espalier-pr.sh                    (espalier/knowledge rides the espalier PR)
+#   - espalier/knowledge/README.md is created when absent (never rewritten).
+#   - espalier/.espalier-config gains `triage: off` and
+#     `knowledge-external: none` (append-if-missing; a value already there stays).
+#   - In-flight changes are reported, never touched: a run already past the
+#     approval gate has no tasks.md and Stage 3 dispatches it as before.
+#   Two new validation checks (74 triage, 75 plan-knowledge): totals 65 / 70 / 75.
 #
 # Usage:
 #   bash migrate-v0.31.0-to-v0.32.0.sh [--dry-run] [--yes] [--plugin-dir=<path>]
@@ -52,7 +71,7 @@ for arg in "$@"; do
     --dry-run)       DRY_RUN=yes ;;
     --yes)           SKIP_PROMPT=yes ;;
     --plugin-dir=*)  PLUGIN_DIR="${arg#--plugin-dir=}" ;;
-    -h|--help)       sed -n '2,42p' "$0"; exit 0 ;;
+    -h|--help)       sed -n '2,60p' "$0"; exit 0 ;;
     *) echo "ERROR: unknown flag: $arg (use --help)" >&2; exit 2 ;;
   esac
 done
@@ -78,13 +97,25 @@ ROUTER_MARK='QUICK_MODE=yes'
 TRIAGE_MARK='triage: quick —'
 QUICK_MARK='[quick-escalate]'
 HELP_MARK='`triage`). Only an'
+KN_MARK='knowledge_candidates() {'
+REQ_MARK='## T1 — '
+S12_MARK='knowledge_match'
+S3_MARK='PITFALLS: under'
+S710_MARK='knowledge_candidates "espalier/changes/$TYPE/$SLUG"'
+PR_MARK='espalier/knowledge" ] && set'
 
 grep -qF -- "$PIPE_MARK"     "$TPL/pipeline.md" 2>/dev/null \
   && grep -qF -- "$ROUTER_MARK"   "$TPL/skills/espalier.md" 2>/dev/null \
   && grep -qF -- "$TRIAGE_MARK"   "$TPL/skills/espalier-stages/triage.md" 2>/dev/null \
   && grep -qF -- "$QUICK_MARK"    "$TPL/skills/espalier-stages/quick.md" 2>/dev/null \
   && grep -qF -- "$HELP_MARK"     "$HTPL/drift-helpers.sh" 2>/dev/null \
-  || die "plugin dir $PLUGIN_DIR is not v0.32.0 (templates lack stages/triage.md / stages/quick.md). Update the plugin first."
+  && grep -qF -- "$KN_MARK"       "$HTPL/drift-helpers.sh" 2>/dev/null \
+  && grep -qF -- "$REQ_MARK"      "$TPL/skills/espalier-requirements.md" 2>/dev/null \
+  && grep -qF -- "$S12_MARK"      "$TPL/skills/espalier-stages/1-2-requirements.md" 2>/dev/null \
+  && grep -qF -- "$S3_MARK"       "$TPL/skills/espalier-stages/3-coding.md" 2>/dev/null \
+  && grep -qF -- "$S710_MARK"     "$TPL/skills/espalier-stages/7-10-delivery.md" 2>/dev/null \
+  && grep -qF -- "$PR_MARK"       "$HTPL/espalier-pr.sh" 2>/dev/null \
+  || die "plugin dir $PLUGIN_DIR is not v0.32.0 (templates lack stages/triage.md / stages/quick.md or the knowledge helpers). Update the plugin first."
 
 CONFIG=espalier/.espalier-config
 
@@ -103,7 +134,15 @@ grep -qF -- "$ROUTER_MARK"   espalier/skills/espalier/SKILL.md 2>/dev/null      
 grep -qF -- "$TRIAGE_MARK"   espalier/skills/espalier/stages/triage.md 2>/dev/null   || mark "stages/triage.md (new)"
 grep -qF -- "$QUICK_MARK"    espalier/skills/espalier/stages/quick.md 2>/dev/null    || mark "stages/quick.md (new)"
 grep -qF -- "$HELP_MARK"     espalier/hooks/drift-helpers.sh 2>/dev/null             || mark "drift-helpers.sh (stage_opt comment)"
+grep -qF -- "$KN_MARK"       espalier/hooks/drift-helpers.sh 2>/dev/null             || mark "drift-helpers.sh (knowledge helpers)"
+grep -qF -- "$REQ_MARK"      espalier/skills/espalier-requirements/SKILL.md 2>/dev/null || mark "espalier-requirements SKILL (tasks.md)"
+grep -qF -- "$S12_MARK"      espalier/skills/espalier/stages/1-2-requirements.md 2>/dev/null || mark "stages/1-2-requirements.md (knowledge recall, tasks.md at the gate)"
+grep -qF -- "$S3_MARK"       espalier/skills/espalier/stages/3-coding.md 2>/dev/null || mark "stages/3-coding.md (tasks.md dispatch, Pitfalls)"
+grep -qF -- "$S710_MARK"     espalier/skills/espalier/stages/7-10-delivery.md 2>/dev/null || mark "stages/7-10-delivery.md (knowledge offer)"
+grep -qF -- "$PR_MARK"       espalier/hooks/espalier-pr.sh 2>/dev/null               || mark "espalier-pr.sh (knowledge on the espalier PR)"
+[ -d espalier/knowledge ]                                                            || mark "espalier/knowledge/"
 grep -q '^triage:' "$CONFIG" 2>/dev/null                                             || mark ".espalier-config key triage"
+grep -q '^knowledge-external:' "$CONFIG" 2>/dev/null                                 || mark ".espalier-config key knowledge-external"
 
 if [ -z "$missing" ]; then
   log "already at v0.32.0 (every marker present). Nothing to do."
@@ -121,13 +160,13 @@ while IFS= read -r st; do
 done << EOF_ST
 $(find espalier/changes -mindepth 3 -maxdepth 3 -name pipeline-state.md -not -path "*/_template/*" 2>/dev/null)
 EOF_ST
-INFLIGHT_NOTE="are unaffected — a resumed run keeps the lane its state file records and is never triaged:"
+INFLIGHT_NOTE="are unaffected — a resumed run keeps the lane its state file records and is never triaged; one already past the approval gate has no tasks.md and Stage 3 dispatches it as before:"
 
 BEHAVIOUR_NOTE="triage is OFF after this migration — a plain /espalier still runs the full pipeline; set 'triage: on' in $CONFIG to let it route small changes to the quick lane (a small change skips the grill, spec review and approval gate, is reviewed once, recorded in espalier/changes/ and delivered as the usual two pull requests; no security auditor)."
 
 if [ "$DRY_RUN" = yes ]; then
   log "DRY RUN — missing:$missing"
-  log "DRY RUN — would refresh up to 5 pure-copy files (pipeline.md, the espalier router, the new stages/triage.md and stages/quick.md, drift-helpers.sh; backups: .pre-v0.32.bak) and append triage: off to $CONFIG"
+  log "DRY RUN — would refresh up to 10 pure-copy files (pipeline.md, the espalier router, the new stages/triage.md and stages/quick.md, stages 1-2 / 3 / 7-10, the espalier-requirements SKILL, drift-helpers.sh, espalier-pr.sh; backups: .pre-v0.32.bak), create espalier/knowledge/ (with its README) when absent, and append triage: off and knowledge-external: none to $CONFIG"
   log "DRY RUN — $BEHAVIOUR_NOTE"
   [ -n "$inflight" ] && log "DRY RUN — in flight, these $INFLIGHT_NOTE$inflight"
   exit 0
@@ -135,7 +174,8 @@ fi
 
 if [ "$SKIP_PROMPT" != yes ]; then
   echo "This migration will:"
-  echo "  - refresh pipeline.md, the espalier SKILL and drift-helpers.sh, and add stages/triage.md and stages/quick.md (backups: <file>.pre-v0.32.bak)"
+  echo "  - refresh pipeline.md, the espalier SKILL, stages 1-2 / 3 / 7-10, the espalier-requirements SKILL, drift-helpers.sh and espalier-pr.sh, and add stages/triage.md and stages/quick.md (backups: <file>.pre-v0.32.bak)"
+  echo "  - create espalier/knowledge/ with its README (when absent) and append 'knowledge-external: none' to $CONFIG"
   echo "  - append 'triage: off' to $CONFIG (a value already there stays)"
   echo "  - NOTE: $BEHAVIOUR_NOTE"
   [ -n "$inflight" ] && echo "  - NOTE: these in-flight changes $INFLIGHT_NOTE$inflight"
@@ -165,7 +205,13 @@ refresh "$TPL/pipeline.md"                           espalier/pipeline.md
 refresh "$TPL/skills/espalier.md"                    espalier/skills/espalier/SKILL.md
 refresh "$TPL/skills/espalier-stages/triage.md"      espalier/skills/espalier/stages/triage.md
 refresh "$TPL/skills/espalier-stages/quick.md"       espalier/skills/espalier/stages/quick.md
+refresh "$TPL/skills/espalier-stages/1-2-requirements.md" espalier/skills/espalier/stages/1-2-requirements.md
+refresh "$TPL/skills/espalier-stages/3-coding.md"    espalier/skills/espalier/stages/3-coding.md
+refresh "$TPL/skills/espalier-stages/7-10-delivery.md" espalier/skills/espalier/stages/7-10-delivery.md
+refresh "$TPL/skills/espalier-requirements.md"       espalier/skills/espalier-requirements/SKILL.md
 refresh "$HTPL/drift-helpers.sh"                     espalier/hooks/drift-helpers.sh
+refresh "$HTPL/espalier-pr.sh"                       espalier/hooks/espalier-pr.sh
+chmod +x espalier/hooks/espalier-pr.sh 2>/dev/null || true
 
 # --- 2. Config: the triage key, OFF ------------------------------------------
 if ! grep -q '^triage:' "$CONFIG" 2>/dev/null; then
@@ -175,7 +221,30 @@ if ! grep -q '^triage:' "$CONFIG" 2>/dev/null; then
   log "added 'triage: off' to $CONFIG"
 fi
 
-log "done. v0.32.0: the quick lane (--quick, stages/quick.md) and lane triage (stages/triage.md); --full forces the full pipeline."
+# --- 3. Knowledge: the store (README written once) and the external-tool key --
+mkdir -p espalier/knowledge || die "could not create espalier/knowledge"
+if [ ! -f espalier/knowledge/README.md ]; then
+  cat > espalier/knowledge/README.md << 'KNREADME' || die "could not write espalier/knowledge/README.md"
+# Knowledge
+
+What past changes taught that the code does not show: a pitfall, an implicit
+rule, why something is the way it is. One file per entry. Each entry opens
+with `keywords:` (the words a future request would use) and a one-sentence
+`# heading`. The pipeline matches the keywords against each new requirement
+(`knowledge_match`) and reads only the entries that match. `knowledge_index`
+prints the index, one line per entry; `knowledge_add` writes an entry. No
+index file is stored, so two changes adding entries at once never conflict.
+KNREADME
+  log "created espalier/knowledge/README.md"
+fi
+if ! grep -q '^knowledge-external:' "$CONFIG" 2>/dev/null; then
+  if [ -s "$CONFIG" ] && [ -n "$(tail -c1 "$CONFIG")" ]; then printf '\n' >> "$CONFIG"; fi
+  printf '\n# Knowledge (v0.32) — espalier/knowledge/ is recalled at Stage 1 and grows\n# only on a human yes at Stage 10. When the project ALSO keeps knowledge in\n# a tool of its own, name it here and the pipeline consults it too:\n# `mcp:<server>`, `skill:<name>` or `dir:<path>`. `none`: espalier/knowledge only.\n' >> "$CONFIG"
+  printf 'knowledge-external: none\n' >> "$CONFIG"
+  log "added 'knowledge-external: none' to $CONFIG"
+fi
+
+log "done. v0.32.0: the task plan (tasks.md) and the knowledge store (espalier/knowledge/) in the full pipeline; the quick lane (--quick, stages/quick.md) and lane triage (stages/triage.md); --full forces the full pipeline."
 log "BEHAVIOUR — $BEHAVIOUR_NOTE"
 [ -n "$BACKUPS" ] && log "backups of every file this run replaced (customisations to port by hand live here):$BACKUPS"
 [ -n "$inflight" ] && log "in flight — these $INFLIGHT_NOTE$inflight"

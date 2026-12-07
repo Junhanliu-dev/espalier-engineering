@@ -73,9 +73,9 @@ Protocol). The eleven headings below are frozen: `pre-push-gate.sh`,
 
 ### 1. Requirements Analysis
 - **Trigger:** New requirement received
-- **Load:** espalier/skills/espalier-requirements/SKILL.md (invokes espalier-grill unless `--no-grill`)
-- **Gate:** requirements.md exists with ≥ 2 acceptance criteria; the grill's verdict recorded (`GRILLED (light|full)` / `SKIPPED: <reason>`)
-- **Output:** espalier/changes/{type}/{slug}/requirements.md (the contract — `## References` when the requester named a model; `## Open Questions` carries every default the human ratifies at the gate) + requirements-notes.md (derivation, alternatives, the grill's Q&A and its requester brief)
+- **Load:** the knowledge recall first (`knowledge_match` on the request against the entries of `espalier/knowledge/`, plus the project's own tool when `knowledge-external:` names one — every recalled line a lead to verify); then espalier/skills/espalier-requirements/SKILL.md (invokes espalier-grill unless `--no-grill`)
+- **Gate:** requirements.md exists with ≥ 2 acceptance criteria; the grill's verdict recorded (`GRILLED (light|full)` / `SKIPPED: <reason>`); tasks.md exists with a `Done when:` per task
+- **Output:** espalier/changes/{type}/{slug}/requirements.md (the contract — `## References` when the requester named a model; `## Known Pitfalls` when knowledge was recalled; `## Open Questions` carries every default the human ratifies at the gate) + tasks.md (the plan the gate shows and Stage 3 dispatches: tasks in dependency order, each with its files, signatures and done condition) + requirements-notes.md (derivation, alternatives, the grill's Q&A and its requester brief)
 - **Procedure:** espalier skill → stages/1-2-requirements.md
 
 ### 2. Requirements Review
@@ -165,9 +165,9 @@ Protocol). The eleven headings below are frozen: `pre-push-gate.sh`,
 - **Procedure:** espalier skill → stages/7-10-delivery.md
 
 ### 10. User Confirmation
-- **Human checkpoint:** final delivery acceptance — present `delivery-brief.md` (`delivery_brief`: requirement, ratified decisions, deviations, verdicts, rounds, commits, the full-suite result, CI / deploy when they ran — assembled from the records, never authored) and offer the quiz (interactive only, default no); Approve / Request Changes via `AskUserQuestion`. Push and deploy pre-authorization NEVER extend here
+- **Human checkpoint:** final delivery acceptance — present `delivery-brief.md` (`delivery_brief`: requirement, ratified decisions, deviations, verdicts, rounds, commits, the full-suite result, CI / deploy when they ran — assembled from the records, never authored) and offer the quiz (interactive only, default no); Approve / Request Changes via `AskUserQuestion`. In the same call, when `knowledge_candidates` found any, offer the entries drafted from `log.md` — only the ones the human keeps are written (`knowledge_add`) to `espalier/knowledge/`. Push and deploy pre-authorization NEVER extend here
 - **Non-interactive exception:** unattended → record `delivery auto-accepted (non-interactive)` and mark COMPLETE — do not hang
-- **Output:** espalier/changes/{type}/{slug}/delivery-brief.md (carrying `## Pull Requests` and, when the sweep wrote anything, `## Doc Refresh`); pipeline-state.md `- Status: COMPLETE`; both PRs left OPEN — merging is a human act the pipeline never performs; deviations copied to requirements-notes.md `## Settled for next time`; the bookkeeping projected and pushed onto the espalier PR (`espalier-pr.sh {type} {slug} close 'chore(espalier): close {slug}'` — never a commit on the code branch; the local copies the pushed branch holds are then retired); both PR links presented
+- **Output:** espalier/changes/{type}/{slug}/delivery-brief.md (carrying `## Pull Requests` and, when the sweep wrote anything, `## Doc Refresh`); pipeline-state.md `- Status: COMPLETE`; both PRs left OPEN — merging is a human act the pipeline never performs; deviations copied to requirements-notes.md `## Settled for next time`; log.md (this run's knowledge candidates) and any accepted `espalier/knowledge/` entries; the bookkeeping projected and pushed onto the espalier PR (`espalier-pr.sh {type} {slug} close 'chore(espalier): close {slug}'` — never a commit on the code branch; the local copies the pushed branch holds are then retired); both PR links presented
 - **Procedure:** espalier skill → Completion
 
 ## Rollback Rules

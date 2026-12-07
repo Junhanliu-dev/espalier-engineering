@@ -119,6 +119,7 @@ project-root/
 │   ├── agents/                     # harness-coder.md, harness-reviewer.md, harness-security.md (agent names kept for stability)
 │   │   └── modes/                  # fix-round, simplification, re-review, repo-audit, stage6-abuse-coverage, wiki-sweep — mode text read when a prompt names it (v0.25; pure copies)
 │   ├── wiki/                       # architecture, data-models, critical-paths, external-services
+│   ├── knowledge/                  # one file per entry (keywords + one sentence + detail; `knowledge_index` prints the index) — what past changes taught; recalled by keyword at Stage 1, added only on the human's yes at Stage 10 (v0.32)
 │   ├── hooks/                      # check-layer-boundaries.sh, pre-push-gate.sh, map-guard.sh, espalier-stats.sh, espalier-pr.sh (Stage 7 code PR / espalier PR), espalier-outside.sh (outside mode: prepare/discover/commit/repot), maprun.py + maprun-*.sh (run-lane engine)
 │   ├── pipeline.md
 │   ├── maps/                       # decision maps ({slug}/map.md + tickets/ + assets/) — /espalier-map
@@ -529,6 +530,47 @@ Bootstrap runs all 11 internal stages in one shell process:
 
 **Read first (only if debugging):** `references/wiring.md`, `references/validation.md`. Bootstrap subsumes both in normal flow.
 
+### After bootstrap — the project's own knowledge tool (one check, one question)
+
+`espalier/knowledge/` is where the pipeline keeps what changes teach
+(bootstrap made `knowledge/` and wrote `knowledge-external: none` in
+`espalier/.espalier-config`). Many teams already keep that kind of
+knowledge somewhere; when this one does, the pipeline should read it too.
+Look — do not guess, and do not install anything:
+
+- **MCP servers** this project configures: `.mcp.json`,
+  `.claude/settings.json` / `settings.local.json` (`mcpServers`,
+  `enabledMcpjsonServers`), `.codex/config.toml`, `.vscode/mcp.json` — a
+  server whose name or tools are about memory, notes or documentation
+  (memory, knowledge, notion, confluence, obsidian, mem0, zep, graphiti,
+  basic-memory, a wiki or docs search) — and the tools available in THIS
+  session with such names.
+- **Skills and plugins**: `.claude/skills/*/SKILL.md`, `.agents/skills/`,
+  `.github/skills/` — one whose description is about recalling or storing
+  learnings, decisions or notes.
+- **A directory of decisions**: `docs/adr/`, `docs/decisions/`,
+  `doc/architecture/decisions/`, `adr/`, a `knowledge/` or `kb/` folder with
+  dated or numbered markdown.
+
+Nothing found → say nothing, leave the key `none`. One or more found → ONE
+`AskUserQuestion`, naming what you found and where:
+
+```
+This project already keeps knowledge in {what, where}. Should the pipeline
+consult it when a new requirement arrives (read-only), alongside
+espalier/knowledge/?
+  1. Yes — {the first candidate}
+  2. Yes — {another candidate, when there is one}
+  3. No — espalier/knowledge/ only (default)
+```
+
+On yes, edit the ONE line in `espalier/.espalier-config`:
+`knowledge-external: mcp:<server>` · `skill:<name>` · `dir:<path>`. The
+pipeline then queries it at Stage 1 and offers, at Stage 10, to store the
+entries the human keeps there as well — it never writes to that tool
+without a yes, and it skips it silently in a session where the tool is not
+available. Greenfield Pass 1 and unattended installs skip this step.
+
 ---
 
 ## Phase 4: Completion message (always print, last thing you say)
@@ -634,6 +676,7 @@ The agent that writes code NEVER reviews its own code. Different `.claude/agents
 | Stage | skills/ | `/espalier-*` invocation | During that phase |
 | Delegated | agents/ | Agent tool prompt | Sub-agent scope |
 | On-demand | wiki/ | Read tool | Agent queries as needed |
+| Recalled | knowledge/ | `knowledge_match` on the request | Stage 1 — only entries whose keywords match |
 
 ### 5. Every Rule Has a Reason
 Don't add rules speculatively. Each rule should either:

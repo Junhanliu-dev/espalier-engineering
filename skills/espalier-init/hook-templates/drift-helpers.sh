@@ -401,7 +401,7 @@ req_shape_check() {
     /^##+ / {
       h = $0; sub(/^#+ +/, "", h); sub(/[ \t]+$/, "", h)
       k = tolower(h); sub(/^[0-9]+\. */, "", k)
-      if (k ~ /^(requirement summary|goal|acceptance criteria|abuse tests|scope definition|technical considerations|task decomposition|open questions|convention notes|references|retired surface|simplification evidence|known failure patterns|symptom|reproduction|root cause|files likely touched|layers involved|expected behaviou?r|out of scope|not in scope)/) next
+      if (k ~ /^(requirement summary|goal|acceptance criteria|abuse tests|scope definition|technical considerations|task decomposition|open questions|convention notes|references|retired surface|simplification evidence|known failure patterns|known pitfalls|symptom|reproduction|root cause|files likely touched|layers involved|expected behaviou?r|out of scope|not in scope)/) next
       print h " → requirements-notes.md"
     }
   ' "$req"
@@ -740,6 +740,153 @@ stage_opt() {
   local v
   v=$(grep "^$1:" "$_DS_ROOT/espalier/.espalier-config" 2>/dev/null | head -1 | sed -e 's/^[^:]*:[[:space:]]*//' -e 's/[[:space:]]*#.*$//' | tr -d "[:space:]\"'" | tr 'A-Z' 'a-z')
   case "$v" in on|yes|true) echo on ;; *) echo off ;; esac
+}
+
+# --- v0.32 knowledge helpers ---------------------------------------------------
+# knowledge_external · knowledge_index · knowledge_match · knowledge_add ·
+# knowledge_candidates. espalier/knowledge/ holds what a run learned that the
+# code does not show — a pitfall, an implicit rule, why something is the way
+# it is — one file per entry, each opening with `keywords:` frontmatter and a
+# one-sentence `# heading`. The index is COMPUTED from those files, never
+# stored: a stored list every change appends to would conflict whenever two
+# espalier PRs each added an entry.
+
+# knowledge_external — the value of `knowledge-external:` in
+# espalier/.espalier-config (a knowledge tool the project already uses:
+# `mcp:<server>`, `skill:<name>`, `dir:<path>`), or `none` when the key is
+# absent or empty. A trailing `# comment` is not part of the value.
+knowledge_external() {
+  local v
+  v=$(grep '^knowledge-external:' "$_DS_ROOT/espalier/.espalier-config" 2>/dev/null | head -1 | sed -e 's/^[^:]*:[[:space:]]*//' -e 's/[[:space:]]*#.*$//' -e 's/[[:space:]]*$//')
+  printf '%s\n' "${v:-none}"
+}
+
+# knowledge_index — one line per entry, sorted by file name:
+#   - [keyword, keyword] one sentence → file.md
+# read from each entry's `keywords:` line and first `# ` heading. README.md
+# and a file with no `keywords:` line are not entries. Empty output: no
+# entries. Exit 0 always.
+knowledge_index() {
+  local dir="$_DS_ROOT/espalier/knowledge" f kws title
+  [ -d "$dir" ] || return 0
+  for f in "$dir"/*.md; do
+    [ -f "$f" ] || continue
+    [ "$(basename "$f")" = README.md ] && continue
+    kws=$(sed -n -e 's/^keywords:[[:space:]]*//p' "$f" | head -1 | sed 's/[[:space:]]*$//')
+    [ -n "$kws" ] || continue
+    title=$(sed -n -e 's/^# //p' "$f" | head -1)
+    printf -- '- [%s] %s → %s\n' "$kws" "${title:-(no summary)}" "$(basename "$f")"
+  done
+  return 0
+}
+
+# _kn_norm — stdin lowercased, every run of ASCII punctuation / whitespace
+# folded to one space (bytes >= 0x80 kept, so non-ASCII keywords survive).
+_kn_norm() { LC_ALL=C tr 'A-Z' 'a-z' | LC_ALL=C tr -cs 'a-z0-9\200-\377' ' '; }
+
+# knowledge_match [FILE] — the knowledge_index lines whose keywords occur in
+# the text of FILE (stdin when omitted), verbatim, each once. A keyword
+# matches as a whole word or phrase, case-insensitively, punctuation ignored
+# ("full refund" matches "Full-refund"; "fund" does not match "refund"); a
+# keyword with non-ASCII characters matches as a substring, since such text
+# has no spaces to bound a word. Empty output: nothing recalled. Exit 0
+# always — no entries is no knowledge, not an error.
+knowledge_match() {
+  local text line kws kw nkw hit rest
+  if [ -n "${1:-}" ]; then [ -f "$1" ] || return 0; text=" $(_kn_norm < "$1") "; else text=" $(_kn_norm) "; fi
+  while IFS= read -r line; do
+    [ -n "$line" ] || continue
+    kws=${line#- \[}; kws=${kws%%\]*}
+    hit=no; rest="$kws,"
+    while [ -n "$rest" ]; do
+      kw=${rest%%,*}; rest=${rest#*,}
+      nkw=$(printf '%s' "$kw" | _kn_norm | sed -e 's/^ *//' -e 's/ *$//')
+      [ -n "$nkw" ] || continue
+      case "$nkw" in
+        *[!\ -~]*) case "$text" in *"$nkw"*) hit=yes; break ;; esac ;;   # non-ASCII: no word boundaries to honour
+        *)         case "$text" in *" $nkw "*) hit=yes; break ;; esac ;;
+      esac
+    done
+    [ "$hit" = yes ] && printf '%s\n' "$line"
+  done << EOF_KN
+$(knowledge_index)
+EOF_KN
+  return 0
+}
+
+# knowledge_add SLUG KEYWORDS SENTENCE [SOURCE] [BODY_FILE] — write the entry
+# espalier/knowledge/SLUG.md. KEYWORDS is a comma-separated list; SENTENCE
+# is the one line the index shows; SOURCE names the change that taught it
+# (`feat/2026-…`); BODY_FILE, when given, is the detail (the sentence stands
+# in when omitted). Prints the entry path, repo-relative. Refuses — exit 1,
+# nothing written — on a slug that is not kebab-case, an entry that already
+# exists, no keyword, or an empty sentence.
+knowledge_add() {
+  local slug="$1" kws="$2" sentence="$3" source="${4:-}" body="${5:-}" dir f
+  dir="$_DS_ROOT/espalier/knowledge"; f="$dir/$slug.md"
+  printf '%s' "$slug" | grep -qE '^[a-z0-9]+(-[a-z0-9]+)*$' || { echo "knowledge_add: slug must be kebab-case: '$slug'" >&2; return 1; }
+  [ "$slug" != readme ] || { echo "knowledge_add: 'readme' is reserved" >&2; return 1; }
+  [ ! -e "$f" ] || { echo "knowledge_add: espalier/knowledge/$slug.md already exists" >&2; return 1; }
+  kws=$(printf '%s' "$kws" | tr '\n\t' '  ' | tr -d '[]' | sed -e 's/[[:space:]]*,[[:space:]]*/, /g' -e 's/^[[:space:],]*//' -e 's/[[:space:],]*$//')
+  sentence=$(printf '%s' "$sentence" | tr '\n\t' '  ' | sed -e 's/[[:space:]][[:space:]]*/ /g' -e 's/^ //' -e 's/ $//')
+  [ -n "$kws" ] || { echo "knowledge_add: at least one keyword is required" >&2; return 1; }
+  [ -n "$sentence" ] || { echo "knowledge_add: the sentence is empty" >&2; return 1; }
+  [ -z "$body" ] || [ -f "$body" ] || { echo "knowledge_add: body file not found: $body" >&2; return 1; }
+  mkdir -p "$dir" || return 1
+  {
+    echo "---"
+    echo "keywords: $kws"
+    [ -n "$source" ] && echo "source: $(printf '%s' "$source" | tr '\n\t' '  ')"
+    echo "added: $(date -u +%Y-%m-%d)"
+    echo "---"
+    echo "# $sentence"
+    echo ""
+    if [ -n "$body" ]; then cat "$body"; else echo "$sentence"; fi
+  } > "$f" || return 1
+  printf 'espalier/knowledge/%s.md\n' "$slug"
+}
+
+# knowledge_candidates DIR — assemble DIR/log.md, the run's candidates for
+# espalier/knowledge: every `### Pitfalls` line the coder wrote (current
+# report and coding-log/), the `### Deviations` entries, the BLOCKED rows and
+# the ROUND FAIL rows of the Stage History. Copied, never authored; a section
+# with no source is one `none` line. Prints the path and one count line
+# (`knowledge candidates: N`). Nothing in log.md is knowledge until a human
+# accepts it at Stage 10.
+knowledge_candidates() {
+  local dir="$1" out pit dev blk rnd f n
+  out="$dir/log.md"
+  [ -d "$dir" ] || return 1
+  pit=$( { [ -f "$dir/coding-report.md" ] && cat "$dir/coding-report.md"
+           for f in "$dir"/coding-log/*.md; do [ -f "$f" ] && cat "$f"; done
+         } 2>/dev/null | awk '
+           /^###[ \t]+Pitfalls/ { insec = 1; next }
+           insec && /^#/        { insec = 0 }
+           insec && /^[ \t]*- / { print }' \
+         | sed 's/^[[:space:]]*//' | grep -vixE -- '- *(none|n/a)\.?' | awk '!seen[$0]++')
+  dev=$(deviations_list "$dir" 2>/dev/null)
+  blk=$(grep -E '^\| 3 \| BLOCKED [0-9]+ ' "$dir/pipeline-state.md" 2>/dev/null)
+  rnd=$(grep -E '^\| [0-9]+ \| ROUND [0-9]+ FAIL ' "$dir/pipeline-state.md" 2>/dev/null)
+  {
+    echo "# Log: $(basename "$dir")"
+    echo ""
+    echo "Candidates for \`espalier/knowledge/\`, assembled by \`knowledge_candidates\` — copied, not authored. Nothing here is knowledge until it is accepted at Stage 10."
+    echo ""
+    echo "## Pitfalls (the coder's \`### Pitfalls\` lines)"
+    if [ -n "$pit" ]; then printf '%s\n' "$pit"; else echo "none"; fi
+    echo ""
+    echo "## Deviations (the code vs the contract)"
+    if [ -n "$dev" ]; then printf '%s\n' "$dev"; else echo "none"; fi
+    echo ""
+    echo "## Blocked criteria (Stage History)"
+    if [ -n "$blk" ]; then printf '%s\n' "$blk"; else echo "none"; fi
+    echo ""
+    echo "## Review rounds that failed (Stage History)"
+    if [ -n "$rnd" ]; then printf '%s\n' "$rnd"; else echo "none"; fi
+  } > "$out" || return 1
+  n=$(printf '%s\n%s\n%s\n%s\n' "$pit" "$dev" "$blk" "$rnd" | grep -c .)
+  printf '%s\n' "$out"
+  echo "knowledge candidates: $n"
 }
 
 # --- v0.26 turn-economy helpers ----------------------------------------------

@@ -7,11 +7,38 @@
 
 ### Stage 1 and Stage 2 — loads
 
+**Knowledge recall — first, before the requirement is drafted.** What past
+changes learned is in `espalier/knowledge/`; read only what this request
+touches:
+
+```bash
+. espalier/hooks/drift-helpers.sh
+printf '%s\n' "{the requirement text}" | knowledge_match     # one line per entry whose keywords occur in the request
+knowledge_external                                            # `none`, or the project's own knowledge tool
+```
+
+Read each matched entry (`espalier/knowledge/{file}.md`). When
+`knowledge_external` is not `none`, also query that tool, read-only, with
+the request's key terms — `mcp:<server>` through that server's search
+tool, `skill:<name>` by invoking the skill, `dir:<path>` by grepping the
+directory — and skip it silently when the tool is not available in this
+session. Everything recalled is a LEAD, not a fact: verify it against the
+current code before it shapes a criterion, exactly as a wiki claim. Record
+what survived under `## Known Pitfalls` in `requirements.md` — one line
+each, citing `knowledge/{file}.md` (or the external source) and the
+`path:line` that confirms it; omit the section when nothing was recalled.
+`## Known Pitfalls` is part of the contract set.
+
 Stage 1: read `espalier/skills/espalier-requirements/SKILL.md` (it invokes
 `espalier-grill`) and write `requirements.md` — the contract sections; the
-grill's Q&A goes to `requirements-notes.md`. Stage 2: review it per
+grill's Q&A goes to `requirements-notes.md` — then `tasks.md`, the plan
+(espalier-requirements → Task Decomposition: dependency order, real paths,
+signatures, a done condition per task). Stage 2: review both per
 `espalier/skills/espalier-review/SKILL.md` (a heading outside the contract
-set is a P2 → `requirements-notes.md`). Then the gate below. Everything the
+set is a P2 → `requirements-notes.md`; in `tasks.md`, a task with no
+`Done when:`, a path that does not exist and is not marked `(new)`, an
+`After:` cycle, or an acceptance criterion no task serves is a P1). Then
+the gate below. Everything the
 grill reads lands in THIS context — the gate's session-boundary preference
 (step 3d) is what releases it.
 
@@ -33,9 +60,11 @@ sign-off on `requirements.md` before Stage 3.
      `approach:` entry is the grill saying talking could not settle it —
      offer `/espalier-map` in the same breath);
    - the one-line goal and the acceptance criteria;
-   - scope in / out, `## References` when present, and what the grill
-     resolved.
-   The mechanical part (task decomposition) is not read out.
+   - scope in / out, `## References` when present, `## Known Pitfalls`
+     when knowledge was recalled, and what the grill resolved;
+   - the plan — `tasks.md`, one line per task: its id, what it delivers,
+     what it comes after, its file count and its done condition. The human
+     approves the order of work together with the requirement.
 2. In the SAME turn as this prompt, write the context pack —
    `stages/3-coding.md` → "Stage 3 Entry: Context Pack" holds the format
    (read that section now; paths and facts only, approval-independent). Then
@@ -47,7 +76,8 @@ sign-off on `requirements.md` before Stage 3.
 
    Options:
      1. Approve — proceed to coding.
-     2. Edit    — tell me what to change; I revise requirements.md and re-ask.
+     2. Edit    — tell me what to change (the requirement or the task plan);
+                  I revise requirements.md / tasks.md and re-ask.
      3. Abort   — stop here; leave requirements.md as a draft (Status: ABORTED).
    ```
 
@@ -133,7 +163,8 @@ sign-off on `requirements.md` before Stage 3.
    BUILT offer is skipped — no line, every boundary continues.
 
 4. Advance to Stage 3 ONLY on **Approve**. On **Edit**, revise `requirements.md`
-   per the feedback, re-run the Stage 2 gate, and re-present this gate. On
+   and `tasks.md` per the feedback (a changed criterion changes its tasks),
+   re-run the Stage 2 gate, and re-present this gate. On
    **Abort**, write Status: ABORTED to pipeline-state.md and stop.
 
 5. **Stage boundary (read, never asked).** After **Approve** — the

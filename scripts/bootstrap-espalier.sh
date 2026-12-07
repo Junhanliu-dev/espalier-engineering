@@ -159,6 +159,20 @@ done
 
 # --- Helpers -----------------------------------------------------------------
 
+_write_knowledge_readme() {
+  cat > espalier/knowledge/README.md << 'KNREADME'
+# Knowledge
+
+What past changes taught that the code does not show: a pitfall, an implicit
+rule, why something is the way it is. One file per entry. Each entry opens
+with `keywords:` (the words a future request would use) and a one-sentence
+`# heading`. The pipeline matches the keywords against each new requirement
+(`knowledge_match`) and reads only the entries that match. `knowledge_index`
+prints the index, one line per entry; `knowledge_add` writes an entry. No
+index file is stored, so two changes adding entries at once never conflict.
+KNREADME
+}
+
 run() {
   if [ "$DRY_RUN" = "yes" ]; then
     echo "[dry-run] $*"
@@ -460,6 +474,10 @@ stage_mkdirs() {
   run "mkdir -p espalier/agents/modes"
   run "mkdir -p espalier/hooks"
   run "mkdir -p espalier/wiki"
+  # v0.32 knowledge store: the README is written once and never rewritten.
+  # Entries are one file each (knowledge_add); no index file is stored.
+  run "mkdir -p espalier/knowledge"
+  [ -f espalier/knowledge/README.md ] || run "_write_knowledge_readme"
   run "mkdir -p espalier/changes/_template"
   run "mkdir -p espalier/changes/feat"
   run "mkdir -p espalier/changes/fix"
@@ -1370,6 +1388,7 @@ stage_merge_decision() {
     # re-bootstrapped: triage stays OFF unless the user turns it on (the
     # migrate skill asks). Only a config written fresh below starts `on`.
     _append_config_key triage off
+    _append_config_key knowledge-external none
   else
     cat > espalier/.espalier-config << 'ESPALIERCFG'
 # Espalier pipeline tuning. Key-value, one per line: `<key>: <integer>`.
@@ -1402,6 +1421,12 @@ deploy-verify: off
 # lane or the full pipeline by reach (stages/triage.md); --quick / --full
 # force a lane. Off: every plain /espalier runs the full pipeline.
 triage: on
+
+# Knowledge (v0.32) — espalier/knowledge/ is recalled at Stage 1 and grows
+# only on a human yes at Stage 10. When the project ALSO keeps knowledge in
+# a tool of its own, name it here and the pipeline consults it too:
+# `mcp:<server>`, `skill:<name>` or `dir:<path>`. `none`: espalier/knowledge only.
+knowledge-external: none
 
 # /espalier-map anti-waterfall cap: max OPEN decision tickets per map before
 # charting must narrow the destination, split the map, or raise this value.
@@ -1698,11 +1723,11 @@ stage_validate() {
   # greenfield Pass 1 (espalier/.greenfield present) renders every
   # Phase-2-artifact check (5, 9, 15-16, 30-32, 34-36, 38-45) as a
   # pending-skip — count and numbering unchanged.
-  local TOTAL_CHECKS=64
+  local TOTAL_CHECKS=65
   if want_copilot; then
-    TOTAL_CHECKS=74
+    TOTAL_CHECKS=75
   elif want_codex; then
-    TOTAL_CHECKS=69
+    TOTAL_CHECKS=70
   fi
   log "Stage 11: validation ($TOTAL_CHECKS checks — R6; platforms: $PLATFORMS)"
   if [ "$DRY_RUN" = "yes" ]; then
@@ -2065,10 +2090,17 @@ stage_validate() {
   # user-owned, and off is a valid choice.
   run_check 74 "triage" 'for f in triage quick; do test -f "espalier/skills/espalier/stages/$f.md" && grep -qF "stages/$f.md" espalier/skills/espalier/SKILL.md && grep -qF "stages/$f.md" espalier/pipeline.md || exit 1; done' &
 
+  # 75 (v0.32 plan-knowledge): the task plan and the knowledge loop are
+  # wired — the helpers exist, the store exists, the requirements skill
+  # writes tasks.md, Stage 1 recalls, Stage 3 dispatches the plan, Stage 10
+  # offers. All pure copies plus one bootstrap-made directory — present from
+  # greenfield Pass 1. `knowledge-external:` is user-owned and not checked.
+  run_check 75 "plan-knowledge" 'for fn in knowledge_external knowledge_index knowledge_match knowledge_add knowledge_candidates; do grep -q "^$fn()" espalier/hooks/drift-helpers.sh || exit 1; done; test -d espalier/knowledge && grep -qF "tasks.md" espalier/skills/espalier-requirements/SKILL.md && grep -qF "knowledge_match" espalier/skills/espalier/stages/1-2-requirements.md && grep -qF "tasks.md" espalier/skills/espalier/stages/3-coding.md && grep -qF "knowledge_candidates" espalier/skills/espalier/stages/7-10-delivery.md && grep -qF "espalier/knowledge" espalier/hooks/espalier-pr.sh' &
+
   wait
 
   # Emit deterministic order: 1-24 (sorted), then #25 (serial — its tier table
-  # must reach stdout, which the run_check harness discards), then 26-74.
+  # must reach stdout, which the run_check harness discards), then 26-75.
   cat "$tmpdir"/0? "$tmpdir"/1? "$tmpdir"/2[0-4] 2>/dev/null
   run_check_25 || echo "fail" > "$tmpdir/25.fail"
   cat "$tmpdir"/2[6-9] "$tmpdir"/3? "$tmpdir"/4[0-9] "$tmpdir"/5[0-9] "$tmpdir"/6[0-9] "$tmpdir"/7[0-9] 2>/dev/null

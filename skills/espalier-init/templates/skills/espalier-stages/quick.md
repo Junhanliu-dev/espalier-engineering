@@ -56,8 +56,13 @@ Session-boundary stops are not offered — the run is one session by design.
 
 #### Stage 1 — the brief
 
-Write `requirements.md` yourself, from the request and the files triage
-already located. No grill, no notes file, no question. The contract
+Run the knowledge recall of `stages/1-2-requirements.md` first
+(`knowledge_match` on the request; matched entries are leads to verify and
+go on the context pack's `- Knowledge:` line). Then write `requirements.md`
+yourself, from the request and the files triage already located. No grill,
+no notes file, no `tasks.md` — the brief is the one task, the context
+pack's `- Tasks:` line reads `none`, and the coder's `TASK:` is the
+requirement itself. No question. The contract
 headings, each as short as the change:
 
 ```markdown

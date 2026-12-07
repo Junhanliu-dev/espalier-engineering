@@ -2,13 +2,53 @@
 
 ## 0.32.0 — 2026-12-07
 
-Minor: **triage and the quick lane.** A plain `/espalier <requirement>` now
-picks its own lane: a new record-only quick lane for a small change, the
-full pipeline for everything else. The full pipeline, `--simple` and
-`/espalier-fix` are unchanged — every gate, rubric, verdict sentinel, round
-cap and escalation path is as in v0.31.0. What is new is a lane that skips
-the work BEFORE the code, and a router that chooses it, only with
-`triage: on`.
+Minor: **triage, the quick lane, the task plan and knowledge.** A plain
+`/espalier <requirement>` now picks its own lane: a new record-only quick
+lane for a small change, the full pipeline for everything else. The full
+pipeline gains a task plan the human approves (`tasks.md`) and a knowledge
+store that is recalled at Stage 1 and grows at Stage 10. `--simple` and
+`/espalier-fix` are unchanged, and in the full pipeline every gate, rubric,
+verdict sentinel, round cap and escalation path is as in v0.31.0.
+
+- **The task plan** (`tasks.md`, full pipeline). Stage 1 writes it after
+  the grill, beside `requirements.md`: tasks in dependency order (`After:`),
+  each with its real file paths, the signatures it adds or changes, one
+  checkable `Done when:` and the criteria it serves.
+  - **Reviewed and approved.** Stage 2 reviews it (no done condition, a
+    path that does not exist, an `After:` cycle or an unserved criterion is
+    a P1) and the Requirements Approval Gate shows it, one line per task.
+    The human approves the order of work with the requirement.
+  - **Dispatched as written.** Stage 3 runs one coder per task, in waves:
+    a task starts only when the tasks it comes after are done; tasks in one
+    wave with disjoint files still run in parallel. One commit per task,
+    ticked in `tasks.md` with its sha. The panel still reviews the combined
+    diff once.
+  - A run approved before v0.32 has no `tasks.md` and dispatches as before.
+- **Knowledge** (`espalier/knowledge/`). What a change taught that the code
+  does not show — a pitfall, an implicit rule, why something is the way it
+  is. One file per entry: trigger keywords, one sentence, the detail.
+  - **Recalled** at Stage 1, before the requirement is drafted:
+    `knowledge_match` returns the entries whose keywords occur in the
+    request (whole word or phrase; nothing else is read). Each is a lead to
+    verify against the code; what survives is recorded under
+    `## Known Pitfalls` and listed on the coder's context pack. The quick
+    lane recalls too.
+  - **Offered** at Stage 10: each coder reports `### Pitfalls`;
+    `knowledge_candidates` copies them, the deviations, the blocked
+    criteria and the failed review rounds into `log.md`; the orchestrator
+    drafts entries and the human keeps all, some or none. Nothing is
+    written without that answer (`knowledge_add`), and nothing on an
+    unattended run.
+  - **No stored index.** `knowledge_index` computes the index from the
+    entry files, so two changes that each add an entry never conflict. The
+    entries ride the espalier PR.
+  - **The project's own knowledge tool.** After bootstrap, `/espalier-init`
+    looks for a memory / notes / docs MCP server, a recall skill or a
+    decision-record directory the project already uses and asks whether
+    the pipeline should consult it. `knowledge-external:` in
+    `.espalier-config` (`mcp:<server>` · `skill:<name>` · `dir:<path>`,
+    default `none`) makes Stage 1 query it read-only and Stage 10 offer to
+    store kept entries there.
 
 - **The quick lane** (`stages/quick.md`, `- Mode: quick`). For a change too
   small to be worth a written spec: make it, prove it, review it once,
@@ -64,13 +104,18 @@ the work BEFORE the code, and a router that chooses it, only with
   human decision in a quick run is where to push, at Stage 7. Fresh installs
   get `triage: on`.
 - **Migration #43** (`scripts/migrate-v0.31.0-to-v0.32.0.sh`). Pure-copy
-  refresh of `pipeline.md`, the espalier router and `drift-helpers.sh`, plus
-  the new `stages/triage.md` and `stages/quick.md`. The config key is
-  appended `triage: off` — an existing install behaves exactly as before,
+  refresh of `pipeline.md`, the espalier router, stages 1–2 / 3 / 7–10, the
+  espalier-requirements SKILL, `drift-helpers.sh` and `espalier-pr.sh`, plus
+  the new `stages/triage.md` and `stages/quick.md`; creates
+  `espalier/knowledge/` and appends `knowledge-external: none`. The task
+  plan and knowledge are on after migration (no key gates them). The config
+  key is appended `triage: off` — an existing install behaves exactly as before,
   and a re-bootstrap over an existing config does the same — and
   `/espalier-migrate` then asks whether to turn it on.
-- **Validation:** one new check, 74 `triage` (both stage files, and the
-  router and pipeline naming them). Totals 64 / 69 / 74.
+- **Validation:** two new checks — 74 `triage` (both stage files, and the
+  router and pipeline naming them) and 75 `plan-knowledge` (the knowledge
+  helpers, the store, `tasks.md` and the recall / offer calls wired).
+  Totals 65 / 70 / 75.
 - **Eval:** `eval/triage/` — fixtures against a mock project for both the
   pre-Stage-0 estimate and the post-coding reach check, scored by string
   compare on the routed lane (no LLM judge). Gates: zero sensitive fixtures

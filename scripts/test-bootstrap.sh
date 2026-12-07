@@ -36,9 +36,9 @@ PLUGIN_DIR="$(cd "$SCRIPT_DIR/../skills/espalier-init" && pwd)"
 # Validation check totals per platform set. Bump these THREE lines when a
 # release adds checks — every total below derives from them (the hardcoded
 # totals were missed on two releases in a row).
-N_CLAUDE=64   # --platforms=claude (default)
-N_CODEX=69    # claude + codex
-N_ALL=74      # claude + codex + copilot
+N_CLAUDE=65   # --platforms=claude (default)
+N_CODEX=70    # claude + codex
+N_ALL=75      # claude + codex + copilot
 PASS=0
 FAIL=0
 FAILED_TESTS=()
@@ -2064,7 +2064,7 @@ assert "35c espalier + fix SKILLs: sentinel detector, CONTINUATION, report_archi
    && ! grep -q 'Read espalier/agents/harness-security.md and follow' '$TPL35/skills/espalier-audit.md'"
 assert "35d no hard budget: ≤ 5 files gone from espalier-requirements (sizing paragraph + contract/notes in), ≤ 8 read budget gone from espalier-grill / espalier-map; notes readers in ask + simplify; testing SKILL contract file" \
   "! grep -qF '≤ 5 files' '$TPL35/skills/espalier-requirements.md' \
-   && grep -qF 'Size each sub-task as one coder' '$TPL35/skills/espalier-requirements.md' \
+   && grep -qF 'One task is one coder'\"'\"'s bounded work' '$TPL35/skills/espalier-requirements.md' \
    && grep -qF 'Contract and notes' '$TPL35/skills/espalier-requirements.md' \
    && ! grep -qF '≤ 8' '$TPL35/skills/espalier-grill.md' \
    && grep -qF 'there is no' '$TPL35/skills/espalier-grill.md' \
@@ -2074,7 +2074,7 @@ assert "35d no hard budget: ≤ 5 files gone from espalier-requirements (sizing 
    && grep -qF 'requirements-notes.md' '$TPL35/skills/espalier-ask.md' \
    && grep -qF 'requirements-notes.md' '$TPL35/skills/espalier-simplify.md' \
    && grep -qF 'security-contract.md' '$TPL35/skills/espalier-testing.md' \
-   && esp_all '$TPL35' | grep -qF 'Size each sub-task as one coder'"
+   && esp_all '$TPL35' | grep -qF 'one coder spawn per'"
 assert "35e rules track + measurement: Writing Contract (scout-prompts + checklist mirror), not_precedent array, NOT PRECEDENT anchor, Removed rules (prune), contract drift (doctor + both pre-flights), agent.md row, pipeline.md, stats sections + resumed HUMAN marker, maprun fallback labels + literal regex, helpers defined" \
   "grep -qF '## Writing Contract' '$TPL35/scout-prompts.md' \
    && grep -qF 'not_precedent' '$TPL35/scout-prompts.md' \
@@ -2347,7 +2347,7 @@ assert "35r commit discipline: coder section + report line + no-git-under-dispat
    && grep -qF '3. Commit the finished units (Commit Discipline)' '$TPL35/agents/harness-coder.md' \
    && grep -qF 'never \`git add -A\`' '$TPL35/agents/harness-coder.md' \
    && grep -qF -- '- \`commits:\` a commit that bundles unrelated seams' '$TPL35/agents/harness-reviewer.md' \
-   && grep -qF 'COMMITS: commit each bounded unit at a clean point' '$TPL35/skills/espalier-stages/3-coding.md' \
+   && grep -qF 'COMMITS: this task is ONE commit' '$TPL35/skills/espalier-stages/3-coding.md' \
    && grep -qF 'do NOT run git' '$TPL35/skills/espalier-stages/3-coding.md' \
    && grep -qF 'commit each part'\"'\"'s files as ONE commit' '$TPL35/skills/espalier-stages/3-coding.md' \
    && grep -qF 'never amend a commit this' '$TPL35/skills/espalier-stages/4-panel.md' \
@@ -4000,7 +4000,17 @@ assert "43b fresh install: stages/triage.md / quick.md / the router / pipeline.m
    && cmp -s '$HTPL43/drift-helpers.sh' '$TMP/espalier/hooks/drift-helpers.sh' \
    && [ \"\$(grep -c '^triage: on$' '$TMP/espalier/.espalier-config')\" -eq 1 ] && [ \"\$(grep -c '^triage:' '$TMP/espalier/.espalier-config')\" -eq 1 ] && [ '$OPT43' = on ] \
    && echo \"\$M43_OUT\" | grep -qF '[74/$N_CLAUDE] OK   triage' && echo \"\$M43_OUT\" | grep -q 'Validation: $N_CLAUDE/$N_CLAUDE passed'"
+KX43=$( cd "$TMP" && . espalier/hooks/drift-helpers.sh && knowledge_external )
+assert "43b2 fresh install: espalier/knowledge/README.md written, no entry (knowledge_index empty), 'knowledge-external: none' once (knowledge_external none), check 75 OK; espalier-pr.sh and the requirements SKILL are byte copies" \
+  "grep -qx '# Knowledge' '$TMP/espalier/knowledge/README.md' && [ -z \"\$(cd '$TMP' && . espalier/hooks/drift-helpers.sh && knowledge_index)\" ] \
+   && [ \"\$(grep -c '^knowledge-external: none$' '$TMP/espalier/.espalier-config')\" -eq 1 ] && [ '$KX43' = none ] \
+   && echo \"\$M43_OUT\" | grep -qF '[75/$N_CLAUDE] OK   plan-knowledge' \
+   && cmp -s '$HTPL43/espalier-pr.sh' '$TMP/espalier/hooks/espalier-pr.sh' && cmp -s '$TPL43/skills/espalier-requirements.md' '$TMP/espalier/skills/espalier-requirements/SKILL.md'"
+( cd "$TMP" && . espalier/hooks/drift-helpers.sh && knowledge_add keep-me "refund" "An entry the project wrote" >/dev/null )
 M43_ALL=$( cd "$TMP" && bash "$BOOTSTRAP" --lang=typescript --merge-decision=ask-later --plugin-dir="$PLUGIN_DIR" --platforms=claude,codex,copilot --yes --force 2>&1 )
+assert "43c2 re-bootstrap leaves the knowledge store alone: the project's entry survives and still matches, the key still once" \
+  "( cd '$TMP' && . espalier/hooks/drift-helpers.sh && echo 'issue a refund' | knowledge_match | grep -qF '→ keep-me.md' ) && [ -f '$TMP/espalier/knowledge/keep-me.md' ] && [ \"\$(grep -c '^knowledge-external:' '$TMP/espalier/.espalier-config')\" -eq 1 ] \
+   && echo \"\$M43_ALL\" | grep -qF '[75/$N_ALL] OK   plan-knowledge'"
 assert "43c re-run with all platforms: total $N_ALL, the key still once (a re-bootstrap appends nothing twice)" \
   "echo \"\$M43_ALL\" | grep -q 'Validation: $N_ALL/$N_ALL passed' && echo \"\$M43_ALL\" | grep -qF '[74/$N_ALL] OK   triage' \
    && [ \"\$(grep -c '^triage:' '$TMP/espalier/.espalier-config')\" -eq 1 ]"
@@ -4024,6 +4034,15 @@ V43_NOROUTE=$( cd "$TMP" && bash "$BOOTSTRAP" --validate-only --plugin-dir="$PLU
 assert "43e check 74: OK with the key off (user-owned, not checked); FAIL without stages/triage.md; FAIL without stages/quick.md; FAIL when the router does not name stages/quick.md" \
   "echo \"\$V43_OFF\" | grep -qF '[74/$N_ALL] OK   triage' && echo \"\$V43_NOTRIAGE\" | grep -qF '[74/$N_ALL] FAIL triage' \
    && echo \"\$V43_NOQUICK\" | grep -qF '[74/$N_ALL] FAIL triage' && echo \"\$V43_NOROUTE\" | grep -qF '[74/$N_ALL] FAIL triage'"
+# 43e2: check 75 fails closed without the store, and without a helper.
+mv "$TMP/espalier/knowledge" "$TMP/kn43"
+V43_NOIDX=$( cd "$TMP" && bash "$BOOTSTRAP" --validate-only --plugin-dir="$PLUGIN_DIR" 2>&1 )
+mv "$TMP/kn43" "$TMP/espalier/knowledge"
+V43_IDX=$( cd "$TMP" && bash "$BOOTSTRAP" --validate-only --plugin-dir="$PLUGIN_DIR" 2>&1 )
+sed 's/^knowledge_add()/knowledge_addx()/' "$TMP/espalier/hooks/drift-helpers.sh" > "$TMP/dh43.tmp" && mv "$TMP/dh43.tmp" "$TMP/espalier/hooks/drift-helpers.sh"
+V43_NOFN=$( cd "$TMP" && bash "$BOOTSTRAP" --validate-only --plugin-dir="$PLUGIN_DIR" 2>&1 )
+assert "43e2 check 75: OK on the install; FAIL without espalier/knowledge/; FAIL when drift-helpers.sh lacks knowledge_add" \
+  "echo \"\$V43_IDX\" | grep -qF '[75/$N_ALL] OK   plan-knowledge' && echo \"\$V43_NOIDX\" | grep -qF '[75/$N_ALL] FAIL plan-knowledge' && echo \"\$V43_NOFN\" | grep -qF '[75/$N_ALL] FAIL plan-knowledge'"
 [ "$KEEP" != "yes" ] && rm -rf "$TMP"
 
 # 43f-l: migration v0.31.0 → v0.32.0 on a REAL v0.31.0 install — every file
@@ -4036,7 +4055,12 @@ for ref in v0.31.0 3b68061; do
 done
 PURE43="templates/pipeline.md:espalier/pipeline.md
 templates/skills/espalier.md:espalier/skills/espalier/SKILL.md
-hook-templates/drift-helpers.sh:espalier/hooks/drift-helpers.sh"
+hook-templates/drift-helpers.sh:espalier/hooks/drift-helpers.sh
+hook-templates/espalier-pr.sh:espalier/hooks/espalier-pr.sh
+templates/skills/espalier-requirements.md:espalier/skills/espalier-requirements/SKILL.md
+templates/skills/espalier-stages/1-2-requirements.md:espalier/skills/espalier/stages/1-2-requirements.md
+templates/skills/espalier-stages/3-coding.md:espalier/skills/espalier/stages/3-coding.md
+templates/skills/espalier-stages/7-10-delivery.md:espalier/skills/espalier/stages/7-10-delivery.md"
 seed_v0310_install() {  # DIR — a v0.31.0-shaped install (fresh bootstrap, then the v0.31.0 files over it)
   local dir="$1" pair
   show43() { git -C "$SCRIPT_DIR/.." show "${V0310_REF43}:skills/espalier-init/$1"; }
@@ -4046,7 +4070,8 @@ seed_v0310_install() {  # DIR — a v0.31.0-shaped install (fresh bootstrap, the
     show43 "${pair%%:*}" > "$dir/${pair##*:}"
   done
   rm -f "$dir/espalier/skills/espalier/stages/triage.md" "$dir/espalier/skills/espalier/stages/quick.md"
-  grep -vE '^triage:|Lane triage \(v0\.32\)|^# lane or the full pipeline by reach|^# force a lane\. Off:' "$dir/espalier/.espalier-config" > "$dir/cfg43.tmp" && mv "$dir/cfg43.tmp" "$dir/espalier/.espalier-config"
+  rm -rf "$dir/espalier/knowledge"
+  grep -vE '^triage:|Lane triage \(v0\.32\)|^# lane or the full pipeline by reach|^# force a lane\. Off:|^knowledge-external:|^# Knowledge \(v0\.32\)|^# only on a human yes at Stage 10|^# a tool of its own, name it here|^# `mcp:<server>`' "$dir/espalier/.espalier-config" > "$dir/cfg43.tmp" && mv "$dir/cfg43.tmp" "$dir/espalier/.espalier-config"
   ( cd "$dir" && git add -A >/dev/null && gitq commit -qm v0310 >/dev/null )
 }
 if [ -z "$V0310_REF43" ]; then
@@ -4078,6 +4103,14 @@ else
      && [ -f '$TMP/espalier/skills/espalier/SKILL.md.pre-v0.32.bak' ] && [ ! -e '$TMP/espalier/skills/espalier/stages/simple.md.pre-v0.32.bak' ] \
      && [ ! -e '$TMP/espalier/skills/espalier/stages/triage.md.pre-v0.32.bak' ] && [ ! -e '$TMP/espalier/skills/espalier/stages/quick.md.pre-v0.32.bak' ] \
      && ! grep -qF 'v0.32.0-' '$TMP/espalier/.migrations-skipped' 2>/dev/null"
+  KX43M=$( cd "$TMP" && . espalier/hooks/drift-helpers.sh && knowledge_external )
+  assert "43g2 the migrated install has the knowledge store: README.md, 'knowledge-external: none' once under one comment block (knowledge_external none), a backup for each of the five further replaced files, check 75 OK" \
+    "grep -qx '# Knowledge' '$TMP/espalier/knowledge/README.md' && [ \"\$(grep -c '^knowledge-external: none$' '$TMP/espalier/.espalier-config')\" -eq 1 ] \
+     && [ \"\$(grep -c 'Knowledge (v0.32)' '$TMP/espalier/.espalier-config')\" -eq 1 ] && [ '$KX43M' = none ] \
+     && [ -f '$TMP/espalier/hooks/espalier-pr.sh.pre-v0.32.bak' ] && [ -f '$TMP/espalier/skills/espalier-requirements/SKILL.md.pre-v0.32.bak' ] \
+     && [ -f '$TMP/espalier/skills/espalier/stages/1-2-requirements.md.pre-v0.32.bak' ] && [ -f '$TMP/espalier/skills/espalier/stages/3-coding.md.pre-v0.32.bak' ] \
+     && [ -f '$TMP/espalier/skills/espalier/stages/7-10-delivery.md.pre-v0.32.bak' ] && [ -x '$TMP/espalier/hooks/espalier-pr.sh' ] \
+     && ( cd '$TMP' && bash '$BOOTSTRAP' --validate-only --plugin-dir='$PLUGIN_DIR' 2>&1 | grep -qF '[75/$N_CLAUDE] OK   plan-knowledge' )"
   OPT43M=$( cd "$TMP" && . espalier/hooks/drift-helpers.sh && stage_opt triage )
   assert "43h config: the key appended 'off' exactly once under one comment block (stage_opt off), every earlier key still there" \
     "[ \"\$(grep -c '^triage: off$' '$TMP/espalier/.espalier-config')\" -eq 1 ] && [ \"\$(grep -c '^triage:' '$TMP/espalier/.espalier-config')\" -eq 1 ] \

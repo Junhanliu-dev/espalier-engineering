@@ -17,12 +17,14 @@ re-asking; on **Abort** it is harmless dead weight:
 ```markdown
 # Context Pack: {slug}
 - Requirement: espalier/changes/{type}/{slug}/requirements.md
-- Layers touched: {layer list, from the task decomposition}
+- Tasks: espalier/changes/{type}/{slug}/tasks.md  (the approved plan — order, files, signatures, done conditions; `none` on a quick run)
+- Layers touched: {layer list, from tasks.md}
 - Layer specs: espalier/skills/espalier-coding/specs/{layer}.md  (one line per touched layer)
 - Rules: espalier/rules/coding-standards.md · engineering-structure.md · security-standards.md · production-standards.md
 - Reference files: {1-2 existing files per touched layer that exemplify its conventions}
 - Facts established: {verified facts a spawn must not re-derive, one per line, each with `path:line` — or "none"}
 - References: {requirements.md `## References` entries — path and what to take from it, one per line; or "none"} — the requester's model for this change, read before the reference files
+- Knowledge: {`espalier/knowledge/{file}.md` for every entry recalled at Stage 1, one per line with its index sentence; or "none"} — what an earlier change learned here; a lead to verify against the code, as with Scoped docs
 - Grep-only: {`grep_only_files` output — path (size), one per line; or "none"} — searched, never Read; grep for the symbol
 - Scoped docs: {`scoped_docs <reference files>` output — nearest last; or "none"} — workspace docs on the path from each reference file up to the repo root (root instruction file excluded — always loaded). Grep each for the files you touch; Read the matching sections (offset/limit). A claim there is a trap, an invariant, a deliberate stub, or a rejected alternative: verify it against the code before relying on it, as with the pack.
 - Verify: `. espalier/hooks/drift-helpers.sh && exit_gate espalier/changes/{type}/{slug} {test files}` — one call, the gate's own commands (build ∥ typecheck ∥ lint, then the tests named)
@@ -56,19 +58,28 @@ the pack is an accelerator, never a gate.
 
 ### Parallel Sub-Tasks (Stage 3)
 
-Size each sub-task as one coder's bounded work — one seam: a schema list
-with its hooks and tests; one screen with its hook and its GraphQL
-documents; one resolver with its abuse tests. The test of a good size is
-that a coder starting fresh finishes it with its instructions still at
-full strength. When unsure, split: a second spawn costs one context-pack
-read; a spawn that runs past its attention costs a review round. Test
-writing splits the same way at Stage 3 — one spawn per test-file group.
-The contract phase stays one spawn; a contract too large for one spawn
-hands off (harness-coder.md → Handoff). Splitting changes DISPATCH only:
-the panel still reviews the COMBINED diff once.
+The sub-tasks ARE the tasks of the approved `tasks.md` — one coder spawn per
+task, never re-derived here (sizing rules: espalier-requirements → Task
+Decomposition). A second spawn costs one context-pack read; a spawn that
+runs past its attention costs a review round. The contract phase stays one
+spawn; a contract too large for one spawn hands off (harness-coder.md →
+Handoff). Splitting changes DISPATCH only: the panel still reviews the
+COMBINED diff once.
 
-When the task decomposition yields several sub-tasks, compare their planned
-file sets. Sub-tasks are PARALLEL-SAFE only when the sets are pairwise
+No `tasks.md` in the change folder (a run approved before v0.32, a quick
+run): the requirement is the one task — or, when `requirements.md` still
+carries an inline Task Decomposition list, its sub-tasks in the order
+written.
+
+**Order.** A task is READY when every task its `After:` names is done
+(its files committed, its done condition met). Dispatch in waves: all
+ready tasks, then the tasks they unblocked, until none remain. A task
+whose `After:` is not done is never dispatched early, however disjoint its
+files. Tick each finished task in `tasks.md` (`## T2 — … ✓ {sha}`) in the
+same bash that records its commit — a resumed session reads the ticks.
+
+Within one wave, compare the ready tasks' planned file sets (their `Files:`
+lines). Sub-tasks are PARALLEL-SAFE only when the sets are pairwise
 disjoint — counting any shared module both would edit (barrel files, route
 tables, migration indexes, shared fixtures are overlap — and each
 sub-task's planned TEST files count too: shared test fixtures, helpers, or
@@ -123,7 +134,12 @@ Agent tool:
     first; it names the layers/specs/rules/reference files (paths and facts
     only — verify against current code).
     REQUIREMENT: {paste requirement from Stage 1 output}
-    TASK: {specific sub-task from decomposition}
+    TASK: {the task's whole block from tasks.md — id, Files, Signatures,
+    Done when, Criteria} — build THIS task only; its `Done when:` is your
+    finish line, and its `Files:` / `Signatures:` are the plan you were
+    approved to build (a departure is a Deviation — log it, never widen
+    silently). Report `- Task: T{n} — done: {the evidence the done
+    condition asks for}`.
     {On a continuation after a handoff add:}
     CONTINUATION: espalier/changes/{type}/{slug}/coding-log/NN-handoff-{n}.md
     — read its ## Handoff first; its Facts are verified (cite them, do not
@@ -145,11 +161,18 @@ Agent tool:
     /espalier-simplify; apply "Simplification Changes: Retire the Whole
     Obligation" and report a "### Retired Surface" block.
 
-    COMMITS: commit each bounded unit at a clean point per your Commit
-    Discipline — one seam per commit, message per
-    espalier/rules/development-process.md → Commit Conventions, body cites
-    {type}/{slug}; stage by path, never espalier/. List them under
-    "- Commits:" in the report.
+    COMMITS: this task is ONE commit, made when its done condition holds —
+    message per espalier/rules/development-process.md → Commit Conventions,
+    body cites {type}/{slug} T{n}; stage by path, never espalier/. (A task
+    that genuinely needs a second commit — a mechanical rename before the
+    change — says why in the report.) List them under "- Commits:". Under
+    PARALLEL DISPATCH you run no git: the one commit is the message you
+    put under "- Commit:", made by the orchestrator after the wave.
+    PITFALLS: under "### Pitfalls" in your report, one line per trap you
+    hit or implicit rule you had to discover to finish this task —
+    `path:line — what a newcomer would get wrong here` — or the single
+    line `- none`. Facts about the code, not a diary: these are offered to
+    the human as knowledge for the next change.
 
     When done, write your coding report to:
     espalier/changes/{type}/{slug}/coding-report.md
