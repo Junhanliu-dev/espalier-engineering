@@ -124,6 +124,15 @@ verdict sentinel, round cap and escalation path is as in v0.31.0.
   read `$(N)` and shell positionals `${N}` in the espalier, espalier-fix,
   espalier-prune and espalier-ask SKILLs and in `/espalier-migrate`.
   Predates this release; migration #43 refreshes the four.
+- **The grill runs in the triage step.** A plain `/espalier` now asks its
+  questions first and sizes the answered requirement second. A small
+  request that was only unclear ("make the message friendlier") can take
+  the quick lane once the wording is given; one left with an unanswered
+  question, or one that needed a full-tier grill, takes the full pipeline.
+  The answers are written to the change folder as Stage 1's first act and
+  nobody is asked twice. `--quick` still skips triage and therefore the
+  grill; `--no-grill` skips the questions in both places.
+
 - **The human stays in the loop during coding, not only before and after
   it.**
   - **Step-by-step approval.** When the plan has two or more tasks, the

@@ -28,7 +28,9 @@ route into it rather than through it:
   convention or drift write, no sweep, no push, no PR. Procedure:
   `espalier/skills/espalier/stages/simple.md`.
 - The quick lane and triage (v0.32 — `/espalier` only) — a MODE, not a
-  lane: Stage 1 is a brief the orchestrator writes (no grill), Stage 2 and
+  lane: the triage step grills the requirement, then sizes it; Stage 1 is
+  a brief the orchestrator writes from that grill's record (no second
+  grill; `--quick` skips triage and so the grill), Stage 2 and
   the Requirements Approval Gate do not run, Stage 4 is the reviewer alone,
   Stages 5/6 are SKIPPED rows, and Stages 7–10 run as below — the change is
   recorded in `espalier/changes/{type}/{slug}/`, the wiki swept, the code

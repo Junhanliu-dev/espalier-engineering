@@ -72,6 +72,10 @@ Do not ask the escalation question; there is no human and no disk."
     task="A plain '/espalier <requirement>' was invoked with the requirement below. None of the
 'When triage does not run' conditions hold: no flag, no resumable run, the session is
 interactive, 'triage: on' is set, and no FILED skeleton matches.
+The grill of the triage step has NO human to ask in this eval: a question it would have to
+put to the requester stays unanswered and is an 'open:' line with a default (so Fit fails);
+a requirement whose criteria can be written from its own words is 'SKIPPED: crisp'. Do not
+print the grill record.
 Run 'The estimate' and output EXACTLY ONE line and nothing else — the 'triage: quick — …'
 or 'triage: full — …' line the procedure specifies."
   fi

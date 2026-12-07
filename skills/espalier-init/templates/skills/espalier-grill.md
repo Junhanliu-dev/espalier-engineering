@@ -17,7 +17,9 @@ a convention in `espalier/rules/` or re-implements what `espalier/wiki/` documen
 known to the repo, unknown to the requester. Step 1.5 cross-references the input against
 the project map and turns that collision into a question before any code is written.
 
-Grill is invoked BY Stage 1 of `/espalier` and `/espalier-fix`, and by
+Grill is invoked BY the triage step of `/espalier` (a plain invocation —
+`stages/triage.md`), by Stage 1 of `/espalier` when triage did not run and
+of `/espalier-fix`, and by
 `/espalier-map` when resolving a grilling ticket. It is not a slash command and
 is never called directly by the user.
 
@@ -30,7 +32,7 @@ is never called directly by the user.
 | | `decision` (from `/espalier-map`) — settles an open decision ticket |
 | | `score` (from `/espalier-map` handoff) — Step 1 signal count only; no interrogation, no writes |
 | `input_text` | the requirement, bug description, or ticket question (+ map context) |
-| `reqs_path` | path to the change's `requirements.md` (spec/diagnosis) or the ticket file (decision) |
+| `reqs_path` | path to the change's `requirements.md` (spec/diagnosis) or the ticket file (decision); `pending` when `/espalier`'s triage step runs the grill before the change folder exists (Step 3 → Deferred write) |
 | `familiarity` | optional — `low` when the requester SAID this area is new to them ("I don't know the auth module", "never touched this"); otherwise unset. Never inferred. |
 
 ### Decision-mode deltas (`mode=decision`)
@@ -314,6 +316,18 @@ brief`, verbatim — the contract file carries decisions, not explanations.
 
 Every grilled decision must land as a verifiable line. Never leave a resolution only
 in the conversation.
+
+**Deferred write (`reqs_path: pending`).** `/espalier`'s triage step grills
+before the change folder exists. There Steps 0–2 run as written and Step 3
+is deferred, not skipped: return the verdict with a record — `decided:`
+(one line per resolved decision, worded as the criterion or scope line it
+becomes), `asked:` (each question and answer), `open:` (each unanswered
+question with its conservative default), `convention notes:` — printed
+verbatim, and Stage 1 writes it into `requirements.md` /
+`requirements-notes.md` exactly as the table above places each line, as its
+first act. The coverage guard below runs against the record. This is the
+one case a decision is held, and only until the folder exists in the same
+session.
 
 **Coverage guard (before returning `GRILLED`).** Re-read the Step 1 signal list. Every
 signal you counted must now appear in `requirements.md` as a resolved criterion, a

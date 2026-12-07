@@ -1422,7 +1422,9 @@ elif [ -d "espalier" ]; then
      || ! grep -q '^change_branch()' espalier/hooks/drift-helpers.sh 2>/dev/null \
      || ! grep -qF 'retired by close' espalier/hooks/espalier-pr.sh 2>/dev/null \
      || ! grep -qF 'Task-Pace: step | all' espalier/skills/espalier/stages/1-2-requirements.md 2>/dev/null \
-     || ! grep -qF 'PLAN GAP: the task block' espalier/skills/espalier/stages/3-coding.md 2>/dev/null; then
+     || ! grep -qF 'PLAN GAP: the task block' espalier/skills/espalier/stages/3-coding.md 2>/dev/null \
+     || ! grep -qF '### The grill (first' espalier/skills/espalier/stages/triage.md 2>/dev/null \
+     || ! grep -qF 'reqs_path: pending' espalier/skills/espalier-grill/SKILL.md 2>/dev/null; then
     NEEDS_V0320_PATCH=yes
   fi
 fi

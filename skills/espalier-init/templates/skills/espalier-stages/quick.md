@@ -10,8 +10,11 @@ The quick lane is for a change too small to be worth a written spec: the
 pipeline makes the change, proves it, has it reviewed once, and RECORDS it —
 a brief requirement, the files changed, the test results — in the same
 `espalier/changes/{type}/{slug}/` folder a full run uses, then sweeps the
-wiki and opens the same two pull requests. What it drops is everything that
-happens BEFORE the code: the grill, the spec review, the approval gate. It
+wiki and opens the same two pull requests. What it drops is the paperwork
+BEFORE the code: the spec review and the approval gate. The questions are
+not dropped — the triage step grilled the requirement before it picked
+this lane (`stages/triage.md` → The grill); only a `--quick` run, which
+skips triage, is ungrilled. It
 also runs without the security auditor and the contract phase, which is why
 triage keeps every risk-axis value and every change to what a critical
 path does out of it.
@@ -43,7 +46,7 @@ case: a quick run is an ordinary change folder and resumes at its
 | Stage | Quick lane |
 |-------|------------|
 | 0 pre-flight | Runs as written. A critical / expired row still prompts. Non-critical signals are printed and recorded to `espalier/.drift-report.md` only — there is no approval gate to carry the maintenance question. |
-| 1 requirement | The BRIEF — see below. No grill (`| 1 | PASSED | {ts} | quick: brief, no grill |`). |
+| 1 requirement | The BRIEF — see below, written from the triage step's grill record (`| 1 | PASSED | {ts} | quick: brief; {grill verdict} |`; under `--quick`: `quick: brief, no grill`). |
 | 2 spec review | Row only: `| 2 | SKIPPED | {ts} | quick: no spec review, no approval gate |`. |
 | Approval gate | NOT RUN. Triage's one line was the notice. |
 | 3 coding | Unchanged (one task, so `- Task-Pace:` is never written and nothing is stepped through; the PLAN GAP line applies with the brief as the plan) — context pack, coder spawn, commits per seam, `exit_gate` on every return, handoff and blocked sentinels. |
@@ -61,8 +64,13 @@ Session-boundary stops are not offered — the run is one session by design.
 Run the knowledge recall of `stages/1-2-requirements.md` first
 (`knowledge_match` on the request; matched entries are leads to verify and
 go on the context pack's `- Knowledge:` line). Then write `requirements.md`
-yourself, from the request and the files triage already located. No grill,
-no notes file, no `tasks.md` — the brief is the one task, the context
+yourself, from the request, the grill record's `decided:` lines (each one
+a criterion or a scope line, in the requester's words) and the files
+triage already located. When the grill asked anything, write its `asked:`
+lines to `requirements-notes.md` under `## Resolved by grill` and its
+convention notes under `## Convention Notes` in the brief — the first
+write of Stage 1, before the brief's own sections. Nothing is asked again.
+No `tasks.md` — the brief is the one task, the context
 pack's `- Tasks:` line reads `none`, and the coder's `TASK:` is the
 requirement itself. No question. The contract
 headings, each as short as the change:

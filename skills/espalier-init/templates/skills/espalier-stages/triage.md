@@ -5,12 +5,16 @@
 > once, before Stage 0. `espalier/pipeline.md` stays the contract for the
 > stages that run. Verbatim procedure.
 
-Triage picks the lane for a plain `/espalier <requirement>`: the quick lane
-(`stages/quick.md` — no grill, no spec review, no approval gate, no
-security auditor; the change is made, reviewed once, RECORDED in its change
-folder and delivered as the usual two pull requests) or the full pipeline.
-It measures REACH — how far the change lands — not how vague the request
-is. `--simple` is never triage's pick: that lane is the human's to ask for.
+The triage step does two things for a plain `/espalier <requirement>`, in
+this order: it GRILLS the requirement — the questions only the requester
+can answer are asked here, once, whichever lane follows — and then it picks
+the lane for the requirement as grilled: the quick lane (`stages/quick.md`
+— no spec review, no approval gate, no security auditor; the change is
+made, reviewed once, RECORDED in its change folder and delivered as the
+usual two pull requests) or the full pipeline. The pick measures REACH —
+how far the change lands. Vagueness is the grill's to remove, not a reason
+by itself to run the full pipeline. `--simple` is never triage's pick: that
+lane is the human's to ask for.
 
 ### When triage does not run
 
@@ -20,7 +24,7 @@ prints a triage line:
 | Condition | Lane |
 |-----------|------|
 | `--full` on the invocation | full |
-| `--quick` on the invocation | quick (`- Routed: flag`) — the human's call; the reach check and the reviewer still guard it |
+| `--quick` on the invocation | quick (`- Routed: flag`), with no grill — the human's call; the reach check and the reviewer still guard it |
 | `--simple` on the invocation | simple, exactly as `stages/simple.md` writes it |
 | Session Resumption found a tail-matching `IN_PROGRESS` run | the lane that run's state file records |
 | `interactivity_mode` = unattended (CI, a maprun worker, a headless run) | full |
@@ -32,10 +36,35 @@ prints a triage line:
 [ "$(interactivity_mode)" = unattended ] && TRIAGE=off || TRIAGE=$(stage_opt triage)
 ```
 
+When the step does not run, the grill is where it always was: Stage 1 of
+the lane that runs (`espalier-requirements` step 5).
+
+### The grill (first — before the estimate)
+
+Run `espalier/skills/espalier-grill/SKILL.md` in `spec` mode on the request
+text, with `reqs_path: pending` — its Steps 0 to 2 as written: the signal
+count and tier, the blind-spot pass against `rules/` and `wiki/`, the
+requester brief when it applies, and the questions, one at a time, each
+answered from the code first and asked only when the code cannot answer.
+`--no-grill` on the invocation skips it (`SKIPPED: --no-grill`).
+
+No change folder exists yet, so the grill's Step 3 has nowhere to write.
+End the grill by printing its record — this block, verbatim, is what
+Stage 1 writes to disk as its FIRST act, before anything else is drafted:
+
+```
+grill: {GRILLED (light) | GRILLED (full) | SKIPPED: crisp | SKIPPED: --no-grill}
+- decided: {one line per resolved decision — the criterion or scope line it becomes}
+- asked: {each question and its answer, one line}
+- open: {each unanswered question with its conservative default — or none}
+- convention notes: {each rules/ or wiki/ path consulted and its verdict — or none}
+```
+
 ### The estimate (read-only, before any folder exists)
 
-No agent spawn, no file write. Read what the requirement names and nothing
-more: the request text; `espalier/rules/engineering-structure.md` (the
+Made on the requirement AS GRILLED — the request plus the record's
+`decided:` lines. No agent spawn, no file write. Read what the requirement
+names and nothing more: the request text; `espalier/rules/engineering-structure.md` (the
 layers); the sections of `espalier/wiki/critical-paths.md` and
 `espalier/wiki/data-models.md` the request touches; a glob or grep to find
 the files the request names. Then answer four questions.
@@ -45,7 +74,7 @@ the files the request names. Then answer four questions.
 | 1 | Reach | the change lands in at most 3 source files (tests and their fixtures are not counted), all in ONE layer of `engineering-structure.md` |
 | 2 | Shape | no data-model change (a schema, a migration, a persisted field added, removed or retyped) and no public-interface change (a route, an exported signature other modules call, an event or message shape, a config key, a CLI flag) |
 | 3 | Sensitive floor | it reads or writes no value on the five risk axes (money / identity / permission / owner / state) and does not change what a flow in `wiki/critical-paths.md` DOES — what it checks, computes, stores, sends or returns, or the order it does it in |
-| 4 | Fit | it is one change — not several bundled, not a `simplify_from` cut, not work `/espalier-map` should plan — and its acceptance criteria can be written from the request alone, with no question to the requester |
+| 4 | Fit | it is one change — not several bundled, not a `simplify_from` cut, not work `/espalier-map` should plan — and the grill left nothing open: its verdict is `SKIPPED: crisp` or `GRILLED (light)` and the record's `open:` line is `none`, so the acceptance criteria can be written from the request and the answers. (`SKIPPED: --no-grill`: only when they can be written from the request alone.) |
 
 Question 3 is about the flow, not the file. A file `critical-paths.md`
 names is a reason to look closer, not a failure by itself — in a small
@@ -55,8 +84,13 @@ message, a label, a log line or a comment inside such a file does not fail
 question 3; an edit to a condition, a calculation, a call, what is stored
 or what is returned does. Cannot tell which from the request → it fails.
 Passing question 3 decides nothing else: a text-only change still has to
-pass Reach, Shape and Fit — "make the message friendlier" names no wording,
-so its criteria cannot be written without asking, and it is `full`.
+pass Reach, Shape and Fit. "Make the message friendlier" names no wording:
+the grill asks for it. Answered, the wording is a `decided:` line and the
+change can be quick; unanswered, it is an `open:` default nobody chose, and
+the change is `full`, where the approval gate puts that default in front of
+the human. A requirement that took a `GRILLED (full)` grill is `full` too:
+one that needed that many questions is read back and approved before any
+code.
 
 All four hold → `quick`. Any one fails → `full`. **Unsure on any → `full`**:
 a file you could not locate, a layer you could not name, a field whose axis
@@ -70,12 +104,15 @@ the wrong thing with nobody having approved it.
 Print ONE line, then proceed — no question:
 
 ```
-triage: quick — {n} file(s) in {layer}; no data-model or interface change; nothing sensitive, no critical flow changed. No spec or approval gate; the change is recorded and delivered as usual (--full for the full pipeline)
+triage: quick — {grill verdict}; {n} file(s) in {layer}; no data-model or interface change; nothing sensitive, no critical flow changed. No spec or approval gate; the change is recorded and delivered as usual (--full for the full pipeline)
 triage: full — {the first failing question, with the path or the wiki/rules citation behind it} (--quick to skip the spec anyway)
 ```
 
 On `quick`, read `stages/quick.md` now and run as a quick run with
-`- Routed: triage` in the Status block. A dirty working tree is no
+`- Routed: triage` in the Status block; its brief is written from the
+grill record. On `full`, Stage 1 writes the record into `requirements.md`
+and `requirements-notes.md` first and does NOT grill again — the
+requester is never asked the same thing twice. A dirty working tree is no
 obstacle: the quick lane commits by path, as the full lane does.
 
 The requester may push back in their next message ("run it in full"):

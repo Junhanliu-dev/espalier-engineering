@@ -30,7 +30,9 @@ each, citing `knowledge/{file}.md` (or the external source) and the
 `## Known Pitfalls` is part of the contract set.
 
 Stage 1: read `espalier/skills/espalier-requirements/SKILL.md` (it invokes
-`espalier-grill`) and write `requirements.md` — the contract sections; the
+`espalier-grill` — unless the triage step already did, in which case the
+`grill:` record it printed is written to disk first and nobody is asked
+again) and write `requirements.md` — the contract sections; the
 grill's Q&A goes to `requirements-notes.md` — then `tasks.md`, the plan
 (espalier-requirements → Task Decomposition: dependency order, real paths,
 signatures, a done condition per task). Stage 2: review both per

@@ -116,7 +116,15 @@ nothing is refused on size, the human approved this text.
 4. Produce the structured output above — draft the FULL requirements doc first,
    so the grill has a document for its inline writes to land in (same order as
    the fix lane: draft, then grill).
-5. **Grill the requirement.** Unless the pipeline passed `--no-grill`, invoke the
+5. **Grill the requirement — once.** When the triage step already grilled
+   it (the orchestrator holds a `grill:` record — `stages/triage.md` → The
+   grill), do NOT invoke the grill again: write the record into the draft
+   first — each `decided:` line into the criterion or scope line it
+   resolves, each `open:` line under `## Open Questions` with its default,
+   the convention notes under `## Convention Notes`, the `asked:` lines
+   into `requirements-notes.md` under `## Resolved by grill` — and record
+   the record's verdict. Otherwise:
+   unless the pipeline passed `--no-grill`, invoke the
    `espalier-grill` skill in `spec` mode on the draft. Pass `familiarity: low`
    ONLY when the requester's own words say the area is new to them ("I don't
    know this module", "never touched the auth code") — never from your read

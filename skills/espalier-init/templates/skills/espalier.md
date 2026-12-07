@@ -63,17 +63,20 @@ via `espalier/hooks/espalier-outside.sh discover`; `exit 4` is "no install".
    runs as written.
 4. **Triage** (no lane flag — none of `--quick`, `--simple`, `--full`):
    read `espalier/skills/espalier/stages/triage.md` NOW — before Stage 0. It
-   picks the lane by REACH (at most 3 source files in one layer, no
-   data-model or public-interface change, nothing on a risk axis, no
-   change to what a wiki critical path does, criteria writable without a question → quick; anything
-   else, or any doubt → full), prints one `triage:` line and proceeds
-   without a question. It does not run on a resumed run, an unattended run,
+   GRILLS the requirement first (the `espalier-grill` questions, asked once
+   here whichever lane follows; `--no-grill` skips them), then picks the
+   lane for the requirement as grilled, by REACH (at most 3 source files in
+   one layer, no data-model or public-interface change, nothing on a risk
+   axis, no change to what a wiki critical path does, nothing the grill
+   left open → quick; anything else, or any doubt → full), prints one
+   `triage:` line and proceeds without a lane question. It does not run on a resumed run, an unattended run,
    a FILED-skeleton adoption, or with `triage:` off in
    `espalier/.espalier-config` — all of those are full.
 5. **Quick lane** (triage said `quick`, or `--quick`): read
    `espalier/skills/espalier/stages/quick.md` NOW and keep it resident. The
    folder is the ordinary `espalier/changes/{type}/{slug}/` with
-   `- Mode: quick`; Stage 1 is a brief you write (no grill), Stage 2 and the
+   `- Mode: quick`; Stage 1 is a brief you write from the triage step's
+   grill record (`--quick`: no grill ran), Stage 2 and the
    approval gate do not run, Stage 4 is the reviewer alone, Stages 5 / 6 are
    SKIPPED rows, and Stages 7–10 run as written — the change is recorded,
    the wiki swept, both pull requests opened. A diff that outgrew the lane,
@@ -89,7 +92,7 @@ requirement itself is never mistaken for a flag).
 
 | Flag | Effect |
 |------|--------|
-| `--no-grill` | Set `GRILL_DISABLED=yes` — Stage 1 skips the requirement grill. |
+| `--no-grill` | Set `GRILL_DISABLED=yes` — the requirement grill is skipped, in the triage step and at Stage 1. |
 | `--resume` | Recognized no-op. Resumption is already automatic (see Session Resumption); accept and drop the token. |
 | `--simple` | Set `SIMPLE_MODE=yes` — the human-review lane: grill → spec → approval → code → review → tests, then STOP with the code uncommitted for a human to commit by hand. Records live in `espalier/.simple/{slug}/` (gitignored) and Approve deletes them; no pre-flight, no security auditor, no commit, no push, no PR, no write under `espalier/` beyond that folder. Composes with `--no-grill`. Procedure: `stages/simple.md`. |
 

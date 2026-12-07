@@ -125,6 +125,8 @@ BRANCH_MARK='change_branch() {'
 CLOSE_MARK='retired by close'
 PACE_MARK='- Task-Pace: step | all'
 GAP_MARK='PLAN GAP: the task block'
+GRILL_MARK='Deferred write (`reqs_path: pending`)'
+TGRILL_MARK='### The grill (first'
 GATE_OLD="  TEST_COUNT=\$(echo \"\$TEST_OUTPUT\" | grep -oE '[0-9]+ (passed|passing|tests|examples|specs)' | grep -oE '[0-9]+' | tail -1)"
 GATE_NEW='# node --test / TAP: "tests N"'
 GATE=espalier/hooks/pre-push-gate.sh
@@ -162,6 +164,8 @@ grep -qF -- "$PIPE_MARK"     "$TPL/pipeline.md" 2>/dev/null \
   && grep -qF -- "$CLOSE_MARK"    "$HTPL/espalier-pr.sh" 2>/dev/null \
   && grep -qF -- "$PACE_MARK"     "$TPL/skills/espalier-stages/1-2-requirements.md" 2>/dev/null \
   && grep -qF -- "$GAP_MARK"      "$TPL/skills/espalier-stages/3-coding.md" 2>/dev/null \
+  && grep -qF -- "$GRILL_MARK"    "$TPL/skills/espalier-grill.md" 2>/dev/null \
+  && grep -qF -- "$TGRILL_MARK"   "$TPL/skills/espalier-stages/triage.md" 2>/dev/null \
   || die "plugin dir $PLUGIN_DIR is not v0.32.0 (templates lack stages/triage.md / stages/quick.md or the knowledge helpers). Update the plugin first."
 
 CONFIG=espalier/.espalier-config
@@ -201,6 +205,8 @@ grep -qF 'change_branch fix' espalier/skills/espalier-fix/SKILL.md 2>/dev/null  
 grep -qF -- "$PACE_MARK"     espalier/skills/espalier/stages/1-2-requirements.md 2>/dev/null || mark "stages/1-2-requirements.md (task pace at the approval gate)"
 grep -qF -- "$GAP_MARK"      espalier/skills/espalier/stages/3-coding.md 2>/dev/null || mark "stages/3-coding.md (step pace, plan gaps stop and ask)"
 grep -qF 'Task-Pace: step | all' espalier/pipeline.md 2>/dev/null                     || mark "pipeline.md (task pace)"
+grep -qF -- "$GRILL_MARK"    espalier/skills/espalier-grill/SKILL.md 2>/dev/null     || mark "espalier-grill SKILL (runs in the triage step)"
+grep -qF -- "$TGRILL_MARK"   espalier/skills/espalier/stages/triage.md 2>/dev/null   || mark "stages/triage.md (the grill runs here, before the estimate)"
 gate_count_pending                                                                   && mark "pre-push-gate.sh (node --test / TAP test count)"
 state_tpl_pending                                                                    && mark "_template/pipeline-state.md (- Status: line)"
 [ -d espalier/knowledge ]                                                            || mark "espalier/knowledge/"
@@ -231,7 +237,7 @@ BEHAVIOUR_NOTE="triage is OFF after this migration — a plain /espalier still r
 
 if [ "$DRY_RUN" = yes ]; then
   log "DRY RUN — missing:$missing"
-  log "DRY RUN — would refresh up to 13 pure-copy files (the espalier-fix / espalier-prune / espalier-ask SKILLs, pipeline.md, the espalier router, the new stages/triage.md and stages/quick.md, stages 1-2 / 3 / 7-10, the espalier-requirements SKILL, drift-helpers.sh, espalier-pr.sh; backups: .pre-v0.32.bak), create espalier/knowledge/ (with its README) when absent, and append triage: off and knowledge-external: none to $CONFIG"
+  log "DRY RUN — would refresh up to 14 pure-copy files (the espalier-fix / espalier-prune / espalier-ask / espalier-grill SKILLs, pipeline.md, the espalier router, the new stages/triage.md and stages/quick.md, stages 1-2 / 3 / 7-10, the espalier-requirements SKILL, drift-helpers.sh, espalier-pr.sh; backups: .pre-v0.32.bak), create espalier/knowledge/ (with its README) when absent, and append triage: off and knowledge-external: none to $CONFIG"
   log "DRY RUN — $BEHAVIOUR_NOTE"
   [ -n "$inflight" ] && log "DRY RUN — in flight, these $INFLIGHT_NOTE$inflight"
   exit 0
@@ -279,6 +285,7 @@ refresh "$HTPL/espalier-pr.sh"                       espalier/hooks/espalier-pr.
 refresh "$TPL/skills/espalier-fix.md"                espalier/skills/espalier-fix/SKILL.md
 refresh "$TPL/skills/espalier-prune.md"              espalier/skills/espalier-prune/SKILL.md
 refresh "$TPL/skills/espalier-ask.md"                espalier/skills/espalier-ask/SKILL.md
+refresh "$TPL/skills/espalier-grill.md"              espalier/skills/espalier-grill/SKILL.md
 chmod +x espalier/hooks/espalier-pr.sh 2>/dev/null || true
 
 # --- 1b. espalier-testing SKILL (written at init, so not a pure copy): the one

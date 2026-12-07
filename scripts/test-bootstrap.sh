@@ -4135,6 +4135,13 @@ else
      && grep -qF 'Stop here — nothing is lost' '$TMP/espalier/skills/espalier/stages/3-coding.md' && grep -qF 'PLAN GAP: the task block' '$TMP/espalier/skills/espalier/stages/3-coding.md' \
      && grep -qF 'BLOCKED-ON-REQUIREMENT: plan T{n}' '$TMP/espalier/skills/espalier/stages/3-coding.md' \
      && grep -qF 'Task-Pace: step | all' '$TMP/espalier/pipeline.md' && grep -qF 'Where the human decides in a full run' '$TMP/espalier/skills/espalier/SKILL.md'"
+  assert "43g5 the migrated install grills in the triage step: triage.md runs the grill before the estimate and prints its record, Fit reads the grill's verdict, the grill SKILL carries the deferred write, the requirements SKILL does not grill twice, the quick brief is written from the record" \
+    "grep -qF '### The grill (first' '$TMP/espalier/skills/espalier/stages/triage.md' && grep -qF 'reqs_path: pending' '$TMP/espalier/skills/espalier/stages/triage.md' \
+     && grep -qF 'the grill left nothing open' '$TMP/espalier/skills/espalier/stages/triage.md' \
+     && [ \"\$(awk '/^### The grill \\(first/{g=NR} /^### The estimate/{e=NR} END{print (g && e && g<e) ? 1 : 0}' '$TMP/espalier/skills/espalier/stages/triage.md')\" -eq 1 ] \
+     && grep -qF 'Deferred write (\`reqs_path: pending\`)' '$TMP/espalier/skills/espalier-grill/SKILL.md' \
+     && grep -qF 'do NOT invoke the grill again' '$TMP/espalier/skills/espalier-requirements/SKILL.md' \
+     && grep -qF \"grill record's \\\`decided:\\\` lines\" '$TMP/espalier/skills/espalier/stages/quick.md'"
   OPT43M=$( cd "$TMP" && . espalier/hooks/drift-helpers.sh && stage_opt triage )
   assert "43h config: the key appended 'off' exactly once under one comment block (stage_opt off), every earlier key still there" \
     "[ \"\$(grep -c '^triage: off$' '$TMP/espalier/.espalier-config')\" -eq 1 ] && [ \"\$(grep -c '^triage:' '$TMP/espalier/.espalier-config')\" -eq 1 ] \
