@@ -737,6 +737,8 @@ EOF
 # explicit on / yes / true is `on`; an absent file, an absent key or any
 # other value is `off` — an optional stage never runs by accident. A trailing
 # `# comment` and surrounding quotes are not part of the value.
+# `section-approval` (v0.32) is read the same way; it is WRITTEN `on` at
+# install, so only a deleted or edited line turns the section walk off.
 stage_opt() {
   local v
   v=$(grep "^$1:" "$_DS_ROOT/espalier/.espalier-config" 2>/dev/null | head -1 | sed -e 's/^[^:]*:[[:space:]]*//' -e 's/[[:space:]]*#.*$//' | tr -d "[:space:]\"'" | tr 'A-Z' 'a-z')

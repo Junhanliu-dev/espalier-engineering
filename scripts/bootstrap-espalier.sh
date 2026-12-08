@@ -1389,6 +1389,9 @@ stage_merge_decision() {
     # re-bootstrapped: triage stays OFF unless the user turns it on (the
     # migrate skill asks). Only a config written fresh below starts `on`.
     _append_config_key triage off
+    # Section-by-section approval is on by default everywhere — it adds
+    # stops at a gate that already stops, and routes nothing differently.
+    _append_config_key section-approval on
     _append_config_key knowledge-external none
   else
     cat > espalier/.espalier-config << 'ESPALIERCFG'
@@ -1422,6 +1425,11 @@ deploy-verify: off
 # lane or the full pipeline by reach (stages/triage.md); --quick / --full
 # force a lane. Off: every plain /espalier runs the full pipeline.
 triage: on
+
+# Section approval (v0.32) — `on` or `off`. On: the approval gate shows the
+# requirement and the task plan one section at a time and waits on each.
+# Off: one summary, one question, as before.
+section-approval: on
 
 # Knowledge (v0.32) — espalier/knowledge/ is recalled at Stage 1 and grows
 # only on a human yes at Stage 10. When the project ALSO keeps knowledge in

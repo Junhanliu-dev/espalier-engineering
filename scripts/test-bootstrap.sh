@@ -4009,6 +4009,10 @@ assert "43a3 no positional \$N in any skill body (templates/skills/*.md, the ini
    && ! grep -n '\$[0-9]' '$TMP'/espalier/skills/espalier/SKILL.md '$TMP'/espalier/skills/espalier-fix/SKILL.md '$TMP'/espalier/skills/espalier-prune/SKILL.md '$TMP'/espalier/skills/espalier-ask/SKILL.md \
    && grep -qF 'about the flow, not the file' '$TMP/espalier/skills/espalier/stages/triage.md'"
 KX43=$( cd "$TMP" && . espalier/hooks/drift-helpers.sh && knowledge_external )
+SA43=$( cd "$TMP" && . espalier/hooks/drift-helpers.sh && stage_opt section-approval )
+assert "43b3 fresh install: 'section-approval: on' once (stage_opt on); the gate and the fix SKILL carry the section walk" \
+  "[ \"\$(grep -c '^section-approval: on$' '$TMP/espalier/.espalier-config')\" -eq 1 ] && [ \"\$(grep -c '^section-approval:' '$TMP/espalier/.espalier-config')\" -eq 1 ] && [ '$SA43' = on ] \
+   && grep -qF -- '- Section-Approval:' '$TMP/espalier/skills/espalier/stages/1-2-requirements.md' && grep -qF 'step 1a' '$TMP/espalier/skills/espalier-fix/SKILL.md'"
 assert "43b2 fresh install: espalier/knowledge/README.md written, no entry (knowledge_index empty), 'knowledge-external: none' once (knowledge_external none), check 75 OK; espalier-pr.sh and the requirements SKILL are byte copies" \
   "grep -qx '# Knowledge' '$TMP/espalier/knowledge/README.md' && [ -z \"\$(cd '$TMP' && . espalier/hooks/drift-helpers.sh && knowledge_index)\" ] \
    && [ \"\$(grep -c '^knowledge-external: none$' '$TMP/espalier/.espalier-config')\" -eq 1 ] && [ '$KX43' = none ] \
@@ -4083,7 +4087,7 @@ seed_v0310_install() {  # DIR — a v0.31.0-shaped install (fresh bootstrap, the
   rm -f "$dir/espalier/skills/espalier/stages/triage.md" "$dir/espalier/skills/espalier/stages/quick.md"
   rm -rf "$dir/espalier/knowledge"
   grep -v '^- Status: IN_PROGRESS$' "$dir/espalier/changes/_template/pipeline-state.md" > "$dir/st43.tmp" && mv "$dir/st43.tmp" "$dir/espalier/changes/_template/pipeline-state.md"
-  grep -vE '^triage:|Lane triage \(v0\.32\)|^# lane or the full pipeline by reach|^# force a lane\. Off:|^knowledge-external:|^# Knowledge \(v0\.32\)|^# only on a human yes at Stage 10|^# a tool of its own, name it here|^# `mcp:<server>`' "$dir/espalier/.espalier-config" > "$dir/cfg43.tmp" && mv "$dir/cfg43.tmp" "$dir/espalier/.espalier-config"
+  grep -vE '^triage:|^section-approval:|Section approval \(v0\.32\)|^# requirement and the task plan one section|^# Off: one summary, one question|Lane triage \(v0\.32\)|^# lane or the full pipeline by reach|^# force a lane\. Off:|^knowledge-external:|^# Knowledge \(v0\.32\)|^# only on a human yes at Stage 10|^# a tool of its own, name it here|^# `mcp:<server>`' "$dir/espalier/.espalier-config" > "$dir/cfg43.tmp" && mv "$dir/cfg43.tmp" "$dir/espalier/.espalier-config"
   ( cd "$dir" && git add -A >/dev/null && gitq commit -qm v0310 >/dev/null )
 }
 if [ -z "$V0310_REF43" ]; then
@@ -4142,6 +4146,14 @@ else
      && grep -qF 'Deferred write (\`reqs_path: pending\`)' '$TMP/espalier/skills/espalier-grill/SKILL.md' \
      && grep -qF 'do NOT invoke the grill again' '$TMP/espalier/skills/espalier-requirements/SKILL.md' \
      && grep -qF \"grill record's \\\`decided:\\\` lines\" '$TMP/espalier/skills/espalier/stages/quick.md'"
+  OPT43S=$( cd "$TMP" && . espalier/hooks/drift-helpers.sh && stage_opt section-approval )
+  assert "43g6 the migrated install approves section by section: the gate carries the walk (full text, four answers, the Section-Approval line), the fix lane, the simple lane, the contract and the router name it, and the key is appended 'on' exactly once under one comment block (stage_opt on)" \
+    "grep -qF '1a. **Section by section (the default).**' '$TMP/espalier/skills/espalier/stages/1-2-requirements.md' && grep -qF 'Show the rest at once' '$TMP/espalier/skills/espalier/stages/1-2-requirements.md' \
+     && grep -qF -- '- Section-Approval: {n} shown, {c} changed' '$TMP/espalier/skills/espalier/stages/1-2-requirements.md' \
+     && grep -qF 'section-approval: on' '$TMP/espalier/skills/espalier-fix/SKILL.md' && grep -qF 'section-approval: on' '$TMP/espalier/pipeline.md' \
+     && grep -qF 'section-approval: on' '$TMP/espalier/skills/espalier/SKILL.md' \
+     && [ \"\$(grep -c '^section-approval: on$' '$TMP/espalier/.espalier-config')\" -eq 1 ] && [ \"\$(grep -c '^section-approval:' '$TMP/espalier/.espalier-config')\" -eq 1 ] \
+     && [ \"\$(grep -c 'Section approval (v0.32)' '$TMP/espalier/.espalier-config')\" -eq 1 ] && [ '$OPT43S' = on ]"
   OPT43M=$( cd "$TMP" && . espalier/hooks/drift-helpers.sh && stage_opt triage )
   assert "43h config: the key appended 'off' exactly once under one comment block (stage_opt off), every earlier key still there" \
     "[ \"\$(grep -c '^triage: off$' '$TMP/espalier/.espalier-config')\" -eq 1 ] && [ \"\$(grep -c '^triage:' '$TMP/espalier/.espalier-config')\" -eq 1 ] \

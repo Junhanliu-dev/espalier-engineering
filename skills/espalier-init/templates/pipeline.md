@@ -86,6 +86,7 @@ Protocol). The eleven headings below are frozen: `pre-push-gate.sh`,
 - **Gate:** no P0/P1 findings; a heading outside the requirements contract set is a P2 with Fix = "move to requirements-notes.md"
 - **Limit:** `max-req-rounds` (default 3, `espalier/.espalier-config`) — at the cap escalate: `- Status: ESCALATED`, `| 2 | ESCALATED | {ts} | {reason, round count} |`
 - **Human checkpoint (BLOCKING):** the user approves `requirements.md` before ANY coding — a Stage 2 PASS alone never starts Stage 3. Auto-approved only when `interactivity_mode` = unattended (CI / ESPALIER_UNATTENDED / ESPALIER_LOOP / ESPALIER_HEADLESS), never off a TTY test. The gate also collects `- Push-Target:` (Stage 7), `- Session-Boundary:` (the fresh-session preference for the Stage 2 and Stage 4 boundaries, read there — never asked again), and, when `deploy-verify: on` and deploy is configured, `- Deploy-Target:` (Stage 9).
+- **Section approval:** with `section-approval: on` in `espalier/.espalier-config` (the default; `off` restores the one summary) the approval gate shows `requirements.md` and `tasks.md` one section at a time, full text, and waits on each — Looks right / Change something / Show the rest at once / Abort; a changed section is re-reviewed before the approval question; recorded as `- Section-Approval:` in pipeline-state.md; never on an unattended run
 - **Output:** espalier/changes/{type}/{slug}/review-record.md (append); `| 2 | PASSED | {ts} | Requirements approved by user |`
 - **Procedure:** espalier skill → stages/1-2-requirements.md
 

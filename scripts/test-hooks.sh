@@ -1774,6 +1774,11 @@ printf 'ci-verify: on  # we want CI\ndeploy-verify: "on"\n' > "$TMP26/espalier/.
 OUT_CMT=$( cd "$TMP26" && . espalier/hooks/drift-helpers.sh && echo "$(stage_opt ci-verify)/$(stage_opt deploy-verify)" )
 printf 'ci-verify: off # on\r\ndeploy-verify: on\r\n' > "$TMP26/espalier/.espalier-config"
 OUT_CRLF=$( cd "$TMP26" && . espalier/hooks/drift-helpers.sh && echo "$(stage_opt ci-verify)/$(stage_opt deploy-verify)" )
+printf 'section-approval: on\n' > "$TMP26/espalier/.espalier-config"
+OUT_SA_ON=$( cd "$TMP26" && . espalier/hooks/drift-helpers.sh && stage_opt section-approval )
+printf 'section-approval: off\n' > "$TMP26/espalier/.espalier-config"
+OUT_SA_OFF=$( cd "$TMP26" && . espalier/hooks/drift-helpers.sh && stage_opt section-approval )
+assert "26e2 stage_opt section-approval: 'on' → on, edited to 'off' → off" "[ '$OUT_SA_ON' = on ] && [ '$OUT_SA_OFF' = off ]"
 printf 'ci-verify: true\n' > "$TMP26/espalier/.espalier-config"
 OUT_TRUE=$( cd "$TMP26/src" && . ../espalier/hooks/drift-helpers.sh && echo "$(stage_opt ci-verify)/$(stage_opt deploy-verify)" )
 assert "26e stage_opt: no config → off/off; 'on' and a padded 'YES' → on/on; a commented key, 'maybe' and 'off' → off; 'true' → on, an absent key beside it off, from any cwd; a trailing comment and quotes are not part of the value ('on  # note' and '\"on\"' → on; 'off # on' → off; CRLF tolerated)" \

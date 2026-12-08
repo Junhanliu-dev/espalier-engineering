@@ -67,6 +67,60 @@ sign-off on `requirements.md` before Stage 3.
    - the plan — `tasks.md`, one line per task: its id, what it delivers,
      what it comes after, its file count and its done condition. The human
      approves the order of work together with the requirement.
+
+1a. **Section by section (the default).** When
+   `. espalier/hooks/drift-helpers.sh && stage_opt section-approval` prints
+   `on` — `section-approval: on` in `espalier/.espalier-config`, written on
+   at install; edit the line to `off` to get step 1's one summary instead —
+   and the run is interactive, a walk REPLACES step 1's summary. Show each
+   section of the final, reviewed `requirements.md` in full text (the
+   section as written, not a summary of it), one section per turn, and wait
+   for the human on each before showing the next. The document's own order;
+   a section that is absent is skipped:
+
+   1. Requirement Summary
+   2. Acceptance Criteria
+   3. Scope Definition, with `## References` when present
+   4. Technical Considerations, with `## Open Questions` (every entry with
+      its conservative default — "Looks right" here ratifies each default
+      shown), `## Convention Notes`, `## Known Pitfalls` and
+      `## Retired Surface` when present
+   5. The plan — `tasks.md`, every task block in full
+
+   After each section ask with `AskUserQuestion`:
+
+   ```
+   Section {k} of {n} — {name}.
+     1. Looks right       — show the next section.
+     2. Change something  — tell me what; I revise this section and show
+                            it again.
+     3. Show the rest at once — the remaining sections in one message, no
+                            more stops.
+     4. Abort             — stop here (Status: ABORTED).
+   ```
+
+   - **Change something** → revise the section in `requirements.md` /
+     `tasks.md`, show it again and re-ask. A change that moves another
+     section (a changed criterion changes its tasks; a scope cut removes a
+     criterion) is said in the same message, and a section the human
+     already confirmed is shown again when — and only when — the change
+     altered it.
+   - **Show the rest at once** → print the remaining sections in full,
+     then go on; nothing is skipped, only the stops.
+   - When the walk ends and any section was changed, re-run the Stage 2
+     review on the changed text before step 2. A P0/P1 it raises is fixed
+     and the section it touched is shown again.
+
+   Then go to step 2 with a three-line recap (the goal, the number of
+   criteria and tasks, which sections were changed) — never step 1's
+   summary on top of the walk. Record
+   `- Section-Approval: {n} shown, {c} changed` in pipeline-state.md
+   (append `, rest shown at once from {k}` when option 3 was taken). The
+   walk approves nothing by itself: step 2's question is still the
+   approval, and it is still asked. `off`, a missing key, or an unattended
+   run → step 1 as written and no line. `--simple` keeps step 1's summary
+   and its one question (`stages/simple.md`). A session that ends mid-walk
+   starts the walk again on resume.
 2. In the SAME turn as this prompt, write the context pack —
    `stages/3-coding.md` → "Stage 3 Entry: Context Pack" holds the format
    (read that section now; paths and facts only, approval-independent). Then

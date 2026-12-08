@@ -727,6 +727,10 @@ version. Up to FORTY-THREE migrations may apply, always in this order:
    espalier-requirements SKILL, `drift-helpers.sh` and `espalier-pr.sh`,
    plus the new `stages/triage.md` and `stages/quick.md`; creates
    `espalier/knowledge/` and appends `knowledge-external: none`.
+   The approval gate gains a section-by-section walk — the requirement and
+   the task plan shown one section at a time, each answered — and the step
+   appends `section-approval: on` (**on by default**; say so in the
+   summary, and that `section-approval: off` restores the one summary).
    Two new validation checks (74 `triage`, 75 `plan-knowledge`): totals
    65 / 70 / 75.
    Mechanical: `scripts/migrate-v0.31.0-to-v0.32.0.sh`.
@@ -1424,7 +1428,9 @@ elif [ -d "espalier" ]; then
      || ! grep -qF 'Task-Pace: step | all' espalier/skills/espalier/stages/1-2-requirements.md 2>/dev/null \
      || ! grep -qF 'PLAN GAP: the task block' espalier/skills/espalier/stages/3-coding.md 2>/dev/null \
      || ! grep -qF '### The grill (first' espalier/skills/espalier/stages/triage.md 2>/dev/null \
-     || ! grep -qF 'reqs_path: pending' espalier/skills/espalier-grill/SKILL.md 2>/dev/null; then
+     || ! grep -qF 'reqs_path: pending' espalier/skills/espalier-grill/SKILL.md 2>/dev/null \
+     || ! grep -qF -- '- Section-Approval:' espalier/skills/espalier/stages/1-2-requirements.md 2>/dev/null \
+     || ! grep -q '^section-approval:' espalier/.espalier-config 2>/dev/null; then
     NEEDS_V0320_PATCH=yes
   fi
 fi
@@ -1847,6 +1853,12 @@ On **Turn it on**, set the key's value to `on` in
 `espalier/.espalier-config` — edit the existing `triage: off` line, never
 append a second one — and confirm with
 `. espalier/hooks/drift-helpers.sh && stage_opt triage` (prints `on`).
+
+Section-by-section approval needs no question: the script wrote
+`section-approval: on` (a value already there stands). Tell the user in
+the summary that the approval gate now shows the requirement and the plan
+one section at a time, and that editing the line to `off` in
+`espalier/.espalier-config` restores the single summary.
 
 **After the v0.32.0 step — the project's own knowledge tool.** Same
 condition, and only when `knowledge-external:` reads `none`: run the

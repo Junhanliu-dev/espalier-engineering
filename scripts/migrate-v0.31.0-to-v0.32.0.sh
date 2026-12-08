@@ -65,6 +65,11 @@
 #       espalier/changes/_template/pipeline-state.md   gains `- Status: IN_PROGRESS`
 #   - espalier/.espalier-config gains `triage: off` and
 #     `knowledge-external: none` (append-if-missing; a value already there stays).
+#   - espalier/.espalier-config gains `section-approval: on`: the approval
+#     gate shows the requirement and the task plan one section at a time and
+#     waits on each. ON by default — it adds stops at a gate that already
+#     stops and routes nothing differently; edit the line to `off` for the
+#     one summary.
 #   - In-flight changes are reported, never touched: a run already past the
 #     approval gate has no tasks.md and Stage 3 dispatches it as before.
 #   Two new validation checks (74 triage, 75 plan-knowledge): totals 65 / 70 / 75.
@@ -127,6 +132,7 @@ PACE_MARK='- Task-Pace: step | all'
 GAP_MARK='PLAN GAP: the task block'
 GRILL_MARK='Deferred write (`reqs_path: pending`)'
 TGRILL_MARK='### The grill (first'
+SECT_MARK='- Section-Approval:'
 GATE_OLD="  TEST_COUNT=\$(echo \"\$TEST_OUTPUT\" | grep -oE '[0-9]+ (passed|passing|tests|examples|specs)' | grep -oE '[0-9]+' | tail -1)"
 GATE_NEW='# node --test / TAP: "tests N"'
 GATE=espalier/hooks/pre-push-gate.sh
@@ -166,6 +172,7 @@ grep -qF -- "$PIPE_MARK"     "$TPL/pipeline.md" 2>/dev/null \
   && grep -qF -- "$GAP_MARK"      "$TPL/skills/espalier-stages/3-coding.md" 2>/dev/null \
   && grep -qF -- "$GRILL_MARK"    "$TPL/skills/espalier-grill.md" 2>/dev/null \
   && grep -qF -- "$TGRILL_MARK"   "$TPL/skills/espalier-stages/triage.md" 2>/dev/null \
+  && grep -qF -- "$SECT_MARK"     "$TPL/skills/espalier-stages/1-2-requirements.md" 2>/dev/null \
   || die "plugin dir $PLUGIN_DIR is not v0.32.0 (templates lack stages/triage.md / stages/quick.md or the knowledge helpers). Update the plugin first."
 
 CONFIG=espalier/.espalier-config
@@ -207,11 +214,14 @@ grep -qF -- "$GAP_MARK"      espalier/skills/espalier/stages/3-coding.md 2>/dev/
 grep -qF 'Task-Pace: step | all' espalier/pipeline.md 2>/dev/null                     || mark "pipeline.md (task pace)"
 grep -qF -- "$GRILL_MARK"    espalier/skills/espalier-grill/SKILL.md 2>/dev/null     || mark "espalier-grill SKILL (runs in the triage step)"
 grep -qF -- "$TGRILL_MARK"   espalier/skills/espalier/stages/triage.md 2>/dev/null   || mark "stages/triage.md (the grill runs here, before the estimate)"
+grep -qF -- "$SECT_MARK"     espalier/skills/espalier/stages/1-2-requirements.md 2>/dev/null || mark "stages/1-2-requirements.md (section-by-section approval)"
+grep -qF 'section-approval: on' espalier/skills/espalier-fix/SKILL.md 2>/dev/null     || mark "espalier-fix SKILL (section-by-section approval)"
 gate_count_pending                                                                   && mark "pre-push-gate.sh (node --test / TAP test count)"
 state_tpl_pending                                                                    && mark "_template/pipeline-state.md (- Status: line)"
 [ -d espalier/knowledge ]                                                            || mark "espalier/knowledge/"
 grep -q '^triage:' "$CONFIG" 2>/dev/null                                             || mark ".espalier-config key triage"
 grep -q '^knowledge-external:' "$CONFIG" 2>/dev/null                                 || mark ".espalier-config key knowledge-external"
+grep -q '^section-approval:' "$CONFIG" 2>/dev/null                                   || mark ".espalier-config key section-approval"
 
 if [ -z "$missing" ]; then
   log "already at v0.32.0 (every marker present). Nothing to do."
@@ -234,11 +244,14 @@ INFLIGHT_NOTE="are unaffected — a resumed run keeps the lane its state file re
 TRIAGE_WAS_SET=no; grep -q '^triage:' "$CONFIG" 2>/dev/null && TRIAGE_WAS_SET=yes
 BEHAVIOUR_NOTE="triage is OFF after this migration — a plain /espalier still runs the full pipeline; set 'triage: on' in $CONFIG to let it route small changes to the quick lane (a small change skips the grill, spec review and approval gate, is reviewed once, recorded in espalier/changes/ and delivered as the usual two pull requests; no security auditor)."
 [ "$TRIAGE_WAS_SET" = yes ] && BEHAVIOUR_NOTE="the triage key was already set ($(grep '^triage:' "$CONFIG" | head -1)) and is left as it is."
+SECTION_NOTE="section-by-section approval is ON after this migration — the approval gate shows the requirement and the task plan one section at a time and waits on each; set 'section-approval: off' in $CONFIG for the one summary."
+grep -q '^section-approval:' "$CONFIG" 2>/dev/null && SECTION_NOTE="the section-approval key was already set ($(grep '^section-approval:' "$CONFIG" | head -1)) and is left as it is."
 
 if [ "$DRY_RUN" = yes ]; then
   log "DRY RUN — missing:$missing"
-  log "DRY RUN — would refresh up to 14 pure-copy files (the espalier-fix / espalier-prune / espalier-ask / espalier-grill SKILLs, pipeline.md, the espalier router, the new stages/triage.md and stages/quick.md, stages 1-2 / 3 / 7-10, the espalier-requirements SKILL, drift-helpers.sh, espalier-pr.sh; backups: .pre-v0.32.bak), create espalier/knowledge/ (with its README) when absent, and append triage: off and knowledge-external: none to $CONFIG"
+  log "DRY RUN — would refresh up to 14 pure-copy files (the espalier-fix / espalier-prune / espalier-ask / espalier-grill SKILLs, pipeline.md, the espalier router, the new stages/triage.md and stages/quick.md, stages 1-2 / 3 / 7-10, the espalier-requirements SKILL, drift-helpers.sh, espalier-pr.sh; backups: .pre-v0.32.bak), create espalier/knowledge/ (with its README) when absent, and append triage: off, knowledge-external: none and section-approval: on to $CONFIG"
   log "DRY RUN — $BEHAVIOUR_NOTE"
+  log "DRY RUN — $SECTION_NOTE"
   [ -n "$inflight" ] && log "DRY RUN — in flight, these $INFLIGHT_NOTE$inflight"
   exit 0
 fi
@@ -248,7 +261,9 @@ if [ "$SKIP_PROMPT" != yes ]; then
   echo "  - refresh pipeline.md, the espalier SKILL, stages 1-2 / 3 / 7-10, the espalier-requirements SKILL, drift-helpers.sh and espalier-pr.sh, and add stages/triage.md and stages/quick.md (backups: <file>.pre-v0.32.bak)"
   echo "  - create espalier/knowledge/ with its README (when absent) and append 'knowledge-external: none' to $CONFIG"
   echo "  - append 'triage: off' to $CONFIG (a value already there stays)"
+  echo "  - append 'section-approval: on' to $CONFIG (a value already there stays)"
   echo "  - NOTE: $BEHAVIOUR_NOTE"
+  echo "  - NOTE: $SECTION_NOTE"
   [ -n "$inflight" ] && echo "  - NOTE: these in-flight changes $INFLIGHT_NOTE$inflight"
   printf "Proceed? [y/N] "
   read -r ans
@@ -357,8 +372,17 @@ if ! grep -q '^knowledge-external:' "$CONFIG" 2>/dev/null; then
   log "added 'knowledge-external: none' to $CONFIG"
 fi
 
+# --- 4. Config: section-by-section approval, ON --------------------------------
+if ! grep -q '^section-approval:' "$CONFIG" 2>/dev/null; then
+  if [ -s "$CONFIG" ] && [ -n "$(tail -c1 "$CONFIG")" ]; then printf '\n' >> "$CONFIG"; fi
+  printf '\n# Section approval (v0.32) — `on` or `off`. On: the approval gate shows the\n# requirement and the task plan one section at a time and waits on each.\n# Off: one summary, one question, as before.\n' >> "$CONFIG"
+  printf 'section-approval: on\n' >> "$CONFIG"
+  log "added 'section-approval: on' to $CONFIG"
+fi
+
 log "done. v0.32.0: the task plan (tasks.md) and the knowledge store (espalier/knowledge/) in the full pipeline; the quick lane (--quick, stages/quick.md) and lane triage (stages/triage.md); --full forces the full pipeline."
 log "BEHAVIOUR — $BEHAVIOUR_NOTE"
+log "BEHAVIOUR — $SECTION_NOTE"
 [ -n "$BACKUPS" ] && log "backups of every file this run replaced (customisations to port by hand live here):$BACKUPS"
 [ -n "$inflight" ] && log "in flight — these $INFLIGHT_NOTE$inflight"
 [ "$OUTSIDE" = yes ] && log "outside install: commit this migration into the outside repo — bash espalier/hooks/espalier-outside.sh commit \"\$(git rev-parse --show-toplevel)\" 'chore(espalier): migrate to v0.32.0'"

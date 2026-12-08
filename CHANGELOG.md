@@ -142,6 +142,15 @@ verdict sentinel, round cap and escalation path is as in v0.31.0.
     sees its done-condition evidence, gate lines, commit, deviations and
     pitfalls, and answers Continue / Change something / Run the rest /
     Stop here. Unattended runs and one-task plans are `all`.
+  - **Section-by-section approval.** At the approval gate the requirement
+    and the task plan are shown one section at a time, in full text, and
+    the human answers each: Looks right / Change something / Show the rest
+    at once / Abort. A changed section is shown again and re-reviewed
+    before the approval question, which is still asked. On by default
+    (`section-approval: on` in `espalier/.espalier-config`, also written on
+    by the migration); `off` restores the one summary. The fix lane
+    uses the same walk; `--simple` keeps its one summary. Never on an
+    unattended run.
   - **The document is corrected before the code.** Feedback at a task
     checkpoint, or an answer to a blocked coder, that changes the plan or
     a criterion is written to `tasks.md` / `requirements.md` first.

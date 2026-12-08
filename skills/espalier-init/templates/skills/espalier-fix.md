@@ -674,7 +674,14 @@ straight into Stage 3 coding.
 feat lane). Only if the fix stays in-lane does this approval gate fire.
 
 1. Present a concise summary: the one-line bug, confirmed root cause (file:line),
-   reproduction, and acceptance criteria.
+   reproduction, and acceptance criteria. With `section-approval: on`
+   (`stage_opt section-approval`; the default) on an interactive run, show
+   the fix's `requirements.md` section by section instead — the full
+   lane's walk (`espalier/skills/espalier/stages/1-2-requirements.md` →
+   step 1a: full text, one section per turn, Looks right / Change
+   something / Show the rest at once / Abort, the `- Section-Approval:`
+   line), in this document's own order with the root cause and
+   reproduction first.
 2. Ask with `AskUserQuestion`:
 
    ```

@@ -467,7 +467,9 @@ At stages marked with human checkpoint in pipeline.md:
 
 Where the human decides in a full run, and nowhere else is it decided for
 them: the approach and every default (the grill, then the approval gate);
-whether any code is written, and at what pace (`- Task-Pace:`, the gate);
+each section of the requirement and the plan, one at a time
+(`section-approval: on`, the default — `stages/1-2-requirements.md` step
+1a); whether any code is written, and at what pace (`- Task-Pace:`, the gate);
 each task's result under `step` pace (`stages/3-coding.md` → Task pace);
 anything the plan or a criterion left open (the coder stops, the human
 answers — never a guess); the push target; what is worth remembering
