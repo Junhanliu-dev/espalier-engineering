@@ -166,7 +166,10 @@ permission / owner / state) is a P0 tagged [quick-escalate].
 No `harness-security` spawn, no `security-record.md`, no contract. The gate
 read is SINGLE-record:
 `V=$(grep '^VERDICT:' espalier/changes/{type}/{slug}/review-record.md | tail -1)`,
-written THIS round, `PASS` / `PASS_WITH_FIXES` with `p0=0 p1=0` → advance;
+written THIS round, with the record's `SPEC:` line read first as
+`4-panel.md` step 3 reads it (none → an incomplete review; `SPEC: FAIL` →
+a FAIL round, the next spawn a full review), then `PASS` /
+`PASS_WITH_FIXES` with `p0=0 p1=0` → advance;
 `FAIL` or any P0/P1 → the fixpoint loop exactly as `4-panel.md` steps 2–4
 run it for one agent. A `[quick-escalate]` finding is not fixed around: it
 is the escalation above, with the finding as the reason. On PASS: the

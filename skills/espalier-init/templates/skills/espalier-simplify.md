@@ -264,7 +264,7 @@ file a change skeleton exactly as a cleared `/espalier-map` does (the
 pipeline's FILED-skeleton scan adopts it; `refactor/` is scanned like `feat/`):
 
 1. Derive the requirement title `refactor: retire {cut boundary, short}` and
-   its `{kebab}` by the pipeline's rule (kebab-case, max 80 chars, slashes
+   its `{kebab}` by the pipeline's rule (kebab-case, max 48 chars, slashes
    stripped) → `espalier/changes/refactor/{YYYY-MM-DD}-{kebab}/`. Draft the
    requirement text (step 2) and score it with `espalier-grill` in
    `mode=score` — the map lane's crispness gate: `skip` / `light` → file

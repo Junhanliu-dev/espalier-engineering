@@ -382,9 +382,15 @@ lane then runs one at a time). Say so in one line and suggest the map lane
 before proceeding. The split is session count, not project size: whatever
 fits one session stays here.
 
-Then derive `{kebab}` from the remainder of the requirement (kebab-case, max 80
-chars — same truncation rule as the fix lane, so collision tail-matching agrees
-across lanes; strip slashes).
+Then derive `{kebab}` from the remainder of the requirement (kebab-case, max 48
+chars, cut at the last hyphen at or before 48 — same truncation rule as the fix
+lane, so collision tail-matching agrees across lanes; strip slashes). The
+folder name, the branch and both PR titles carry it, so it stays short enough
+to read; the full requirement lives in requirements.md. A kebab that WAS cut
+also matches an existing folder whose tail is LONGER than 48 characters and
+begins with it — only a change started before v0.32.0 (cut at 80) has such a
+tail. That match is never resumed silently: ask, ONE `AskUserQuestion`, whether
+this is that change (resume it) or a new one.
 
 **Date-prefix the slug** so change folders sort chronologically in a directory
 listing:

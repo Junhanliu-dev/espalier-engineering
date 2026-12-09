@@ -731,6 +731,15 @@ version. Up to FORTY-THREE migrations may apply, always in this order:
    the task plan shown one section at a time, each answered — and the step
    appends `section-approval: on` (**on by default**; say so in the
    summary, and that `section-approval: off` restores the one summary).
+   The review becomes two steps — the reviewer first checks the diff
+   against the spec (every criterion and every task's `Done when:`, then
+   the diff for anything beyond them; `SPEC: PASS|FAIL …` in
+   review-record.md) and judges quality only when that passes:
+   `stages/4-panel.md` is refreshed and `espalier/agents/harness-reviewer.md`
+   gains the Spec Compliance Review by two anchored inserts lifted from
+   the template (a reviewer customised past the anchors is left untouched
+   and recorded in `espalier/.migrations-skipped` — tell the user to port
+   the section by hand).
    Two new validation checks (74 `triage`, 75 `plan-knowledge`): totals
    65 / 70 / 75.
    Mechanical: `scripts/migrate-v0.31.0-to-v0.32.0.sh`.
@@ -1430,6 +1439,7 @@ elif [ -d "espalier" ]; then
      || ! grep -qF '### The grill (first' espalier/skills/espalier/stages/triage.md 2>/dev/null \
      || ! grep -qF 'reqs_path: pending' espalier/skills/espalier-grill/SKILL.md 2>/dev/null \
      || ! grep -qF -- '- Section-Approval:' espalier/skills/espalier/stages/1-2-requirements.md 2>/dev/null \
+     || ! grep -qF 'SPEC FIRST: run your Spec Compliance Review' espalier/skills/espalier/stages/4-panel.md 2>/dev/null \
      || ! grep -q '^section-approval:' espalier/.espalier-config 2>/dev/null; then
     NEEDS_V0320_PATCH=yes
   fi

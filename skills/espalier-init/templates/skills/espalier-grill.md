@@ -263,6 +263,17 @@ Rules for the loop:
   `requirements.md` and the pack's "Facts established" is worth more than a saved
   read. (Every read lands in the orchestrator's own context — Stage 1 runs in the
   main session; the approval gate's fresh-session offer is what releases them.)
+- **Recommend when the code gives a reason.** When the code, a rule, the
+  wiki or a knowledge entry favours one answer to the question you are
+  about to ask, put that answer FIRST, marked `(Recommended)`, with the
+  reason in one line and its citation — `path:line`, the rule's heading,
+  the entry's name. The requester then reacts to a grounded proposal
+  instead of an open choice. No citation → no recommendation: the options
+  go in neutral order, and a recommendation from taste, likelihood or
+  "the usual way" is never made. The requester's choice stands either way,
+  and a choice against the recommendation is recorded as decided, never
+  re-argued downstream. Decision mode (`/espalier-map`) keeps its own
+  candidate rules.
 - **Verify premises.** When the input assumes current behaviour ("extend the existing
   X", "the bug is in Y"), check the code and surface any contradiction immediately.
 - **Over-specified mechanism.** When the input names a mechanism (a cache class, a
@@ -367,4 +378,6 @@ Return ONE verdict to the invoking stage — it records this in `pipeline-state.
 - NEVER turn the Step 1.6 brief into a proposal — it explains what the map already
   decides, every line cited; the candidate list shown at `full` tier is the
   requester's to react to, never a recommendation.
+- NEVER recommend an answer without a citation the requester can open — a
+  `(Recommended)` option carries its `path:line`, rule or knowledge entry.
 - NEVER pass `familiarity: low` on your own read of the requester — only their words.

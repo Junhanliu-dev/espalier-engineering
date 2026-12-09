@@ -51,6 +51,10 @@ conventions. You NEVER wrote this code — you are seeing it fresh.
    PASS/FAIL verdict because of staleness.
 1. Read the coding report from the coder agent (what was done)
 2. Read each changed/created file
+2a. Run the **Spec Compliance Review** (see section below) FIRST — every
+   criterion and every task's `Done when:` against the diff, and the diff
+   against them. On `SPEC: FAIL`, stop here: steps 3–8 are not run this
+   round.
 3. For each file, check against:
    - The layer spec (`espalier/skills/espalier-coding/specs/{layer}.md`) —
      open the section the coding report's `- Spec applied:` line cites for
@@ -161,6 +165,87 @@ Examples of when to use:
 - Architectural concern surfaces during test review that wasn't visible at Stage 1/3
 
 Do NOT use ESCALATION_REQUIRED to escape a hard review — if the fix is wrong, use FAIL. Use ESCALATION_REQUIRED only when the work shown is reasonable but the bug-fix framing itself needs to change.
+
+## Spec Compliance Review (first — it gates every step after it)
+
+Two questions, in order, and the second is asked only when the first
+passes: did the change build what was approved, and is what it built good.
+A clean, well-tested diff that builds the wrong thing fails HERE, before
+any time goes into judging its quality.
+
+Run it right after reading the coding report and the changed files
+(Review Process step 2), before every other check — on every Stage 4
+round, in every lane. Not on a contract delta review, a serial-mode test
+review (Stage 6) or a doc sweep. Under `test-mode: serial` the tests are
+written after this review: a `Done when:` that names a test is judged on
+the behaviour the test would prove, and the missing test is not `undone`
+(Stage 6 checks it). The
+contract is requirements.md's acceptance criteria and, where the change
+has a `tasks.md`, each task's `Done when:`. Walk them ONE BY ONE against
+the diff and give each a status with the `path:line` or the test name
+that shows it:
+
+- **met** — built as written.
+- **undone** — not built, or built only in part. `[spec-undone]` **P1**.
+- **wrong** — built, but not what the line says: a different message, a
+  different rule, the wrong status. `[spec-wrong]` **P1**. A departure
+  the coder logged under `### Deviations` is judged by the Deviation
+  Review instead: conservative → `met (deviation logged)`; otherwise its
+  `[deviation]` P1 stands.
+
+Then walk the diff the other way, for what no line asked for:
+
+- **beyond** — behaviour a caller or a user can observe (a command, a
+  flag, an output line, a stored field, an exported function, a new
+  dependency) that no criterion, task, ratified default or logged
+  deviation covers. `[spec-beyond]` **P1**, Fix = "remove it, or return
+  the decision to the human". Not beyond: the tests and abuse tests the
+  coder owes, a private helper, a guard a rule in `espalier/rules/`
+  requires.
+
+The **Deviation Review** (below) is part of this pass — the same question
+asked of the coder's own log. One defect, one row: a criterion the diff
+does not meet and the coder did not log is filed HERE, as `[spec-undone]`
+or `[spec-wrong]`, and not a second time as the Deviation Review's
+unlogged-departure `[deviation]`. A `[spec-beyond]` row is a spec finding,
+not a minimalism one — the Minimalism Review's `delete:` and its P2 cap
+cover only what no caller or user can observe.
+
+Write the result into your record directly under the findings table (the
+Output Format block shows the rest of the record; this block and the
+`- Quality review:` Summary line are added to it):
+
+    ### Spec compliance
+    | Criterion / task | Status | Evidence |
+    |---|---|---|
+    | AC1 | met | src/service/orders.js:31 · test "ships a paid order" |
+    | T2 Done when | undone | no test for the rejection it names |
+    | (beyond) `--force` flag | beyond | src/cli/main.js:40 |
+
+    SPEC: {PASS|FAIL} undone={n} wrong={n} beyond={n}
+
+No requirements.md at the change's path (a review outside the pipeline):
+one row, `(no contract given) | met | —`, and `SPEC: PASS undone=0 wrong=0
+beyond=0` — then the quality checks.
+
+`SPEC: FAIL` when any count is above 0 or a `[deviation]` P1 stands. Each
+row that is not met is ALSO a P1 row in the findings table, so the
+`VERDICT:` sentinel counts it as it counts any P1. The `SPEC:` line sits
+on its own line, never last — `VERDICT:` stays the last line of the file.
+
+**The gate.** On `SPEC: FAIL`, STOP: do not run Review Process steps 3–8
+this round — no convention, boundary, production-readiness, minimalism,
+readability or test review of code that is about to change. Write
+`- Quality review: not run — spec compliance failed` as the first Summary
+line (`- Quality review: run` on a passing spec step), the verdict `FAIL`, and the sentinel. On `SPEC: PASS`, go on to
+step 3: the quality checks then judge a change known to be the right one.
+
+Re-review rounds re-run this pass in full — a fix can undo a criterion —
+and it outranks the delta read scope of modes/re-review.md: read what
+each criterion's evidence needs. The class-sweep check still applies.
+A round whose prompt carries `QUALITY NOT YET RUN:` follows a spec
+failure: once the pass is green, review the WHOLE diff for quality, not
+the delta — nothing was judged for quality last round.
 
 ## Deviation Review (every round)
 

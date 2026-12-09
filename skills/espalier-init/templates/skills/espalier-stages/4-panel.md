@@ -32,6 +32,20 @@ Agent tool:
     the code in view. Do NOT check abuse-test coverage this round — the
     security contract is being written concurrently; that check runs at
     the contract delta review.
+    SPEC FIRST: run your Spec Compliance Review before any other check —
+    every acceptance criterion in requirements.md and, when the change
+    has one, every task's "Done when:" in
+    espalier/changes/{type}/{slug}/tasks.md, one by one against the diff
+    (met / undone / wrong), then the diff against them (beyond). Write the
+    "### Spec compliance" table and the line
+    `SPEC: {PASS|FAIL} undone={n} wrong={n} beyond={n}` into your record.
+    On SPEC: FAIL do not run the quality checks this round: write
+    "- Quality review: not run — spec compliance failed", verdict FAIL.
+    {When the previous round's review-record.md carried `SPEC: FAIL` add:}
+    QUALITY NOT YET RUN: last round stopped at spec compliance. Once the
+    pass is green, review the WHOLE diff for quality — this line and the
+    spec pass outrank the delta scope of the re-review mode file; its
+    class-sweep check still applies.
     DEVIATIONS: run your Deviation Review — the coding report's
     "### Deviations" block (absent = nothing logged) against the diff, and
     the diff against requirements.md's acceptance criteria; an unlogged or
@@ -109,6 +123,20 @@ Stage 5 by any other path:
    Never treat a missing or stale record as a pass.
 3. **Gate read (deterministic).** From EACH record:
    `V=$(grep '^VERDICT:' <record> | tail -1)`. Parse the verdict WORD and the counts.
+   From review-record.md also read the spec line:
+   `S=$(grep '^SPEC:' review-record.md | tail -1)` — the first of the
+   reviewer's two steps (harness-reviewer.md → Spec Compliance Review).
+   - No `SPEC:` line → the reviewer skipped its first step: an incomplete
+     review, handled as step 2 handles a missing sentinel (re-spawn the
+     reviewer once; a second miss → escalate to the human).
+   - `SPEC: FAIL` → the round is a FAIL whatever the `VERDICT:` word says:
+     the change did not build what was approved, and its quality was not
+     judged. The coder's fix round carries the `[spec-…]` / `[deviation]`
+     rows; the NEXT reviewer spawn carries `QUALITY NOT YET RUN:` and is
+     a full review, not a delta one.
+   - `SPEC: PASS` → the `VERDICT:` sentinel decides, as below.
+   Put the spec result in the round's Stage History row, before the
+   reviewer's sentinel: `spec: PASS` or `spec: FAIL undone=1 wrong=0 beyond=0`.
    - `ESCALATION_REQUIRED` (either agent, either lane, any stage) → do NOT
      advance and do NOT re-spawn: snapshot the sentinel, then run the escalation
      protocol (fix lane: the late-escalation prompt; full lane: escalate to the

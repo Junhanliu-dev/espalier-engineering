@@ -6,9 +6,11 @@ Minor: **triage, the quick lane, the task plan and knowledge.** A plain
 `/espalier <requirement>` now picks its own lane: a new record-only quick
 lane for a small change, the full pipeline for everything else. The full
 pipeline gains a task plan the human approves (`tasks.md`) and a knowledge
-store that is recalled at Stage 1 and grows at Stage 10. `--simple` and
-`/espalier-fix` are unchanged, and in the full pipeline every gate, rubric,
-verdict sentinel, round cap and escalation path is as in v0.31.0.
+store that is recalled at Stage 1 and grows at Stage 10. The review is two
+steps in every lane — spec compliance first, quality only after it passes.
+`--simple` changes in that one place only; apart from the two-step review
+and the section walk, every gate, rubric, verdict sentinel, round cap and
+escalation path is as in v0.31.0.
 
 - **The task plan** (`tasks.md`, full pipeline). Stage 1 writes it after
   the grill, beside `requirements.md`: tasks in dependency order (`After:`),
@@ -68,8 +70,7 @@ verdict sentinel, round cap and escalation path is as in v0.31.0.
     A quick run is counted by `espalier-stats.sh`, feeds the convention
     index, and resumes like any change.
   - It is not `--simple`, which writes a spec, waits for approval, keeps no
-    record and commits nothing. `--simple` is untouched and is never
-    triage's pick.
+    record and commits nothing. `--simple` is never triage's pick.
 - **Triage measures reach** (`stages/triage.md`). Before Stage 0, with no
   agent spawn and no file write, a change is `quick` only when all hold:
   - **Reach** — at most 3 source files (tests not counted), in ONE layer.
@@ -151,6 +152,34 @@ verdict sentinel, round cap and escalation path is as in v0.31.0.
     by the migration); `off` restores the one summary. The fix lane
     uses the same walk; `--simple` keeps its one summary. Never on an
     unattended run.
+  - **Two-step review.** The reviewer first checks the change against the
+    spec — every acceptance criterion and every task's `Done when:`, one
+    by one (`met` / `undone` / `wrong`), then the diff for anything no
+    line asked for (`beyond`) — and writes a `### Spec compliance` table
+    and `SPEC: PASS|FAIL undone={n} wrong={n} beyond={n}` into
+    review-record.md. Quality (conventions, boundaries, production
+    readiness, minimalism, readability, tests) is judged only on
+    `SPEC: PASS`; a `SPEC: FAIL` round is a FAIL whose quality checks were
+    not run, and the round after it reviews the whole diff. Each
+    not-met row is a P1 (`[spec-undone]`, `[spec-wrong]`, `[spec-beyond]`),
+    so the `VERDICT:` sentinel and the round cap are unchanged. Every lane
+    that spawns the reviewer reads the `SPEC:` line — full, fix, quick and
+    `--simple`. The migration refreshes
+    `stages/4-panel.md` and inserts the section into the installed
+    `harness-reviewer.md` (a customised reviewer is left untouched and
+    recorded). Review eval: three new fixtures (`spec-undone-12`,
+    `spec-beyond-13`, `clean-04-spec-met`).
+  - **The grill recommends when the code gives a reason.** A question
+    whose answer the code, a rule, the wiki or a knowledge entry favours
+    lists that answer first, marked `(Recommended)`, with the reason and
+    its citation. No citation, no recommendation; the requester's choice
+    stands.
+  - **The task checkpoint shows what was settled without asking.** A new
+    line, `Settled by the approved text`, lists each plan line the coder
+    found wrong or silent and built from a criterion or ratified default.
+  - **Shorter slugs.** The derived `{kebab}` is cut at 48 characters, not
+    80 (folder, branch and PR titles). A cut kebab still tail-matches a
+    change started under the longer cap. `--slug` is unchanged.
   - **The document is corrected before the code.** Feedback at a task
     checkpoint, or an answer to a blocked coder, that changes the plan or
     a criterion is written to `tasks.md` / `requirements.md` first.

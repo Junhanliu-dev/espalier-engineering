@@ -4026,6 +4026,8 @@ assert "43c2 re-bootstrap leaves the knowledge store alone: the project's entry 
 assert "43c re-run with all platforms: total $N_ALL, the key still once (a re-bootstrap appends nothing twice)" \
   "echo \"\$M43_ALL\" | grep -q 'Validation: $N_ALL/$N_ALL passed' && echo \"\$M43_ALL\" | grep -qF '[74/$N_ALL] OK   triage' \
    && [ \"\$(grep -c '^triage:' '$TMP/espalier/.espalier-config')\" -eq 1 ]"
+# a real init writes the reviewer from the current template (the smoke stub is not one)
+sed 's/{project_name}/Smoke43/g' "$TPL43/agents/harness-reviewer.md" > "$TMP/espalier/agents/harness-reviewer.md"
 M320_FRESH=$( cd "$TMP" && bash "$MIGRATE320" --yes --plugin-dir="$SCRIPT_DIR/.." 2>&1 ); M320_FRESH_RC=$?
 assert "43d fresh install: detection floor v0.32.0 + 'Already fully up to date'; the migration has nothing to do, writes no backup and leaves 'triage: on' alone" \
   "( cd '$TMP' && bash '$DETECT43' 2>&1 | grep -q 'floor: NEEDS_V0320_PATCH' ) && ( cd '$TMP' && bash '$DETECT43' 2>&1 | grep -q 'Already fully up to date' ) \
@@ -4072,9 +4074,12 @@ hook-templates/espalier-pr.sh:espalier/hooks/espalier-pr.sh
 templates/skills/espalier-requirements.md:espalier/skills/espalier-requirements/SKILL.md
 templates/skills/espalier-stages/1-2-requirements.md:espalier/skills/espalier/stages/1-2-requirements.md
 templates/skills/espalier-stages/3-coding.md:espalier/skills/espalier/stages/3-coding.md
+templates/skills/espalier-stages/4-panel.md:espalier/skills/espalier/stages/4-panel.md
+templates/skills/espalier-stages/simple.md:espalier/skills/espalier/stages/simple.md
 templates/skills/espalier-stages/7-10-delivery.md:espalier/skills/espalier/stages/7-10-delivery.md
 templates/skills/espalier-fix.md:espalier/skills/espalier-fix/SKILL.md
 templates/skills/espalier-prune.md:espalier/skills/espalier-prune/SKILL.md
+templates/skills/espalier-simplify.md:espalier/skills/espalier-simplify/SKILL.md
 templates/skills/espalier-ask.md:espalier/skills/espalier-ask/SKILL.md"
 seed_v0310_install() {  # DIR — a v0.31.0-shaped install (fresh bootstrap, then the v0.31.0 files over it)
   local dir="$1" pair
@@ -4084,6 +4089,8 @@ seed_v0310_install() {  # DIR — a v0.31.0-shaped install (fresh bootstrap, the
   for pair in $PURE43; do
     show43 "${pair%%:*}" > "$dir/${pair##*:}"
   done
+  # the reviewer is written at init from the template (project name filled in)
+  show43 templates/agents/harness-reviewer.md | sed 's/{project_name}/Smoke43/g' > "$dir/espalier/agents/harness-reviewer.md"
   rm -f "$dir/espalier/skills/espalier/stages/triage.md" "$dir/espalier/skills/espalier/stages/quick.md"
   rm -rf "$dir/espalier/knowledge"
   grep -v '^- Status: IN_PROGRESS$' "$dir/espalier/changes/_template/pipeline-state.md" > "$dir/st43.tmp" && mv "$dir/st43.tmp" "$dir/espalier/changes/_template/pipeline-state.md"
@@ -4112,11 +4119,11 @@ else
   for pair in $PURE43 templates/skills/espalier-stages/triage.md:espalier/skills/espalier/stages/triage.md templates/skills/espalier-stages/quick.md:espalier/skills/espalier/stages/quick.md; do
     cmp -s "$SCRIPT_DIR/../skills/espalier-init/${pair%%:*}" "$TMP/${pair##*:}" || M320_IDENT="no:${pair##*:}"
   done
-  assert "43g dry-run changes nothing and says triage stays OFF + names the in-flight change; apply exits 0 with every pure copy byte-identical to a fresh v0.32.0 one, a backup for each replaced file and none for the two new ones or for simple.md (not part of this release), no skip record" \
+  assert "43g dry-run changes nothing and says triage stays OFF + names the in-flight change; apply exits 0 with every pure copy byte-identical to a fresh v0.32.0 one, a backup for each replaced file (simple.md among them) and none for the two new ones, no skip record" \
     "[ \"\$SNAP43\" = \"\$SNAP43B\" ] && echo \"\$M320_DRY\" | grep -q 'triage is OFF' && echo \"\$M320_DRY\" | grep -q 'feat/inflight' \
      && [ $M320_RC -eq 0 ] && [ '$M320_IDENT' = yes ] && echo \"\$M320_OUT\" | grep -q 'triage is OFF' && echo \"\$M320_OUT\" | grep -q 'feat/inflight' \
      && [ -f '$TMP/espalier/pipeline.md.pre-v0.32.bak' ] && [ -f '$TMP/espalier/hooks/drift-helpers.sh.pre-v0.32.bak' ] \
-     && [ -f '$TMP/espalier/skills/espalier/SKILL.md.pre-v0.32.bak' ] && [ ! -e '$TMP/espalier/skills/espalier/stages/simple.md.pre-v0.32.bak' ] \
+     && [ -f '$TMP/espalier/skills/espalier/SKILL.md.pre-v0.32.bak' ] && [ -f '$TMP/espalier/skills/espalier/stages/simple.md.pre-v0.32.bak' ] \
      && [ ! -e '$TMP/espalier/skills/espalier/stages/triage.md.pre-v0.32.bak' ] && [ ! -e '$TMP/espalier/skills/espalier/stages/quick.md.pre-v0.32.bak' ] \
      && ! grep -qF 'v0.32.0-' '$TMP/espalier/.migrations-skipped' 2>/dev/null"
   KX43M=$( cd "$TMP" && . espalier/hooks/drift-helpers.sh && knowledge_external )
@@ -4154,16 +4161,25 @@ else
      && grep -qF 'section-approval: on' '$TMP/espalier/skills/espalier/SKILL.md' \
      && [ \"\$(grep -c '^section-approval: on$' '$TMP/espalier/.espalier-config')\" -eq 1 ] && [ \"\$(grep -c '^section-approval:' '$TMP/espalier/.espalier-config')\" -eq 1 ] \
      && [ \"\$(grep -c 'Section approval (v0.32)' '$TMP/espalier/.espalier-config')\" -eq 1 ] && [ '$OPT43S' = on ]"
+  assert "43g7 the migrated install reviews in two steps: the panel stage carries the SPEC FIRST line, the SPEC gate read and QUALITY NOT YET RUN; the reviewer (written at init) gained step 2a and the Spec Compliance Review and is now the current template with the project's name, with a backup; the contract and the fix SKILL name the two steps" \
+    "grep -qF 'SPEC FIRST: run your Spec Compliance Review' '$TMP/espalier/skills/espalier/stages/4-panel.md' && grep -qF \"grep '^SPEC:' review-record.md\" '$TMP/espalier/skills/espalier/stages/4-panel.md' \
+     && grep -qF 'QUALITY NOT YET RUN:' '$TMP/espalier/skills/espalier/stages/4-panel.md' \
+     && sed 's/{project_name}/Smoke43/g' '$TPL43/agents/harness-reviewer.md' | cmp -s - '$TMP/espalier/agents/harness-reviewer.md' \
+     && [ \"\$(grep -c '^## Spec Compliance Review (first' '$TMP/espalier/agents/harness-reviewer.md')\" -eq 1 ] && [ \"\$(grep -c '^2a\\. Run the' '$TMP/espalier/agents/harness-reviewer.md')\" -eq 1 ] \
+     && [ -f '$TMP/espalier/agents/harness-reviewer.md.pre-v0.32.bak' ] && ! grep -qF 'Spec Compliance Review' '$TMP/espalier/agents/harness-reviewer.md.pre-v0.32.bak' \
+     && grep -qF 'Two steps, in order:' '$TMP/espalier/pipeline.md' && grep -qF 'SPEC FIRST:' '$TMP/espalier/skills/espalier-fix/SKILL.md'"
   OPT43M=$( cd "$TMP" && . espalier/hooks/drift-helpers.sh && stage_opt triage )
   assert "43h config: the key appended 'off' exactly once under one comment block (stage_opt off), every earlier key still there" \
     "[ \"\$(grep -c '^triage: off$' '$TMP/espalier/.espalier-config')\" -eq 1 ] && [ \"\$(grep -c '^triage:' '$TMP/espalier/.espalier-config')\" -eq 1 ] \
      && [ \"\$(grep -c 'Lane triage (v0.32)' '$TMP/espalier/.espalier-config')\" -eq 1 ] && [ '$OPT43M' = off ] \
      && grep -q '^max-code-rounds: 3$' '$TMP/espalier/.espalier-config' && grep -q '^ci-verify: off$' '$TMP/espalier/.espalier-config' && grep -q '^canonical-branch: ' '$TMP/espalier/.espalier-config'"
-  # 43i: what this release does NOT touch — the simple lane's stage file is
-  # still the v0.31.0 one, and the helpers carry no promotion function.
-  assert "43i the migrated install: stages/simple.md byte-identical to the v0.31.0 tag's (and to the current template); drift-helpers.sh defines no triage_promote" \
-    "git -C '$SCRIPT_DIR/..' show '${V0310_REF43}:skills/espalier-init/templates/skills/espalier-stages/simple.md' | cmp -s - '$TMP/espalier/skills/espalier/stages/simple.md' \
-     && cmp -s '$TPL43/skills/espalier-stages/simple.md' '$TMP/espalier/skills/espalier/stages/simple.md' \
+  # 43i: the simple lane changes in ONE place — its reviewer gate reads the
+  # SPEC line, as the quick lane's does; nothing else differs from the
+  # v0.31.0 file, and the helpers carry no promotion function.
+  SIMPLE43_DIFF=$( git -C "$SCRIPT_DIR/.." show "${V0310_REF43}:skills/espalier-init/templates/skills/espalier-stages/simple.md" | diff - "$TMP/espalier/skills/espalier/stages/simple.md" | grep -c '^[<>]' )
+  assert "43i the migrated install: stages/simple.md is the current template, reads the reviewer's SPEC line, and differs from the v0.31.0 tag's by that one gate sentence only (2 lines out, 4 in); drift-helpers.sh defines no triage_promote" \
+    "cmp -s '$TPL43/skills/espalier-stages/simple.md' '$TMP/espalier/skills/espalier/stages/simple.md' \
+     && grep -qF 'line read first' '$TMP/espalier/skills/espalier/stages/simple.md' && [ '$SIMPLE43_DIFF' -eq 6 ] \
      && ! grep -q 'triage_promote' '$TMP/espalier/hooks/drift-helpers.sh'"
   M320_RERUN=$( cd "$TMP" && bash "$MIGRATE320" --yes --plugin-dir="$SCRIPT_DIR/.." 2>&1 )
   assert "43j re-run is a no-op" "echo \"\$M320_RERUN\" | grep -qi 'nothing to do'"
@@ -4184,6 +4200,22 @@ else
   assert "43m a pre-set key survives: triage stays 'on' (one line, stage_opt on), no comment block appended, both stage files still land" \
     "[ \"\$(grep -c '^triage:' '$TMP/espalier/.espalier-config')\" -eq 1 ] && grep -qx 'triage: on' '$TMP/espalier/.espalier-config' && [ '$OPT43K' = on ] \
      && ! grep -q 'Lane triage (v0.32)' '$TMP/espalier/.espalier-config' && [ -f '$TMP/espalier/skills/espalier/stages/triage.md' ] && [ -f '$TMP/espalier/skills/espalier/stages/quick.md' ]"
+  [ "$KEEP" != "yes" ] && rm -rf "$TMP"
+
+  # 43m2: a reviewer customised past the anchors is left byte-identical, the
+  # skip is recorded once, the rest of the migration lands, and a re-run is
+  # a no-op (the record counts as handled).
+  TMP=$(mktemp -d -t smoke43r.XXXX)
+  seed_v0310_install "$TMP"
+  sed 's/^## Deviation Review (every round)$/## Departures (ours)/' "$TMP/espalier/agents/harness-reviewer.md" > "$TMP/rev43.tmp" && mv "$TMP/rev43.tmp" "$TMP/espalier/agents/harness-reviewer.md"
+  REV43_SUM=$(shasum < "$TMP/espalier/agents/harness-reviewer.md")
+  M320_REV=$( cd "$TMP" && bash "$MIGRATE320" --yes --plugin-dir="$SCRIPT_DIR/.." 2>&1 ); M320_REV_RC=$?
+  M320_REV2=$( cd "$TMP" && bash "$MIGRATE320" --yes --plugin-dir="$SCRIPT_DIR/.." 2>&1 )
+  assert "43m2 a customised reviewer is left untouched: same bytes, no backup, one 'v0.32.0-reviewer-spec-step' record, a WARN naming the manual step, exit 0 with the panel stage refreshed; re-run is a no-op and the record stays single" \
+    "[ $M320_REV_RC -eq 0 ] && [ \"\$(shasum < '$TMP/espalier/agents/harness-reviewer.md')\" = '$REV43_SUM' ] && [ ! -e '$TMP/espalier/agents/harness-reviewer.md.pre-v0.32.bak' ] \
+     && [ \"\$(grep -c '^v0.32.0-reviewer-spec-step:' '$TMP/espalier/.migrations-skipped')\" -eq 1 ] && echo \"\$M320_REV\" | grep -q 'WARN: espalier/agents/harness-reviewer.md' \
+     && grep -qF 'SPEC FIRST: run your Spec Compliance Review' '$TMP/espalier/skills/espalier/stages/4-panel.md' \
+     && echo \"\$M320_REV2\" | grep -qi 'nothing to do'"
   [ "$KEEP" != "yes" ] && rm -rf "$TMP"
 
   # 43n: a plugin that is not v0.32.0 (its templates lack stages/quick.md)

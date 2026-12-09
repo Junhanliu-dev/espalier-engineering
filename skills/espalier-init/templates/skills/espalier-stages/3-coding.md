@@ -87,7 +87,9 @@ document corrected, and only then dispatched. After a task returns, a
 differs from the plan: correct that line in `tasks.md` to what was built,
 in the same bash that ticks the task, and say `plan corrected: T{n} —
 {the line}` in the step checkpoint (or in the Stage 3 row under `all`).
-The plan a later reader opens never disagrees with the code.
+The plan a later reader opens never disagrees with the code. In the step
+checkpoint that line goes under `Settled by the approved text` — a call
+made without asking the human is still one the human is shown.
 
 **Every file a task wrote passes the edit check.** The layer-boundary
 check runs as a hook on `Edit` / `Write`; a file a coder wrote through the
@@ -126,6 +128,10 @@ T{n} — {the task's title}   ({k} of {N})
 - Gate:      {exit_gate's lines, one per job}
 - Commit:    {sha} — {files}
 - Deviations: {the report's ### Deviations lines, or none}
+- Settled by the approved text: {each plan line the coder found wrong or
+              silent and built from a criterion or a ratified default
+              instead — "plan: {line} → built: {what}, per {AC n / the
+              default}"; tasks.md is already corrected; or none}
 - Pitfalls:   {the report's ### Pitfalls lines, or none}
 - Next:      T{n+1} — {title}   (after the last task: the review)
 ```

@@ -189,8 +189,10 @@ review prompt, two lines changed:
 
 No `harness-security` spawn, no `security-record.md`, no contract. The
 gate read is SINGLE-record: `V=$(grep '^VERDICT:' espalier/.simple/{slug}/review-record.md | tail -1)`,
-written THIS round (`round={n}`), verdict word `PASS` / `PASS_WITH_FIXES`
-with `p0=0 p1=0` → advance; `FAIL` or any P0/P1 → the fixpoint loop exactly
+written THIS round (`round={n}`), with the record's `SPEC:` line read first
+as `4-panel.md` step 3 reads it (none → an incomplete review; `SPEC: FAIL` →
+a FAIL round, the next spawn a full review), then verdict word `PASS` /
+`PASS_WITH_FIXES` with `p0=0 p1=0` → advance; `FAIL` or any P0/P1 → the fixpoint loop exactly
 as `4-panel.md` steps 2–4 run it for one agent (snapshot row with one
 bracket, cap check BEFORE re-spawn, `report_archive`, `FIX ROUND {n}:`
 re-spawn minus its commit clause, numerators updated); `ESCALATION_REQUIRED`

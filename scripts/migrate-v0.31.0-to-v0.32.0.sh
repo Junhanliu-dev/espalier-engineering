@@ -65,6 +65,13 @@
 #       espalier/changes/_template/pipeline-state.md   gains `- Status: IN_PROGRESS`
 #   - espalier/.espalier-config gains `triage: off` and
 #     `knowledge-external: none` (append-if-missing; a value already there stays).
+#   - The review is two steps: the reviewer checks the diff against the spec
+#     (every criterion and every task's Done when, then the diff for anything
+#     beyond them) and judges quality only when that passes (`SPEC:` line,
+#     stages/4-panel.md). One more in-place edit of a file written at init:
+#       espalier/agents/harness-reviewer.md  gains the Spec Compliance Review
+#     (two inserts lifted from the template; a customised reviewer is left
+#     untouched and recorded in espalier/.migrations-skipped).
 #   - espalier/.espalier-config gains `section-approval: on`: the approval
 #     gate shows the requirement and the task plan one section at a time and
 #     waits on each. ON by default — it adds stops at a gate that already
@@ -133,6 +140,14 @@ GAP_MARK='PLAN GAP: the task block'
 GRILL_MARK='Deferred write (`reqs_path: pending`)'
 TGRILL_MARK='### The grill (first'
 SECT_MARK='- Section-Approval:'
+PANEL_MARK='SPEC FIRST: run your Spec Compliance Review'
+REV_MARK='## Spec Compliance Review (first'
+SIMPLE_MARK="with the record's \`SPEC:\` line read first"
+REV_STEP_MARK='2a. Run the **Spec Compliance Review**'
+REV_STEP_ANCHOR='3. For each file, check against:'
+REV_SEC_ANCHOR='## Deviation Review (every round)'
+REV=espalier/agents/harness-reviewer.md
+SKIPFILE=espalier/.migrations-skipped
 GATE_OLD="  TEST_COUNT=\$(echo \"\$TEST_OUTPUT\" | grep -oE '[0-9]+ (passed|passing|tests|examples|specs)' | grep -oE '[0-9]+' | tail -1)"
 GATE_NEW='# node --test / TAP: "tests N"'
 GATE=espalier/hooks/pre-push-gate.sh
@@ -146,6 +161,15 @@ gate_count_pending() {
   n_old=$(grep -cF -- "(passed|passing|tests|examples|specs)' | grep -oE '[0-9]+' | tail -1)" "$GATE")
   n_new=$(grep -cF -- "$GATE_NEW" "$GATE")
   [ "$n_old" -gt "$n_new" ]
+}
+# The reviewer is written at init (the project's name is in it), so it is not
+# a pure copy: its two-step review arrives as two anchored inserts. Pending
+# when the file exists, lacks either insert, and no skip is on record.
+rev_pending() {
+  [ -f "$REV" ] || return 1
+  grep -qF -- "$REV_MARK" "$REV" && grep -qF -- "$REV_STEP_MARK" "$REV" && return 1
+  grep -qF 'v0.32.0-reviewer-spec-step' "$SKIPFILE" 2>/dev/null && return 1
+  return 0
 }
 state_tpl_pending()  { [ -f "$STATE_TPL" ] && grep -q '^## Status' "$STATE_TPL" && ! grep -q '^- Status:' "$STATE_TPL"; }
 
@@ -173,6 +197,9 @@ grep -qF -- "$PIPE_MARK"     "$TPL/pipeline.md" 2>/dev/null \
   && grep -qF -- "$GRILL_MARK"    "$TPL/skills/espalier-grill.md" 2>/dev/null \
   && grep -qF -- "$TGRILL_MARK"   "$TPL/skills/espalier-stages/triage.md" 2>/dev/null \
   && grep -qF -- "$SECT_MARK"     "$TPL/skills/espalier-stages/1-2-requirements.md" 2>/dev/null \
+  && grep -qF -- "$PANEL_MARK"    "$TPL/skills/espalier-stages/4-panel.md" 2>/dev/null \
+  && grep -qF -- "$REV_MARK"      "$TPL/agents/harness-reviewer.md" 2>/dev/null \
+  && grep -qF -- "$REV_STEP_MARK" "$TPL/agents/harness-reviewer.md" 2>/dev/null \
   || die "plugin dir $PLUGIN_DIR is not v0.32.0 (templates lack stages/triage.md / stages/quick.md or the knowledge helpers). Update the plugin first."
 
 CONFIG=espalier/.espalier-config
@@ -216,6 +243,9 @@ grep -qF -- "$GRILL_MARK"    espalier/skills/espalier-grill/SKILL.md 2>/dev/null
 grep -qF -- "$TGRILL_MARK"   espalier/skills/espalier/stages/triage.md 2>/dev/null   || mark "stages/triage.md (the grill runs here, before the estimate)"
 grep -qF -- "$SECT_MARK"     espalier/skills/espalier/stages/1-2-requirements.md 2>/dev/null || mark "stages/1-2-requirements.md (section-by-section approval)"
 grep -qF 'section-approval: on' espalier/skills/espalier-fix/SKILL.md 2>/dev/null     || mark "espalier-fix SKILL (section-by-section approval)"
+grep -qF -- "$PANEL_MARK"    espalier/skills/espalier/stages/4-panel.md 2>/dev/null  || mark "stages/4-panel.md (the reviewer checks the spec first)"
+{ [ -f espalier/skills/espalier/stages/simple.md ] && ! grep -qF -- "$SIMPLE_MARK" espalier/skills/espalier/stages/simple.md; } && mark "stages/simple.md (the reviewer's SPEC line is read)"
+rev_pending                                                                          && mark "agents/harness-reviewer.md (Spec Compliance Review)"
 gate_count_pending                                                                   && mark "pre-push-gate.sh (node --test / TAP test count)"
 state_tpl_pending                                                                    && mark "_template/pipeline-state.md (- Status: line)"
 [ -d espalier/knowledge ]                                                            || mark "espalier/knowledge/"
@@ -249,7 +279,7 @@ grep -q '^section-approval:' "$CONFIG" 2>/dev/null && SECTION_NOTE="the section-
 
 if [ "$DRY_RUN" = yes ]; then
   log "DRY RUN — missing:$missing"
-  log "DRY RUN — would refresh up to 14 pure-copy files (the espalier-fix / espalier-prune / espalier-ask / espalier-grill SKILLs, pipeline.md, the espalier router, the new stages/triage.md and stages/quick.md, stages 1-2 / 3 / 7-10, the espalier-requirements SKILL, drift-helpers.sh, espalier-pr.sh; backups: .pre-v0.32.bak), create espalier/knowledge/ (with its README) when absent, and append triage: off, knowledge-external: none and section-approval: on to $CONFIG"
+  log "DRY RUN — would refresh up to 17 pure-copy files (the espalier-fix / espalier-prune / espalier-ask / espalier-grill / espalier-simplify SKILLs, pipeline.md, the espalier router, the new stages/triage.md and stages/quick.md, stages 1-2 / 3 / 4 / 7-10, the espalier-requirements SKILL, drift-helpers.sh, espalier-pr.sh; backups: .pre-v0.32.bak), create espalier/knowledge/ (with its README) when absent, and append triage: off, knowledge-external: none and section-approval: on to $CONFIG"
   log "DRY RUN — $BEHAVIOUR_NOTE"
   log "DRY RUN — $SECTION_NOTE"
   [ -n "$inflight" ] && log "DRY RUN — in flight, these $INFLIGHT_NOTE$inflight"
@@ -258,7 +288,7 @@ fi
 
 if [ "$SKIP_PROMPT" != yes ]; then
   echo "This migration will:"
-  echo "  - refresh pipeline.md, the espalier SKILL, stages 1-2 / 3 / 7-10, the espalier-requirements SKILL, drift-helpers.sh and espalier-pr.sh, and add stages/triage.md and stages/quick.md (backups: <file>.pre-v0.32.bak)"
+  echo "  - refresh pipeline.md, the espalier SKILL, stages 1-2 / 3 / 4 / 7-10, the espalier-requirements SKILL, drift-helpers.sh and espalier-pr.sh, and add stages/triage.md and stages/quick.md (backups: <file>.pre-v0.32.bak)"
   echo "  - create espalier/knowledge/ with its README (when absent) and append 'knowledge-external: none' to $CONFIG"
   echo "  - append 'triage: off' to $CONFIG (a value already there stays)"
   echo "  - append 'section-approval: on' to $CONFIG (a value already there stays)"
@@ -301,7 +331,48 @@ refresh "$TPL/skills/espalier-fix.md"                espalier/skills/espalier-fi
 refresh "$TPL/skills/espalier-prune.md"              espalier/skills/espalier-prune/SKILL.md
 refresh "$TPL/skills/espalier-ask.md"                espalier/skills/espalier-ask/SKILL.md
 refresh "$TPL/skills/espalier-grill.md"              espalier/skills/espalier-grill/SKILL.md
+[ -d espalier/skills/espalier-simplify ] && refresh "$TPL/skills/espalier-simplify.md" espalier/skills/espalier-simplify/SKILL.md
+refresh "$TPL/skills/espalier-stages/4-panel.md"     espalier/skills/espalier/stages/4-panel.md
+[ -f espalier/skills/espalier/stages/simple.md ] && refresh "$TPL/skills/espalier-stages/simple.md" espalier/skills/espalier/stages/simple.md
 chmod +x espalier/hooks/espalier-pr.sh 2>/dev/null || true
+
+# --- 1a. harness-reviewer.md (written at init — the project's name is in it —
+# so not a pure copy): the Spec Compliance Review, as two inserts lifted from
+# the template. Step 2a goes in front of Review Process step 3; the section
+# goes in front of the Deviation Review. A reviewer customised past either
+# anchor is left untouched, with a record.
+if rev_pending; then
+  # anchors must START a line — the same test the insert below applies
+  if awk -v a1="$REV_STEP_ANCHOR" -v a2="$REV_SEC_ANCHOR" 'index($0, a1) == 1 { f1 = 1 } index($0, a2) == 1 { f2 = 1 } END { exit !(f1 && f2) }' "$REV"; then
+    cp "$REV" "$REV.pre-v0.32.bak" || die "could not back up $REV"
+    BACKUPS="$BACKUPS
+  - $REV.pre-v0.32.bak"
+    has_step=0; grep -qF -- "$REV_STEP_MARK" "$REV" && has_step=1
+    has_sec=0;  grep -qF -- "$REV_MARK" "$REV" && has_sec=1
+    awk -v s1="$REV_STEP_MARK" -v a1="$REV_STEP_ANCHOR" -v s2="$REV_MARK" -v a2="$REV_SEC_ANCHOR" \
+        -v has1="$has_step" -v has2="$has_sec" '
+      FNR == NR {
+        if (index($0, s1) == 1) m = 1; else if (m == 1 && index($0, a1) == 1) m = 0
+        if (index($0, s2) == 1) m = 2; else if (m == 2 && index($0, a2) == 1) m = 0
+        if (m == 1) step = step $0 "\n"
+        if (m == 2) sec = sec $0 "\n"
+        next
+      }
+      !d1 && !has1 && index($0, a1) == 1 { printf "%s", step; d1 = 1 }
+      !d2 && !has2 && index($0, a2) == 1 { printf "%s", sec; d2 = 1 }
+      { print }
+    ' "$TPL/agents/harness-reviewer.md" "$REV.pre-v0.32.bak" > "$REV.v032tmp" \
+      && grep -qF -- "$REV_MARK" "$REV.v032tmp" && grep -qF -- "$REV_STEP_MARK" "$REV.v032tmp" \
+      || die "the Spec Compliance Review could not be written into $REV — the file is unchanged (its copy: $REV.pre-v0.32.bak)"
+    mv "$REV.v032tmp" "$REV" || die "could not replace $REV"
+    log "edited $REV (Spec Compliance Review: step 2a and its section)"
+  else
+    log "WARN: $REV is customised past the stock shape (the '$REV_STEP_ANCHOR' or '$REV_SEC_ANCHOR' line is gone) — left untouched."
+    log "      Manual step: port the 'Spec Compliance Review' section and Review Process step 2a from the plugin's templates/agents/harness-reviewer.md."
+    grep -qF 'v0.32.0-reviewer-spec-step' "$SKIPFILE" 2>/dev/null \
+      || echo "v0.32.0-reviewer-spec-step: customised, manual port needed ($REV)" >> "$SKIPFILE"
+  fi
+fi
 
 # --- 1b. espalier-testing SKILL (written at init, so not a pure copy): the one
 # positional in its prose, edited in place. Absent phrase → nothing to do.

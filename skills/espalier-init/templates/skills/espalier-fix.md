@@ -91,7 +91,7 @@ The remaining (flag-stripped) text becomes the bug description fed to Slug Deriv
 
 ## Slug & Path
 
-- Slug derivation: see Slug Derivation section below. Summary: sanitize bug input → kebab-case ASCII `{kebab}` (max 80 chars), then date-prefix → `{slug}` = `{YYYY-MM-DD}-{kebab}`; `--slug <name>` overrides literally; collision prompts user.
+- Slug derivation: see Slug Derivation section below. Summary: sanitize bug input → kebab-case ASCII `{kebab}` (max 48 chars), then date-prefix → `{slug}` = `{YYYY-MM-DD}-{kebab}`; `--slug <name>` overrides literally; collision prompts user.
 - Path = `espalier/changes/fix/{slug}/` (e.g. `espalier/changes/fix/2026-06-02-npe-in-cart/`) — under `--simple`, `espalier/.simple/{slug}/` everywhere this file says `espalier/changes/fix/{slug}/` (the path rule of `stages/simple.md`).
 - All files inherit from `espalier/changes/_template/`.
 
@@ -143,9 +143,10 @@ Examples:
 ### Step 6: Trim leading/trailing hyphens
 `-rf this is joke-` → `rf-this-is-joke`
 
-### Step 7: Truncate to 80 chars at word boundary
-- If ≤ 80, keep as-is.
-- If > 80, cut at last hyphen ≤ 80. If no hyphen in first 80 chars, hard-cut at 80.
+### Step 7: Truncate to 48 chars at word boundary
+- If ≤ 48, keep as-is.
+- If > 48, cut at last hyphen ≤ 48. If no hyphen in first 48 chars, hard-cut at 48.
+  Remember that it was cut (`KEBAB_CUT=yes`) — step 11 uses it.
 
 ### Step 8: Empty-result fallback
 If empty after sanitization (e.g., all-symbol input or ASCII-strip-emptied CJK), use
@@ -182,6 +183,15 @@ matches=(espalier/changes/fix/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-"${keba
 # --simple: the simple folder instead — a simple run and a normal fix never
 # adopt each other (stages/simple.md); a FILED skeleton match is one line, not an adoption
 [ "$SIMPLE_MODE" = yes ] && matches=(espalier/.simple/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-"${kebab}")
+# A kebab that step 7 cut also matches a folder whose tail is LONGER than 48
+# and begins with it: only a fix started before v0.32.0 (cut at 80) has one.
+# Such a match is always asked about below, never adopted silently.
+if [ "$KEBAB_CUT" = yes ] && [ "$SIMPLE_MODE" != yes ]; then
+  for d in espalier/changes/fix/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-"${kebab}"?*; do
+    tail="${d##*/}"; tail="${tail#??????????-}"
+    [ "${#tail}" -gt 48 ] && matches+=("$d")
+  done
+fi
 ```
 
 For each match read its `pipeline-state.md` Status (and tombstones at
@@ -911,7 +921,11 @@ without counting a P0 round.
    in coding-report.md (`false` = P0 — the test does not capture the bug);
    assertions meaningful, not tautological; original-feature coverage;
    failure-mode coverage (missing = P1). Abuse-test coverage waits for the
-   contract delta review." The security prompt adds: "Test files are in
+   contract delta review." Every reviewer prompt also carries the
+   `SPEC FIRST:` line of `espalier/skills/espalier/stages/4-panel.md` —
+   the fix's acceptance criteria one by one, before any quality check (a
+   fix has no tasks.md) — and, on the round after a `SPEC: FAIL`,
+   `QUALITY NOT YET RUN:`. The security prompt adds: "Test files are in
    scope for secrets / live-endpoint / fixture-data leakage only." Pass
    each agent the `CONTEXT PACK:` line
    (`espalier/changes/fix/{slug}/context-pack.md` — read first; paths and
@@ -940,6 +954,11 @@ without counting a P0 round.
    missing/stale record as a pass.
 3. **Gate read (deterministic).** From EACH record:
    `V=$(grep '^VERDICT:' <record> | tail -1)`. Parse the verdict WORD and the counts.
+   Read the reviewer's `SPEC:` line first, exactly as
+   `stages/4-panel.md` step 3 does: none → an incomplete review (re-spawn
+   once); `SPEC: FAIL` → a FAIL round whose quality checks were not run,
+   and the next reviewer spawn is a full review, not a delta one; the
+   result goes in the round's row (`spec: PASS` / `spec: FAIL …`).
    - `ESCALATION_REQUIRED` (either agent, either lane, any stage) → do NOT
      advance and do NOT re-spawn: snapshot the sentinel, then run the escalation
      protocol (fix lane: the late-escalation prompt; full lane: escalate to the
