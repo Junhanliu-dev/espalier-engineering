@@ -78,6 +78,33 @@ whose `After:` is not done is never dispatched early, however disjoint its
 files. Tick each finished task in `tasks.md` (`## T2 — … ✓ {sha}`) in the
 same bash that records its commit — a resumed session reads the ticks.
 
+**The plan is kept true, before and after each task.** Before a task is
+dispatched, re-read its block in `tasks.md`: a block that contradicts an
+acceptance criterion or a ratified default — or that no longer reads as
+the human approved it — is asked about first (which text stands), the
+document corrected, and only then dispatched. After a task returns, a
+`### Deviations` line that quotes a `tasks.md` line means the code now
+differs from the plan: correct that line in `tasks.md` to what was built,
+in the same bash that ticks the task, and say `plan corrected: T{n} —
+{the line}` in the step checkpoint (or in the Stage 3 row under `all`).
+The plan a later reader opens never disagrees with the code.
+
+**Every file a task wrote passes the edit check.** The layer-boundary
+check runs as a hook on `Edit` / `Write`; a file a coder wrote through the
+shell (a heredoc, `>>`, a script) never met it. After each task's commit —
+both paces, before the checkpoint or the next wave — run the check over
+the commit's files:
+
+```bash
+[ -f espalier/hooks/check-layer-boundaries.sh ] && git show --name-only --format= {sha} | while IFS= read -r f; do
+  [ -f "$f" ] || continue
+  bash espalier/hooks/check-layer-boundaries.sh "$PWD/$f" || echo "BOUNDARY: $f"
+done
+```
+
+A `BOUNDARY:` line is a red gate: back to the same coder with the check's
+output, a new commit, the check again. No output is a pass.
+
 ### Task pace (the human's choice at the approval gate)
 
 `- Task-Pace:` in pipeline-state.md — `step` or `all`; a missing line, a
@@ -110,7 +137,7 @@ T{n} is built, verified and committed.
   1. Continue — {T{n+1}, or the review}
   2. Change something — tell me what
   3. Run the rest without stopping
-  4. Stop here — nothing is lost; /espalier picks up at T{n+1}
+  4. Stop here — nothing is lost; /espalier shows this checkpoint again
 ```
 
 - **1** → `stage_row "$TYPE" "$SLUG" 3 TASK-CONFIRMED "T{n}, by user"`,
@@ -129,12 +156,17 @@ T{n} is built, verified and committed.
   `TASK-CONFIRMED "T{n}, by user; pace → all"`, and run the remaining
   tasks in waves.
 - **4** → `stage_row … 3 PAUSED "after T{n}, by user"`, leave
-  `- Status: IN_PROGRESS` and `- Current Stage: 3`, and stop. Session
-  Resumption resumes at the first unticked task, still in `step`.
+  `- Status: IN_PROGRESS` and `- Current Stage: 3`, and stop. Stopping
+  confirms nothing: T{n} stays unconfirmed.
 
-A resumed `step` run starts at the first unticked task and shows no
-checkpoint for the ticked ones — each was confirmed, or the run was
-paused after it.
+A resumed `step` run reads the Stage History first. When the last
+`TASK-DONE` row has no `TASK-CONFIRMED` row after it — the run was paused
+at that task's checkpoint, or the session ended there — print that task's
+checkpoint again (from `coding-report.md`, which still holds its report,
+and a fresh `exit_gate`) and ask the same question: the human confirms
+T{n} before T{n+1} or the review starts. Otherwise it starts at the first
+unticked task. No checkpoint is shown again for a task that has its
+`TASK-CONFIRMED` row.
 
 Within one wave (`all`), compare the ready tasks' planned file sets (their `Files:`
 lines). Sub-tasks are PARALLEL-SAFE only when the sets are pairwise
@@ -229,15 +261,28 @@ Agent tool:
     PLAN GAP: the task block is the contract for HOW, as requirements.md
     is for WHAT. When it is silent or wrong on something you must settle
     to finish — which existing function to call, a signature the code
-    does not have, a file that is not what the plan says it is — and the
-    candidates would behave differently for a caller or a user, do NOT
-    pick one: it is case 3 of Territory vs Contract. Stop at a clean
-    point with a `## Blocked` block (`- Criterion: plan T{n} — {the
-    plan's line, or "silent on {what}"}`, `- Contradiction:` the
-    `path:line` that shows it, `- Options:` the conservative one first)
-    and the sentinel `- BLOCKED-ON-REQUIREMENT: plan T{n} — {what}`. A gap
-    whose candidates behave the same (a private name, a helper's shape)
-    is yours to settle: one `### Deviations` line.
+    does not have, a file that is not what the plan says it is — look
+    first at what the human approved: an acceptance criterion, a
+    `## Open Questions` default, a decision recorded in
+    requirements-notes.md. When one of those settles it, the approved
+    text wins over the plan line: build to it and log one
+    `### Deviations` line that quotes the plan line and the approved
+    text that overrides it — the orchestrator corrects tasks.md from
+    that line. When NOTHING approved settles it and the candidates would
+    behave differently for a caller or a user, do NOT pick one — not the
+    likelier one, not the conservative one: it is case 3 of Territory vs
+    Contract. Stop at a clean point with a `## Blocked` block
+    (`- Criterion: plan T{n} — {the plan's line, or "silent on
+    {what}"}`, `- Contradiction:` the `path:line` that shows it,
+    `- Options:` the conservative one first) and the sentinel
+    `- BLOCKED-ON-REQUIREMENT: plan T{n} — {what}`. A gap whose
+    candidates behave the same (a private name, a helper's shape) is
+    yours to settle: one `### Deviations` line.
+    FILE WRITES: every change to a tracked file goes through Edit or
+    Write — an append with `>>`, a heredoc, a script that writes a file
+    all count as shell edits and are not allowed (Editing Discipline):
+    they skip the edit hook. A write you made any other way is named in
+    your report under "### Deviations".
     PITFALLS: under "### Pitfalls" in your report, one line per trap you
     hit or implicit rule you had to discover to finish this task —
     `path:line — what a newcomer would get wrong here` — or the single

@@ -157,6 +157,22 @@ verdict sentinel, round cap and escalation path is as in v0.31.0.
   - **A gap in the plan is asked, not guessed.** When the task block is
     silent or wrong on something that changes behaviour, the coder stops
     (`- BLOCKED-ON-REQUIREMENT: plan T{n} — …`) and the human answers.
+    When approved text already settles it (a criterion, a ratified
+    default, a recorded decision), that text wins over the plan line and
+    the coder logs a Deviation instead of stopping.
+  - **The plan file is kept true.** Each task block is re-read before
+    dispatch, and one that contradicts an approved criterion, or no longer
+    reads as approved, is asked about first. After a task, a Deviation that
+    quotes a plan line makes the orchestrator correct `tasks.md` and say
+    so at the checkpoint.
+  - **Stopping confirms nothing.** `Stop here` at a task checkpoint leaves
+    that task unconfirmed; the resumed run shows its checkpoint again and
+    asks before the next task or the review starts.
+  - **Every file a task wrote passes the edit check.** After each task's
+    commit the layer-boundary check runs over the commit's files, so a
+    file written through the shell (which skips the edit hook) is still
+    checked; the coder's prompt also names appends and heredocs as shell
+    edits.
     Gaps with no behavioural difference stay the coder's, as one
     Deviations line.
 
