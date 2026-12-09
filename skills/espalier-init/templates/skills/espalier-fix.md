@@ -651,6 +651,11 @@ verify it against the code}
 ## Expected behaviour
 {what should happen instead}
 
+## Spec correction
+{`none — the approved text was right; the code departed from it`, or one
+line per text that states the buggy behaviour as the intended one:
+`{path} — "{the line as written}" → "{the corrected line}"`}
+
 ## Acceptance criteria
 - [ ] Bug no longer reproduces with steps above
 - [ ] Regression test added in tests/{matching path}
@@ -663,6 +668,18 @@ verify it against the code}
 Fill `## Files likely touched` and `## Layers involved` from the diagnosis —
 they are the Stage 1 predictive escalation gate's inputs (Files predicted /
 Layers predicted), so a best pre-code estimate is mandatory, not optional.
+
+**Fix the document first.** A bug is either code that departed from what
+was approved, or approved text that was itself wrong. Before the gate,
+check which: read each `caused_by` change's acceptance criteria (loaded at
+0.4) and grep `espalier/wiki/` and `espalier/rules/` for the behaviour
+being fixed. Every line that states the buggy behaviour as intended goes
+under `## Spec correction` with its corrected wording; none found → the
+`none` line. The human approves the corrected wording at the gate with the
+rest of the document, so the text is right before the code is touched. A
+`caused_by` criterion is never edited in place — that requirements.md is
+the contract of a closed change; this section, reached from its
+`## Follow-up Fixes` row, is the correction.
 
 **Grill the diagnosis.** Unless the invocation passed `--no-grill`
 (`GRILL_DISABLED=yes`), invoke the `espalier-grill` skill in `diagnosis` mode once
@@ -732,6 +749,16 @@ feat lane). Only if the fix stays in-lane does this approval gate fire.
 
 4. Advance to Stage 3 ONLY on **Approve**. On **Edit**, revise and re-ask. On
    **Abort**, write Status: ABORTED and stop.
+
+4a. **Spec correction, before any code.** On **Approve**, for every
+   `## Spec correction` line that names a file under `espalier/wiki/` or
+   `espalier/rules/`, flag that file so no agent codes to the wrong line
+   while the fix is in flight:
+   `. espalier/hooks/drift-helpers.sh && mark_stale "{path}" "$(git rev-parse HEAD)" "fix/{slug}: states the bug as intended — {the line, short}"`.
+   Stage 7's sweep rewrites each of those lines to the approved wording
+   and the flag is cleared there. Put `spec correction: {n}` in the
+   approval row (`0` for the `none` line). Under `--simple` the section is
+   written and approved and nothing is flagged.
 
 5. **Stage boundary (read, never asked).** After **Approve** — the
    approval row, `- Push-Target:`, `- Session-Boundary:`, and the context
@@ -1316,8 +1343,12 @@ each one's output is the next one's input:
 1. **Sweep.** Spawn `harness-reviewer` with `WIKI SWEEP:` on the prompt line
    (`espalier/agents/modes/wiki-sweep.md`) over this fix's diff, `espalier/wiki/`
    and `espalier/rules/`. It edits the files it patches, records its verdicts
-   in `doc-patches.md`, and stops. Skip the spawn when the diff touches no
-   source file. This matters more in this lane than anywhere: the fix lane
+   in `doc-patches.md`, and stops. When requirements.md's
+   `## Spec correction` names wiki or rules lines, add to the prompt
+   `SPEC CORRECTION: {each line: path — "old" → "new"}` — the human
+   approved that wording; each is a required PATCH, and after the sweep
+   `clear_stale "{path}"` for each file it patched. Skip the spawn when the
+   diff touches no source file and the section is `none`. This matters more in this lane than anywhere: the fix lane
    stops at Stage 7, so it is the ONLY point at which a fix can refresh a doc
    it invalidated.
 2. **Record** — 7.1 (own commits) and 7.2 (back-links), BEFORE anything is

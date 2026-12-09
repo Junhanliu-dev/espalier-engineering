@@ -4167,7 +4167,8 @@ else
      && sed 's/{project_name}/Smoke43/g' '$TPL43/agents/harness-reviewer.md' | cmp -s - '$TMP/espalier/agents/harness-reviewer.md' \
      && [ \"\$(grep -c '^## Spec Compliance Review (first' '$TMP/espalier/agents/harness-reviewer.md')\" -eq 1 ] && [ \"\$(grep -c '^2a\\. Run the' '$TMP/espalier/agents/harness-reviewer.md')\" -eq 1 ] \
      && [ -f '$TMP/espalier/agents/harness-reviewer.md.pre-v0.32.bak' ] && ! grep -qF 'Spec Compliance Review' '$TMP/espalier/agents/harness-reviewer.md.pre-v0.32.bak' \
-     && grep -qF 'Two steps, in order:' '$TMP/espalier/pipeline.md' && grep -qF 'SPEC FIRST:' '$TMP/espalier/skills/espalier-fix/SKILL.md'"
+     && grep -qF 'Two steps, in order:' '$TMP/espalier/pipeline.md' && grep -qF 'SPEC FIRST:' '$TMP/espalier/skills/espalier-fix/SKILL.md' \
+     && grep -qF '## Spec correction' '$TMP/espalier/skills/espalier-fix/SKILL.md' && grep -qF 'SPEC CORRECTION:' '$TMP/espalier/skills/espalier-fix/SKILL.md'"
   OPT43M=$( cd "$TMP" && . espalier/hooks/drift-helpers.sh && stage_opt triage )
   assert "43h config: the key appended 'off' exactly once under one comment block (stage_opt off), every earlier key still there" \
     "[ \"\$(grep -c '^triage: off$' '$TMP/espalier/.espalier-config')\" -eq 1 ] && [ \"\$(grep -c '^triage:' '$TMP/espalier/.espalier-config')\" -eq 1 ] \

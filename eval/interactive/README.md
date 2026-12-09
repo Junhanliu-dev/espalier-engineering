@@ -77,10 +77,13 @@ several can run side by side with a different `WORK_DIR` each.
 | Id | Shows |
 |---|---|
 | `gap-coder-stop` | a plan naming code that does not exist: the coder stops with `BLOCKED-ON-REQUIREMENT: plan T{n}`, the human is asked, tasks.md is corrected before the code |
-| `fix-walk` | the fix lane walks its sections one at a time and records `Section-Approval` |
+| `fix-walk` | the fix lane walks its sections one at a time, records `Section-Approval`, and writes `## Spec correction` |
 | `quick-answered` | a vague small request is grilled in the triage step, answered, and takes the quick lane |
 | `walk-step-resume` | grill in triage, a section changed and re-shown, step pace, Stop here, resume re-shows the checkpoint, Run the rest |
-| `parallel-all` | Show the rest at once, approve the whole plan, two independent tasks dispatched as one wave |
+| `parallel-all` | Show the rest at once, approve the whole plan, two independent tasks dispatched as one wave; the review record carries `SPEC: PASS` |
+| `spec-fail-round` | seeded at Stage 4 with green gates and one unmet criterion: the round fails the spec step, the coder fixes it, the next round is a full review and passes |
+| `settled-by-text` | a plan line naming code that does not exist, where a criterion settles it: built from the criterion, tasks.md corrected, shown at the T1 checkpoint |
+| `grill-recommend` | a grill question whose answer the code favours carries a `(Recommended)` option with a citation |
 
 ## Writing a scenario
 

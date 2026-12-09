@@ -180,6 +180,13 @@ escalation path is as in v0.31.0.
   - **Shorter slugs.** The derived `{kebab}` is cut at 48 characters, not
     80 (folder, branch and PR titles). A cut kebab still tail-matches a
     change started under the longer cap. `--slug` is unchanged.
+  - **A fix corrects the text first.** The fix lane's requirements gain
+    `## Spec correction`: every line in the causing change's criteria, the
+    wiki or the rules that states the buggy behaviour as intended, with
+    its corrected wording — approved at the gate before any code. Wiki and
+    rules files named there are flagged stale on approval and rewritten to
+    the approved wording by the Stage 7 sweep; a closed change's criteria
+    are never edited in place.
   - **The document is corrected before the code.** Feedback at a task
     checkpoint, or an answer to a blocked coder, that changes the plan or
     a criterion is written to `tasks.md` / `requirements.md` first.
