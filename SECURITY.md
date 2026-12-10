@@ -6,11 +6,8 @@ Only the latest minor version receives fixes. Older versions are not patched.
 
 | Version | Supported |
 |---------|-----------|
-| 0.5.x   | ✓         |
-| 0.4.x   | use `/espalier-migrate` to upgrade |
-| 0.3.x   | use `/espalier-migrate` to upgrade |
-| 0.2.x   | use `/espalier-migrate` to upgrade |
-| 0.1.x   | use `/espalier-migrate` to upgrade |
+| The latest release (the `version` in `.claude-plugin/plugin.json`) | ✓ |
+| Anything older | use `/espalier-migrate` to upgrade |
 
 ## Reporting a Vulnerability
 
@@ -34,6 +31,10 @@ Espalier Engineering is a Claude Code plugin that:
 3. Symlinks `.claude/{rules,skills,agents}` into the target project.
 4. Modifies `.claude/settings.json` to register hooks.
 5. Optionally installs a `.git/hooks/post-merge` hook.
+6. When Codex is a target platform: writes `.agents/skills/` links, an `AGENTS.md` section, a hook block in `.codex/config.toml` and `.codex/agents/harness-*.toml`.
+7. When GitHub Copilot is a target platform: writes `.github/skills/` links, a `.github/copilot-instructions.md` section, `.github/agents/harness-*.agent.md` and `.github/hooks/espalier-gates.json`.
+8. With `--outside` (or `/espalier-repot`): keeps the `espalier/` tree in a sibling directory with its own local git repo, links it into the project with a relative symlink, and writes the wiring to `.claude/settings.local.json`, `CLAUDE.local.md` and `.git/info/exclude` instead.
+9. Runs shell and python hooks from `espalier/hooks/` on edits, pushes and merges, and — in the pipelines — commits, pushes and opens pull requests in the target project.
 
 In-scope vulnerabilities include:
 - Path traversal in scout file reads or bootstrap script writes.

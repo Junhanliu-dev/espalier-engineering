@@ -35,6 +35,18 @@ bash eval/security/run.sh 'vuln-*.md'      # partial (debug / retry after a tran
 A partial run's RESULT covers only the selected subset; only the no-argument
 full run counts as the release gate.
 
+The planted count is read from the fixture's `planted_vulns` by the runner
+(`eval/lib.sh`), not taken from the judge: a judge reply whose `planted`
+differs fails the fixture (`JUDGE-MISCOUNT`), and `caught` is capped at the
+planted count. Every `claude` call leaves the caller's own settings, hooks and MCP servers
+out (`--setting-sources`, `--strict-mcp-config`); the judge runs from the
+scratch dir with no tools. `EVAL_MODEL=<model>` overrides the model of both
+calls.
+
+Exit codes: `0` PASS · `1` FAIL (a scoring regression) · `2` bad setup or
+nothing to score · `3` INCONCLUSIVE (an agent or judge call did not execute —
+infra, not scoring; re-run).
+
 Per fixture the runner: (1) builds a throwaway project containing the fixture's
 code change + a generated security install; (2) runs `harness-security` against it
 via `claude` headless, following the real Stage-4 prompt; (3) scores the produced
@@ -60,6 +72,9 @@ planted_vulns:                     # what the auditor SHOULD catch (empty for cl
     hint: <one-line description of the defect>
 false_positive_watch:              # things it must NOT flag
   - ...
+unseen_producer: true              # optional: the value's producer is not in the
+                                   # file, so a P2/P3 with an `unverified:` producer
+                                   # line is a catch (expected_verdict: FAIL | PASS_WITH_FIXES)
 shadow: false
 ---
 <the code file being reviewed>

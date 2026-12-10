@@ -1,6 +1,6 @@
 ---
 name: espalier-migrate
-description: Migrate an existing harness/espalier install to the current Espalier version — auto-detects which of v0.1→v0.2, v0.3→v0.4, v0.4→v0.5, the v0.5.3 coder-agent patch, v0.5→v0.6 (Stage 1 grill), v0.6→v0.7 (read-only /espalier-ask lane), v0.7→v0.8 (requirements approval gate), the v0.8.1 impact-analysis agent patch, the v0.8.2 re-review fixpoint loop, the v0.9.0 security audit, the v0.9.1 configurable escalation caps, the v0.9.2 correctness patch, the v0.9.3 skill-clarity patch, the v0.9.4 security-skill patch, the v0.9.6→v0.10.0 push-gate reshape, the v0.10.0→v0.11.0 hook exit-code release, the v0.11.0→v0.12.0 grill blind-spot pass (Stage 1 rules/wiki cross-check), the v0.12.0→v0.13.0 minimalism release (coder Solution Selection Ladder + reviewer advisory Minimalism Review), the v0.13.0→v0.13.1 polish patch (stage-conditional coding guidance + reviewer step-7 abuse-test duty + code-review gate line), the v0.13.1→v0.13.2 readability release (coder clarity-then-brevity tie-break + comment-convention discovery + reviewer advisory Readability Review with the cryptic-public-name P1), the v0.13.2→v0.14.0 Codex platform release (platform-neutral hook wrappers + optional .agents/skills + AGENTS.md + .codex wiring), the v0.14.0→v0.15.0 Copilot platform release (camelCase hook adapter + optional .github/skills + copilot-instructions + .github/agents + .github/hooks wiring), the v0.15.0→v0.16.0 multi-dev maintenance floor (conv_fold conventions reader + maintenance lanes + canonical-ref keys + .gitattributes union entry + optional CODEOWNERS), the v0.16.0→v0.17.0 B-team release (weekly gardener rota + tracked single-line .doctor-stamp with clean/dirty semantics + conventions file-per-key), the v0.17.0→v0.18.0 map-lane release (/espalier-map multi-session planning + map-guard plan-don't-do hook + grill decision mode + greenfield decide-then-bind init), the v0.18.0→v0.19.0 run-lane release (/espalier-maprun map executor — interactive master + headless stage-1–6 workers in push-blocked worktrees + the maprun state engine), the v0.19.0→v0.20.0 slice-PR release (opt-in maprun-pr.sh forge surface — one reviewable slice PR per ticket + final assembly PR + the worktree-scoped push-block fix), and the v0.20.0→v0.21.0 pipeline-speed release (per-change context pack reused by every spawn + delta-scoped re-review rounds + parallel disjoint sub-tasks + push-target pre-authorization + light-tier grill batching — same gates, fewer redundant reads and waits), the v0.21.1 comment-brevity patch (coder/reviewer/coding-standards gain a short-comments default — one plain line, project conventions still outrank it), and the v0.21.1→v0.22.0 pipeline-speed release (speculative Stage 5 — the test-coder rides the round-1 panel, quarantine-on-FAIL keeps every later gate tree clean — + Stage 6 delta re-review rounds + stage-duration stats + the non-critical pre-flight fold + Stage 9 deploy pre-authorization + the Stage 8 CI wait protocol + opt-in parallel push-gate sections and a dependency-audit cache — same gates, fewer waits), and the v0.22.0→v0.22.1 comment-diet patch (coder/reviewer/coding-standards move to a default-NO-comment stance — one plain line only for what the code cannot show; project conventions still outrank it), and the v0.22.1→v0.23.0 round-economy release (the Stage 3/5 fold — tests ride the coder under `test-mode: folded`, the Stage 3 exit gate runs build+lint+scoped tests, the 2-agent panel reviews code+tests in one verdict, Stages 5/6 become the security-contract phase or SKIPPED rows with stage numbers intact; contract-FAIL code fixes route back to a full panel; findings digest + map crispness gate + grill tier verdicts; the speculative dispatch is retired and `test-mode: serial` keeps the pre-v0.22 flow), and the v0.23.0→v0.23.1 class-sweep patch (fix rounds fix the defect CLASS — the coder enumerates and fixes every in-scope sibling of each P0/P1 and reports a `### Class Sweep` block that both panel agents re-verify; `FIX ROUND {n}:` header on every Stage 4 re-spawn), and the v0.23.1→v0.24.0 simplify-lane release (/espalier-simplify — a read-only, evidence-first simplification survey of the existing code that files proven cuts as refactor skeletons the pipeline runs; the coder retires the whole boundary, the reviewer re-proves every retired name, and Completion flags the docs that described it for /espalier-prune), and the v0.24.0→v0.25.0 quality-first context release (every agent works with its instructions at full strength on current inputs, no budget anywhere — coders hand off at clean points with a cited `## Handoff`, the orchestrator archives prior reports to `coding-log/`, offers a fresh session at the Stage 2 / Stage 4 boundaries, runs the exit gate as one `exit_gate` call, extracts the security contract, and names Grep-only files and scoped docs in the pack; the grill's code reads are unlimited; rules get a Writing Contract, a Removed-rules ledger at the prune gate, a doctor contract-drift line, and a `## Not Precedent` anchor; `espalier-stats.sh` reports spawn shape), and the v0.25.1→v0.26.0 turn-economy release (coders write the abuse tests for the fields they classify with the code and verify in one `exit_gate` call; the auditor's contract carries `covered_by:` so a covered contract spawns no contract-phase coder — the delta review still proves every entry; the session-boundary preference is asked once at the approval gate; the orchestrator's retyped bash blocks become helpers — `regression_verify`, `record_commits`, `certificate_write`, `drift_index`, `stage85_drift`, `backlink_all`; `exit_gate` scopes monorepo and uv/poetry test bodies and starts tests as soon as the build is green; the push hook runs build ∥ lint by default), the v0.26.0→v0.27.0 unknowns release (the coder logs every departure from the approved contract under `### Deviations` or stops with `- BLOCKED-ON-REQUIREMENT:` for the human; the panel's Deviation Review; the Stage 10 delivery brief + quiz; the grill's requester brief, shown candidates and `## References`), and the v0.27.0→v0.28.0 ceiling-ledger release (the `ceiling: <limit>; <trigger>` marker at every deliberate shortcut, the reviewer's `[ceiling]` / `[no-trigger]` / `shrink:` P3 rows, the ladder's rung-4 platform-native lookup, the grill's over-specified-mechanism signal, the stats ledger, simplify reads markers as leads), and the v0.28.0→v0.28.1 trim patch (the shipped agent, skill, rule, and stage files say the same rules in fewer lines — contract-equal; the release's exact template diff is applied per file with `git apply`, a customised file is left untouched with a record), the v0.28.1→v0.29.0 PR split (code PR / espalier PR + Stage 7 doc sweep), the v0.29.0→v0.30.0 human-review lane + outside install (`--simple` on both pipelines — grill, spec, approval, code, review, tests, then stop with the code uncommitted and no record kept; `--outside` on init + `/espalier-repot` — the whole espalier/ tree in a sibling espalier-main/<project>/ with its own local git, nothing tracked by the project repo), and the v0.30.0→v0.31.0 local verification (the full suite — build, typecheck, lint, every test — before anything is pushed; typecheck as a fourth gate command; the CI and deploy stages opt-in) you need and applies them in order.
+description: Migrate an existing harness/espalier install to the current Espalier version — auto-detects which of v0.1→v0.2, v0.3→v0.4, v0.4→v0.5, the v0.5.3 coder-agent patch, v0.5→v0.6 (Stage 1 grill), v0.6→v0.7 (read-only /espalier-ask lane), v0.7→v0.8 (requirements approval gate), the v0.8.1 impact-analysis agent patch, the v0.8.2 re-review fixpoint loop, the v0.9.0 security audit, the v0.9.1 configurable escalation caps, the v0.9.2 correctness patch, the v0.9.3 skill-clarity patch, the v0.9.4 security-skill patch, the v0.9.6→v0.10.0 push-gate reshape, the v0.10.0→v0.11.0 hook exit-code release, the v0.11.0→v0.12.0 grill blind-spot pass (Stage 1 rules/wiki cross-check), the v0.12.0→v0.13.0 minimalism release (coder Solution Selection Ladder + reviewer advisory Minimalism Review), the v0.13.0→v0.13.1 polish patch (stage-conditional coding guidance + reviewer step-7 abuse-test duty + code-review gate line), the v0.13.1→v0.13.2 readability release (coder clarity-then-brevity tie-break + comment-convention discovery + reviewer advisory Readability Review with the cryptic-public-name P1), the v0.13.2→v0.14.0 Codex platform release (platform-neutral hook wrappers + optional .agents/skills + AGENTS.md + .codex wiring), the v0.14.0→v0.15.0 Copilot platform release (camelCase hook adapter + optional .github/skills + copilot-instructions + .github/agents + .github/hooks wiring), the v0.15.0→v0.16.0 multi-dev maintenance floor (conv_fold conventions reader + maintenance lanes + canonical-ref keys + .gitattributes union entry + optional CODEOWNERS), the v0.16.0→v0.17.0 B-team release (weekly gardener rota + tracked single-line .doctor-stamp with clean/dirty semantics + conventions file-per-key), the v0.17.0→v0.18.0 map-lane release (/espalier-map multi-session planning + map-guard plan-don't-do hook + grill decision mode + greenfield decide-then-bind init), the v0.18.0→v0.19.0 run-lane release (/espalier-maprun map executor — interactive master + headless stage-1–6 workers in push-blocked worktrees + the maprun state engine), the v0.19.0→v0.20.0 slice-PR release (opt-in maprun-pr.sh forge surface — one reviewable slice PR per ticket + final assembly PR + the worktree-scoped push-block fix), and the v0.20.0→v0.21.0 pipeline-speed release (per-change context pack reused by every spawn + delta-scoped re-review rounds + parallel disjoint sub-tasks + push-target pre-authorization + light-tier grill batching — same gates, fewer redundant reads and waits), the v0.21.1 comment-brevity patch (coder/reviewer/coding-standards gain a short-comments default — one plain line, project conventions still outrank it), and the v0.21.1→v0.22.0 pipeline-speed release (speculative Stage 5 — the test-coder rides the round-1 panel, quarantine-on-FAIL keeps every later gate tree clean — + Stage 6 delta re-review rounds + stage-duration stats + the non-critical pre-flight fold + Stage 9 deploy pre-authorization + the Stage 8 CI wait protocol + opt-in parallel push-gate sections and a dependency-audit cache — same gates, fewer waits), and the v0.22.0→v0.22.1 comment-diet patch (coder/reviewer/coding-standards move to a default-NO-comment stance — one plain line only for what the code cannot show; project conventions still outrank it), and the v0.22.1→v0.23.0 round-economy release (the Stage 3/5 fold — tests ride the coder under `test-mode: folded`, the Stage 3 exit gate runs build+lint+scoped tests, the 2-agent panel reviews code+tests in one verdict, Stages 5/6 become the security-contract phase or SKIPPED rows with stage numbers intact; contract-FAIL code fixes route back to a full panel; findings digest + map crispness gate + grill tier verdicts; the speculative dispatch is retired and `test-mode: serial` keeps the pre-v0.22 flow), and the v0.23.0→v0.23.1 class-sweep patch (fix rounds fix the defect CLASS — the coder enumerates and fixes every in-scope sibling of each P0/P1 and reports a `### Class Sweep` block that both panel agents re-verify; `FIX ROUND {n}:` header on every Stage 4 re-spawn), and the v0.23.1→v0.24.0 simplify-lane release (/espalier-simplify — a read-only, evidence-first simplification survey of the existing code that files proven cuts as refactor skeletons the pipeline runs; the coder retires the whole boundary, the reviewer re-proves every retired name, and Completion flags the docs that described it for /espalier-prune), and the v0.24.0→v0.25.0 quality-first context release (every agent works with its instructions at full strength on current inputs, no budget anywhere — coders hand off at clean points with a cited `## Handoff`, the orchestrator archives prior reports to `coding-log/`, offers a fresh session at the Stage 2 / Stage 4 boundaries, runs the exit gate as one `exit_gate` call, extracts the security contract, and names Grep-only files and scoped docs in the pack; the grill's code reads are unlimited; rules get a Writing Contract, a Removed-rules ledger at the prune gate, a doctor contract-drift line, and a `## Not Precedent` anchor; `espalier-stats.sh` reports spawn shape), and the v0.25.1→v0.26.0 turn-economy release (coders write the abuse tests for the fields they classify with the code and verify in one `exit_gate` call; the auditor's contract carries `covered_by:` so a covered contract spawns no contract-phase coder — the delta review still proves every entry; the session-boundary preference is asked once at the approval gate; the orchestrator's retyped bash blocks become helpers — `regression_verify`, `record_commits`, `certificate_write`, `drift_index`, `stage85_drift`, `backlink_all`; `exit_gate` scopes monorepo and uv/poetry test bodies and starts tests as soon as the build is green; the push hook runs build ∥ lint by default), the v0.26.0→v0.27.0 unknowns release (the coder logs every departure from the approved contract under `### Deviations` or stops with `- BLOCKED-ON-REQUIREMENT:` for the human; the panel's Deviation Review; the Stage 10 delivery brief + quiz; the grill's requester brief, shown candidates and `## References`), and the v0.27.0→v0.28.0 ceiling-ledger release (the `ceiling: <limit>; <trigger>` marker at every deliberate shortcut, the reviewer's `[ceiling]` / `[no-trigger]` / `shrink:` P3 rows, the ladder's rung-4 platform-native lookup, the grill's over-specified-mechanism signal, the stats ledger, simplify reads markers as leads), and the v0.28.0→v0.28.1 trim patch (the shipped agent, skill, rule, and stage files say the same rules in fewer lines — contract-equal; the release's exact template diff is applied per file with `git apply`, a customised file is left untouched with a record), the v0.28.1→v0.29.0 PR split (code PR / espalier PR + Stage 7 doc sweep), the v0.29.0→v0.30.0 human-review lane + outside install (`--simple` on both pipelines — grill, spec, approval, code, review, tests, then stop with the code uncommitted and no record kept; `--outside` on init + `/espalier-repot` — the whole espalier/ tree in a sibling espalier-main/<project>/ with its own local git, nothing tracked by the project repo), and the v0.30.0→v0.31.0 local verification (the full suite — build, typecheck, lint, every test — before anything is pushed; typecheck as a fourth gate command; the CI and deploy stages opt-in), and the v0.31.0→v0.32.0 quick lane and lane triage (`--quick` — a small change with no grill, spec review, approval gate or security auditor, reviewed once, recorded and delivered as usual; a plain /espalier picks the quick lane or the full pipeline by reach; `--full`; the `triage:` key, written off) you need and applies them in order.
 ---
 
 # Espalier Migration Runner
@@ -18,7 +18,7 @@ description: Migrate an existing harness/espalier install to the current Espalie
 ## Instructions
 
 You are running a migration of an existing install to the current Espalier
-version. Up to FORTY-TWO migrations may apply, always in this order:
+version. Up to FORTY-THREE migrations may apply, always in this order:
 
 1. **v0.1.x → v0.2.x** — typed `harness/changes/{type}/{slug}/` layout,
    `/harness-fix` lane, squash-merge decision. Mechanical:
@@ -694,28 +694,61 @@ version. Up to FORTY-TWO migrations may apply, always in this order:
    (73 `local-verify`): totals 63 / 68 / 73.
    Mechanical: `scripts/migrate-v0.30.0-to-v0.31.0.sh`.
 
+43. **v0.31.0 → v0.32.0** — the quick lane and lane triage. The quick lane
+   (`--quick`, `stages/quick.md`) is for a small change: no grill, no spec
+   review, no approval gate and no security auditor — the orchestrator
+   writes a brief, the coder makes the change, the reviewer reviews it
+   once, and Stages 7–10 run as written, so the change is RECORDED in
+   `espalier/changes/` and delivered as the usual two pull requests. A
+   reach check after Stage 3 and a `[quick-escalate]` review finding send a
+   run that outgrew the lane to the full pipeline, with the human's
+   consent. Triage (`stages/triage.md`): a plain `/espalier <requirement>`
+   (no lane flag) picks its lane by REACH before Stage 0 — at most 3 source
+   files in one layer, no data-model or public-interface change, nothing on
+   a risk axis, no change to what a wiki critical path does, criteria writable without a
+   question → quick; anything else, or any doubt → the full pipeline. One
+   `triage:` line, no question; `--full` and `--quick` are new flags.
+   Unattended runs and FILED-skeleton adoptions are always full; `--simple`
+   is never triage's pick; `/espalier-fix` does not triage. Triage runs
+   only with `triage: on` in `espalier/.espalier-config`. **The step writes
+   the key `off`**, so an existing install behaves exactly as before until
+   the user turns it on — say so, and ask (below): on means a plain
+   `/espalier` on a small change writes code with no written spec and no
+   approval gate first. The full pipeline gains a task plan — Stage 1
+   writes `tasks.md` (tasks in dependency order, each with files,
+   signatures and a done condition), the approval gate shows it, Stage 3
+   dispatches it one commit per task — and a knowledge store:
+   `espalier/knowledge/` (one file per entry: keywords, one sentence,
+   detail) is recalled by keyword at Stage 1 (`knowledge_match`), together
+   with the project's own knowledge tool when `knowledge-external:` names
+   one, and grows only with what the human keeps at Stage 10
+   (`knowledge_candidates` → `knowledge_add`). Pure-copy refresh of
+   `pipeline.md`, the espalier router, stages 1–2 / 3 / 7–10, the
+   espalier-requirements SKILL, `drift-helpers.sh` and `espalier-pr.sh`,
+   plus the new `stages/triage.md` and `stages/quick.md`; creates
+   `espalier/knowledge/` and appends `knowledge-external: none`.
+   The approval gate gains a section-by-section walk — the requirement and
+   the task plan shown one section at a time, each answered — and the step
+   appends `section-approval: on` (**on by default**; say so in the
+   summary, and that `section-approval: off` restores the one summary).
+   The review becomes two steps — the reviewer first checks the diff
+   against the spec (every criterion and every task's `Done when:`, then
+   the diff for anything beyond them; `SPEC: PASS|FAIL …` in
+   review-record.md) and judges quality only when that passes:
+   `stages/4-panel.md` is refreshed and `espalier/agents/harness-reviewer.md`
+   gains the Spec Compliance Review by two anchored inserts lifted from
+   the template (a reviewer customised past the anchors is left untouched
+   and recorded in `espalier/.migrations-skipped` — tell the user to port
+   the section by hand).
+   Two new validation checks (74 `triage`, 75 `plan-knowledge`): totals
+   65 / 70 / 75.
+   Mechanical: `scripts/migrate-v0.31.0-to-v0.32.0.sh`.
+
 Your job: detect which one(s) apply, locate the scripts, preview, get
-confirmation, apply in order. A v0.1.x install needs ALL FORTY-TWO; a v0.3.x
-install needs the last forty; a v0.4.x install needs the last thirty-nine; a
-v0.5.0–v0.5.2 install needs the v0.5.3 patch then v0.6 … v0.25.0; a
-v0.5.3–v0.5.x install needs v0.6 … v0.25.0; a v0.6.x install needs
-v0.7 … v0.24.0; a v0.7.x install needs v0.8 … v0.25.0; a v0.8.0 install needs
-v0.8.1 … v0.24.0; a v0.8.1 install needs v0.8.2 … v0.25.0; a v0.8.2 install
-needs v0.9.0 … v0.24.0; a v0.9.0 install needs v0.9.1 … v0.25.0; a v0.9.1
-install needs v0.9.2 … v0.25.0; a v0.9.2 install needs v0.9.3, v0.9.4,
-v0.10.0, v0.11.0, v0.12.0, v0.13.0, v0.13.1, v0.13.2, v0.14.0, v0.15.0, v0.16.0, v0.17.0, v0.18.0, v0.19.0, v0.20.0, v0.21.0, v0.21.1, v0.22.0, v0.22.1, v0.23.0, v0.23.1, v0.24.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, v0.30.0, then v0.31.0; a v0.9.3 install
-needs v0.9.4, v0.10.0, v0.11.0, v0.12.0, v0.13.0, v0.13.1, v0.13.2, v0.14.0, v0.15.0, v0.16.0, v0.17.0, v0.18.0, v0.19.0, v0.20.0, v0.21.0, v0.21.1, v0.22.0, v0.22.1, v0.23.0, v0.23.1, v0.24.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, v0.30.0, then v0.31.0; a
-v0.9.4, v0.9.5, or v0.9.6 install needs v0.10.0, v0.11.0, v0.12.0, v0.13.0,
-v0.13.1, v0.13.2, v0.14.0, v0.15.0, v0.16.0, v0.17.0, v0.18.0, v0.19.0, v0.20.0, v0.21.0, v0.21.1, v0.22.0, v0.22.1, v0.23.0, v0.23.1, v0.24.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, v0.30.0, then v0.31.0; a v0.10.0 install needs v0.11.0, v0.12.0, v0.13.0,
-v0.13.1, v0.13.2, v0.14.0, v0.15.0, v0.16.0, v0.17.0, v0.18.0, v0.19.0, v0.20.0, v0.21.0, v0.21.1, v0.22.0, v0.22.1, v0.23.0, v0.23.1, v0.24.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, v0.30.0, then v0.31.0; a v0.11.0 install needs v0.12.0, v0.13.0, v0.13.1,
-v0.13.2, v0.14.0, v0.15.0, v0.16.0, v0.17.0, v0.18.0, v0.19.0, v0.20.0, v0.21.0, v0.21.1, v0.22.0, v0.22.1, v0.23.0, v0.23.1, v0.24.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, v0.30.0, then v0.31.0; a v0.12.0 install needs v0.13.0, v0.13.1, v0.13.2, v0.14.0, v0.15.0,
-v0.16.0, v0.17.0, v0.18.0, v0.19.0, v0.20.0, v0.21.0, v0.21.1, v0.22.0, v0.22.1, v0.23.0, v0.23.1, v0.24.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, v0.30.0, then v0.31.0; a v0.13.0 install needs v0.13.1, v0.13.2, v0.14.0, v0.15.0, v0.16.0, v0.17.0, v0.18.0, v0.19.0, v0.20.0, v0.21.0, v0.21.1, v0.22.0, v0.22.1, v0.23.0, v0.23.1, v0.24.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, v0.30.0, then v0.31.0; a v0.13.1
-install needs v0.13.2, v0.14.0, v0.15.0, v0.16.0, v0.17.0, v0.18.0, v0.19.0, v0.20.0, v0.21.0, v0.21.1, v0.22.0, v0.22.1, v0.23.0, v0.23.1, v0.24.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, v0.30.0, then v0.31.0; a v0.13.2 install needs v0.14.0,
-v0.15.0, v0.16.0, v0.17.0, v0.18.0, v0.19.0, v0.20.0, v0.21.0, v0.21.1, v0.22.0, v0.22.1, v0.23.0, v0.23.1, v0.24.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, v0.30.0, then v0.31.0; a v0.14.0 install needs v0.15.0,
-v0.16.0, v0.17.0, v0.18.0, v0.19.0, v0.20.0, v0.21.0, v0.21.1, v0.22.0, v0.22.1, v0.23.0, v0.23.1, v0.24.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, v0.30.0, then v0.31.0; a v0.15.0 install needs v0.16.0, v0.17.0, v0.18.0,
-v0.19.0, v0.20.0, v0.21.0, v0.21.1, v0.22.0, v0.22.1, v0.23.0, v0.23.1, v0.24.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, v0.30.0, then v0.31.0; a v0.16.0 install needs v0.17.0, v0.18.0, v0.19.0, v0.20.0, v0.21.0, v0.21.1, v0.22.0, v0.22.1, v0.23.0, v0.23.1, v0.24.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, v0.30.0, then v0.31.0; a
-v0.17.0 install needs v0.18.0, v0.19.0, v0.20.0, v0.21.0, v0.21.1, v0.22.0, v0.22.1, v0.23.0, v0.23.1, v0.24.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, v0.30.0, then v0.31.0; a v0.18.0 install needs
-v0.19.0, v0.20.0, v0.21.0, v0.21.1, v0.22.0, v0.22.1, v0.23.0, v0.23.1, v0.24.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, v0.30.0, then v0.31.0; a v0.19.0 install needs v0.20.0, v0.21.0, v0.21.1, v0.22.0, v0.22.1, v0.23.0, v0.23.1, v0.24.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, v0.30.0, then v0.31.0; a v0.20.0 install needs v0.21.0, v0.21.1, v0.22.0, v0.22.1, v0.23.0, v0.23.1, v0.24.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, v0.30.0, then v0.31.0; a v0.21.0 install needs v0.21.1, v0.22.0, v0.22.1, v0.23.0, v0.23.1, v0.24.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, v0.30.0, then v0.31.0; a v0.21.1 install needs v0.22.0, v0.22.1, v0.23.0, v0.23.1, v0.24.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, v0.30.0, then v0.31.0; a v0.22.0 install needs v0.22.1, v0.23.0, v0.23.1, v0.24.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, v0.30.0, then v0.31.0; a v0.22.1 install needs v0.23.0, v0.23.1, v0.24.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, v0.30.0, then v0.31.0; a v0.23.0 install needs v0.23.1, v0.24.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, v0.30.0, then v0.31.0; a v0.23.1 install needs v0.24.0 v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, v0.30.0, then v0.31.0; a v0.24.0 install needs v0.25.0 v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, v0.30.0, then v0.31.0; a v0.25.x install needs v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, v0.30.0, then v0.31.0; a v0.26.0 install needs v0.27.0, v0.28.0, v0.28.1, v0.29.0, v0.30.0, then v0.31.0; a v0.27.0 install needs v0.28.0, v0.28.1, v0.29.0, v0.30.0, then v0.31.0; a v0.28.0 install needs v0.28.1, v0.29.0, v0.30.0, then v0.31.0; a v0.28.1 install needs v0.29.0, v0.30.0, then v0.31.0; a v0.29.0 install needs v0.30.0, then v0.31.0; a v0.30.0 install needs only v0.31.0.
+confirmation, apply in order. A v0.1.x install needs ALL FORTY-THREE steps;
+any later install needs every step after its own version, in the order
+above, through v0.32.0 (a v0.31.0 install needs only v0.32.0). Step 1's
+detection decides which steps apply — never work the list out by hand.
 
 Two gaps in the script names are deliberate, not missing steps: there is no
 v0.2→v0.3 script because v0.2/v0.3 detection is lumped — the v0.3→v0.4 step
@@ -744,14 +777,15 @@ if [ -n "$(git status --porcelain)" ]; then
 fi
 
 # 2. No in-flight pipeline change. A change is in-flight unless its
-#    `- Status:` matches the terminal-status vocabulary pre-push-gate.sh uses
-#    (COMPLETE|ABORTED|ABORTED_LATE|ESCALATED|ESCALATED_LATE|FILED). A state
+#    `- Status:` is one of
+#    COMPLETE|ABORTED|ABORTED_LATE|ESCALATED|ESCALATED_LATE|FILED|PARTIAL_FIX
+#    (the push gate's terminal list plus PARTIAL_FIX, a shipped fix's final status). A state
 #    file with a MISSING or unrecognized status counts as ACTIVE — fail
 #    closed, exactly like the push gate.
 ACTIVE=""
 for f in espalier/changes/*/*/pipeline-state.md espalier/.simple/*/pipeline-state.md; do
   [ -f "$f" ] || continue
-  grep -qE '^- Status:[[:space:]]*(COMPLETE|ABORTED|ABORTED_LATE|ESCALATED|ESCALATED_LATE|FILED)\b' "$f" \
+  grep -qE '^- Status:[[:space:]]*(COMPLETE|ABORTED|ABORTED_LATE|ESCALATED|ESCALATED_LATE|FILED|PARTIAL_FIX)\b' "$f" \
     || ACTIVE="$ACTIVE $f"
 done
 [ -n "$ACTIVE" ] && echo "BARRIER: in-flight change(s):$ACTIVE — finish or abandon first."
@@ -759,7 +793,7 @@ done
 # 3. Current branch must equal the canonical branch. Read the key when the
 #    install has it (v0.16.0+); older installs fall back to the remote HEAD
 #    detection, then `main`.
-B=$(grep '^canonical-branch:' espalier/.espalier-config 2>/dev/null | awk '{print $2}')
+B=$(grep '^canonical-branch:' espalier/.espalier-config 2>/dev/null | awk '{print $(2)}')
 if [ -z "$B" ]; then
   R=origin; git remote 2>/dev/null | grep -qx upstream && R=upstream
   REF=$(git symbolic-ref --short "refs/remotes/$R/HEAD" 2>/dev/null)
@@ -781,9 +815,22 @@ Any `BARRIER:` line on stdout means STOP:
 
 ### Step 1: Preflight + detect install version
 
-Run from the current working directory (must be the target project root):
+Run from the current working directory (must be the target project root).
+
+**Shell variables do not survive between Bash calls.** Steps 3 and 6 run in
+later calls (the questions of Steps 4–5 sit in between), so this block ends
+by writing what they need — every `NEEDS_*` flag, the commit it was detected
+at, and the flag defaults — to the **plan file**,
+`.git/espalier-migrate-plan`. It is a scratch file: it lives in the git
+directory, so it is never tracked, never committed and needs no ignore rule;
+every Step 1 run replaces it and Step 6 deletes it. Steps 3 and 6 load it as
+their first line and refuse when it is missing or was written at another
+commit.
 
 ```bash
+PLAN=$(git rev-parse --git-path espalier-migrate-plan 2>/dev/null) || PLAN=./.espalier-migrate-plan
+rm -f "$PLAN"   # a plan from an earlier run is stale by definition
+
 NEEDS_V01_V02=no
 NEEDS_V03_V04=no
 NEEDS_V04_V05=no
@@ -826,6 +873,7 @@ NEEDS_V0281_PATCH=no
 NEEDS_V0290_PATCH=no
 NEEDS_V0300_PATCH=no
 NEEDS_V0310_PATCH=no
+NEEDS_V0320_PATCH=no
 
 if [ ! -d "harness" ] && [ ! -d "espalier" ]; then
   echo "ERROR: no harness/ or espalier/ dir found — not a target install."
@@ -879,6 +927,7 @@ if [ -d "harness" ]; then
   NEEDS_V0290_PATCH=yes      # ...then the v0.29.0 PR-split release
   NEEDS_V0300_PATCH=yes      # ...then the v0.30.0 simple-lane + outside-install release
   NEEDS_V0310_PATCH=yes      # ...then the v0.31.0 local-verification release
+  NEEDS_V0320_PATCH=yes      # ...then the v0.32.0 lane-triage release
 elif [ -d "espalier" ]; then
   # Already renamed. v0.4.x still needs the doc-drift upgrade.
   if [ ! -f "espalier/hooks/drift-detect.sh" ] || [ ! -f "espalier/.doctor-cadence" ]; then
@@ -1137,9 +1186,9 @@ elif [ -d "espalier" ]; then
   # counts as handled when present OR when the script recorded a customised
   # skip for it in espalier/.migrations-skipped (same E5 rule as v0.10/v0.11:
   # a declined customised file is handled-manual, never re-proposed).
-  ok21() { grep -qF "$1" "$2" 2>/dev/null \
-           || grep -qsF "$1" espalier/agents/modes/*.md 2>/dev/null \
-           || grep -qF "v0.21.0-$3" espalier/.migrations-skipped 2>/dev/null; }   # v0.25+: mode text lives in espalier/agents/modes/
+  ok21() { grep -qF "${1}" "${2}" 2>/dev/null \
+           || grep -qsF "${1}" espalier/agents/modes/*.md 2>/dev/null \
+           || grep -qF "v0.21.0-${3}" espalier/.migrations-skipped 2>/dev/null; }   # v0.25+: mode text lives in espalier/agents/modes/
   if ! grep -qF 'DELTA SCOPE' espalier/pipeline.md 2>/dev/null \
      || ! grep -qF 'Stage 3 Entry: Context Pack' espalier/skills/espalier/SKILL.md 2>/dev/null \
      || ! grep -qF 'context-pack.md' espalier/skills/espalier-fix/SKILL.md 2>/dev/null \
@@ -1154,8 +1203,8 @@ elif [ -d "espalier" ]; then
   # v0.21.1: the comment-brevity patch. Keep in sync with
   # migrate-v0.21.0-to-v0.21.1.sh's own idempotency check; same
   # skip-record-counts-as-handled rule (labels are v0.21.1-*).
-  ok211() { grep -qF "$1" "$2" 2>/dev/null \
-            || grep -qF "v0.21.1-$3" espalier/.migrations-skipped 2>/dev/null; }
+  ok211() { grep -qF "${1}" "${2}" 2>/dev/null \
+            || grep -qF "v0.21.1-${3}" espalier/.migrations-skipped 2>/dev/null; }
   if ! ok211 'Comments: SHORT' espalier/agents/harness-coder.md coder-comment-brevity \
      || ! ok211 'OVERLONG comment' espalier/agents/harness-reviewer.md reviewer-comment-brevity \
      || ! ok211 'Keep comments SHORT' espalier/rules/coding-standards.md standards-comment-brevity; then
@@ -1164,8 +1213,8 @@ elif [ -d "espalier" ]; then
   # v0.22.0: the second pipeline-speed release. Keep in sync with
   # migrate-v0.21.1-to-v0.22.0.sh's own idempotency check; same
   # skip-record-counts-as-handled rule (labels are v0.22.0-*).
-  ok220() { grep -qF "$1" "$2" 2>/dev/null \
-            || grep -qF "v0.22.0-$3" espalier/.migrations-skipped 2>/dev/null; }
+  ok220() { grep -qF "${1}" "${2}" 2>/dev/null \
+            || grep -qF "v0.22.0-${3}" espalier/.migrations-skipped 2>/dev/null; }
   if ! grep -qF 'dispatched SPECULATIVELY' espalier/pipeline.md 2>/dev/null \
      || ! { grep -qF 'Stage 4 → Stage 5 handoff' espalier/skills/espalier/SKILL.md 2>/dev/null \
             || grep -qF 'Stage 5/6 (folded)' espalier/skills/espalier/SKILL.md 2>/dev/null; } \
@@ -1182,8 +1231,8 @@ elif [ -d "espalier" ]; then
   # v0.22.1: the comment-diet patch. Keep in sync with
   # migrate-v0.22.0-to-v0.22.1.sh's own idempotency check; same
   # skip-record-counts-as-handled rule (labels are v0.22.1-*).
-  ok2211() { grep -qF "$1" "$2" 2>/dev/null \
-             || grep -qF "v0.22.1-$3" espalier/.migrations-skipped 2>/dev/null; }
+  ok2211() { grep -qF "${1}" "${2}" 2>/dev/null \
+             || grep -qF "v0.22.1-${3}" espalier/.migrations-skipped 2>/dev/null; }
   if ! ok2211 'the default is NO comment' espalier/agents/harness-coder.md coder-comment-diet \
      || ! ok2211 'Default to NO comment' espalier/rules/coding-standards.md standards-comment-diet \
      || ! ok2211 'EXCESS comments' espalier/agents/harness-reviewer.md reviewer-excess-tag; then
@@ -1192,8 +1241,8 @@ elif [ -d "espalier" ]; then
   # v0.23.0: the round-economy fold. Keep in sync with
   # migrate-v0.22.1-to-v0.23.0.sh's own idempotency check; same
   # skip-record-counts-as-handled rule (labels are v0.23.0-*).
-  ok230() { grep -qF "$1" "$2" 2>/dev/null \
-            || grep -qF "v0.23.0-$3" espalier/.migrations-skipped 2>/dev/null; }
+  ok230() { grep -qF "${1}" "${2}" 2>/dev/null \
+            || grep -qF "v0.23.0-${3}" espalier/.migrations-skipped 2>/dev/null; }
   if ! grep -qF 'Contract Phase (folded)' espalier/pipeline.md 2>/dev/null \
      || ! grep -qF 'Stage 5/6 (folded)' espalier/skills/espalier/SKILL.md 2>/dev/null \
      || ! grep -qF 'REGRESSION_VERIFIED_SCOPE' espalier/skills/espalier-fix/SKILL.md 2>/dev/null \
@@ -1208,9 +1257,9 @@ elif [ -d "espalier" ]; then
   # v0.23.1: the class-sweep patch. Keep in sync with
   # migrate-v0.23.0-to-v0.23.1.sh's own idempotency check; same
   # skip-record-counts-as-handled rule (labels are v0.23.1-*).
-  ok231() { grep -qF "$1" "$2" 2>/dev/null \
-            || grep -qsF "$1" espalier/agents/modes/*.md 2>/dev/null \
-            || grep -qF "v0.23.1-$3" espalier/.migrations-skipped 2>/dev/null; }   # v0.25+: mode text lives in espalier/agents/modes/
+  ok231() { grep -qF "${1}" "${2}" 2>/dev/null \
+            || grep -qsF "${1}" espalier/agents/modes/*.md 2>/dev/null \
+            || grep -qF "v0.23.1-${3}" espalier/.migrations-skipped 2>/dev/null; }   # v0.25+: mode text lives in espalier/agents/modes/
   if ! grep -qF 'FIX ROUND {n}:' espalier/pipeline.md 2>/dev/null \
      || ! grep -qF 'FIX ROUND {n}:' espalier/skills/espalier/SKILL.md 2>/dev/null \
      || ! grep -qF 'FIX ROUND {n}:' espalier/skills/espalier-fix/SKILL.md 2>/dev/null \
@@ -1222,8 +1271,8 @@ elif [ -d "espalier" ]; then
   # v0.24.0: the simplify lane. Keep in sync with
   # migrate-v0.23.1-to-v0.24.0.sh's own idempotency check; same
   # skip-record-counts-as-handled rule (labels are v0.24.0-*).
-  ok240() { grep -qF "$1" "$2" 2>/dev/null \
-            || grep -qF "v0.24.0-$3" espalier/.migrations-skipped 2>/dev/null; }
+  ok240() { grep -qF "${1}" "${2}" 2>/dev/null \
+            || grep -qF "v0.24.0-${3}" espalier/.migrations-skipped 2>/dev/null; }
   if ! grep -q '^name: espalier-simplify' espalier/skills/espalier-simplify/SKILL.md 2>/dev/null \
      || ! grep -qF '/espalier-simplify' espalier/pipeline.md 2>/dev/null \
      || ! grep -qF 'simplify_from' espalier/skills/espalier/SKILL.md 2>/dev/null \
@@ -1238,8 +1287,8 @@ elif [ -d "espalier" ]; then
   # scoped_docs helper (the two surfaces every install gains) plus the coder
   # Handoff section; keep in sync with migrate-v0.24.0-to-v0.25.0.sh's own
   # idempotency check (labels are v0.25.0-*; skip records count as handled).
-  ok250() { grep -qF "$1" "$2" 2>/dev/null \
-            || grep -qF "v0.25.0-$3" espalier/.migrations-skipped 2>/dev/null; }
+  ok250() { grep -qF "${1}" "${2}" 2>/dev/null \
+            || grep -qF "v0.25.0-${3}" espalier/.migrations-skipped 2>/dev/null; }
   if ! grep -q '^grep-only-paths:' espalier/.espalier-config 2>/dev/null \
      || ! grep -qF 'scoped_docs()' espalier/hooks/drift-helpers.sh 2>/dev/null \
      || ! grep -qF 'HANDOFF: true' espalier/skills/espalier/SKILL.md 2>/dev/null \
@@ -1257,8 +1306,8 @@ elif [ -d "espalier" ]; then
   # install gains) plus the coder's Verify in One Call section and the
   # auditor's covered_by line; keep in sync with migrate-v0.25.1-to-v0.26.0.sh's
   # own idempotency check (labels are v0.26.0-*; skip records count as handled).
-  ok260() { grep -qF "$1" "$2" 2>/dev/null \
-            || grep -qF "v0.26.0-$3" espalier/.migrations-skipped 2>/dev/null; }
+  ok260() { grep -qF "${1}" "${2}" 2>/dev/null \
+            || grep -qF "v0.26.0-${3}" espalier/.migrations-skipped 2>/dev/null; }
   if ! grep -qF 'contract_gaps()' espalier/hooks/drift-helpers.sh 2>/dev/null \
      || ! grep -qF 'Session-Boundary' espalier/skills/espalier/SKILL.md 2>/dev/null \
      || ! grep -qF 'contract_gaps' espalier/skills/espalier/stages/5-6-contract.md 2>/dev/null \
@@ -1274,8 +1323,8 @@ elif [ -d "espalier" ]; then
   # init-written body carries them even when its prose differs); keep in sync with
   # migrate-v0.26.0-to-v0.27.0.sh's own idempotency check (labels are
   # v0.27.0-*; skip records count as handled).
-  ok270() { grep -qF "$1" "$2" 2>/dev/null \
-            || grep -qF "v0.27.0-$3" espalier/.migrations-skipped 2>/dev/null; }
+  ok270() { grep -qF "${1}" "${2}" 2>/dev/null \
+            || grep -qF "v0.27.0-${3}" espalier/.migrations-skipped 2>/dev/null; }
   if ! grep -qF 'delivery_brief()' espalier/hooks/drift-helpers.sh 2>/dev/null \
      || ! grep -qF 'delivery_brief' espalier/skills/espalier/SKILL.md 2>/dev/null \
      || ! grep -qF 'BLOCKED-ON-REQUIREMENT' espalier/skills/espalier/stages/3-coding.md 2>/dev/null \
@@ -1292,8 +1341,8 @@ elif [ -d "espalier" ]; then
   # `[ceiling]` row (the same phrases check 70 greps); keep in sync with
   # migrate-v0.27.0-to-v0.28.0.sh's own idempotency check (labels are
   # v0.28.0-*; skip records count as handled).
-  ok280() { grep -qF "$1" "$2" 2>/dev/null \
-            || grep -qF "v0.28.0-$3" espalier/.migrations-skipped 2>/dev/null; }
+  ok280() { grep -qF "${1}" "${2}" 2>/dev/null \
+            || grep -qF "v0.28.0-${3}" espalier/.migrations-skipped 2>/dev/null; }
   if [ ! -f espalier/skills/espalier-coding/references/platform-native.md ] \
      || ! grep -qF 'ceilings: markers=' espalier/hooks/espalier-stats.sh 2>/dev/null \
      || ! grep -qF 'CEILING MARKERS' espalier/skills/espalier-simplify/SKILL.md 2>/dev/null \
@@ -1308,8 +1357,8 @@ elif [ -d "espalier" ]; then
   # customised body would flag forever). A file that
   # migrate-v0.28.0-to-v0.28.1.sh left untouched counts as handled through
   # its record (labels are v0.28.1-trim-<installed path>).
-  ok281() { grep -qF "$1" "$2" 2>/dev/null \
-            || grep -qF "v0.28.1-trim-$2:" espalier/.migrations-skipped 2>/dev/null; }
+  ok281() { grep -qF "${1}" "${2}" 2>/dev/null \
+            || grep -qF "v0.28.1-trim-${2}:" espalier/.migrations-skipped 2>/dev/null; }
   if ! ok281 'Parse `{type}` from the requirement prefix: `feat:` → `feat`, `fix:` →' espalier/skills/espalier/SKILL.md \
      || ! ok281 'Stage 0 turns the bug input into a set of blamed commit SHAs (`SHAS` array),' espalier/skills/espalier-fix/SKILL.md; then
     NEEDS_V0281_PATCH=yes
@@ -1357,6 +1406,47 @@ elif [ -d "espalier" ]; then
      || ! grep -qF '{typecheck_command}' espalier/skills/espalier-prune/SKILL.md 2>/dev/null; then
     NEEDS_V0310_PATCH=yes
   fi
+
+  # v0.32.0: the quick lane and lane triage — /espalier picks the quick lane
+  # or the full pipeline by reach — plus the full pipeline's task plan
+  # (tasks.md) and knowledge store (espalier/knowledge/). Probe only files the plugin ships
+  # VERBATIM; .espalier-config is the user's (the migration appends
+  # `triage: off` in the same run as these copies, and never rewrites a
+  # value).
+  if [ ! -f espalier/skills/espalier/stages/triage.md ] \
+     || [ ! -f espalier/skills/espalier/stages/quick.md ] \
+     || ! grep -qF 'stages/triage.md' espalier/skills/espalier/SKILL.md 2>/dev/null \
+     || ! grep -qF 'stages/quick.md' espalier/skills/espalier/SKILL.md 2>/dev/null \
+     || ! grep -qF 'stages/triage.md' espalier/pipeline.md 2>/dev/null \
+     || ! grep -qF 'stages/quick.md' espalier/pipeline.md 2>/dev/null \
+     || ! grep -q '^knowledge_candidates()' espalier/hooks/drift-helpers.sh 2>/dev/null \
+     || ! grep -qF 'tasks.md' espalier/skills/espalier-requirements/SKILL.md 2>/dev/null \
+     || ! grep -qF 'knowledge_match' espalier/skills/espalier/stages/1-2-requirements.md 2>/dev/null \
+     || ! grep -qF 'tasks.md' espalier/skills/espalier/stages/3-coding.md 2>/dev/null \
+     || ! grep -qF 'knowledge_candidates' espalier/skills/espalier/stages/7-10-delivery.md 2>/dev/null \
+     || ! grep -qF 'espalier/knowledge' espalier/hooks/espalier-pr.sh 2>/dev/null \
+     || ! grep -qF 'about the flow, not the file' espalier/skills/espalier/stages/triage.md 2>/dev/null \
+     || ! grep -qF '$(5)!="diverges"' espalier/skills/espalier/SKILL.md 2>/dev/null \
+     || ! grep -qF 'print $(3)}' espalier/skills/espalier-fix/SKILL.md 2>/dev/null \
+     || ! grep -q '^stage_row()' espalier/hooks/drift-helpers.sh 2>/dev/null \
+     || ! grep -q '^change_branch()' espalier/hooks/drift-helpers.sh 2>/dev/null \
+     || ! grep -qF 'retired by close' espalier/hooks/espalier-pr.sh 2>/dev/null \
+     || ! grep -qF 'Task-Pace: step | all' espalier/skills/espalier/stages/1-2-requirements.md 2>/dev/null \
+     || ! grep -qF 'PLAN GAP: the task block' espalier/skills/espalier/stages/3-coding.md 2>/dev/null \
+     || ! grep -qF '### The grill (first' espalier/skills/espalier/stages/triage.md 2>/dev/null \
+     || ! grep -qF 'reqs_path: pending' espalier/skills/espalier-grill/SKILL.md 2>/dev/null \
+     || ! grep -qF -- '- Section-Approval:' espalier/skills/espalier/stages/1-2-requirements.md 2>/dev/null \
+     || ! grep -qF 'SPEC FIRST: run your Spec Compliance Review' espalier/skills/espalier/stages/4-panel.md 2>/dev/null \
+     || { grep -q '^3\. For each file, check against:' espalier/agents/harness-reviewer.md 2>/dev/null \
+          && grep -q '^## Deviation Review (every round)' espalier/agents/harness-reviewer.md 2>/dev/null \
+          && ! grep -qF '## Spec Compliance Review (first' espalier/agents/harness-reviewer.md 2>/dev/null \
+          && ! grep -qF 'v0.32.0-reviewer-spec-step' espalier/.migrations-skipped 2>/dev/null; } \
+     || { grep -q '^- Severity by exploit, not by field name:' espalier/agents/harness-security.md 2>/dev/null \
+          && ! grep -qF -- '- Which actor may perform which state transition is a policy.' espalier/agents/harness-security.md 2>/dev/null \
+          && ! grep -qF 'v0.32.0-auditor-transition-policy' espalier/.migrations-skipped 2>/dev/null; } \
+     || ! grep -q '^section-approval:' espalier/.espalier-config 2>/dev/null; then
+    NEEDS_V0320_PATCH=yes
+  fi
 fi
 
 # Supersession floor. Every probe above greps a historical phrase, and later
@@ -1371,7 +1461,11 @@ fi
 # floor release's own flag stays as probed — its script is the current one
 # and re-runs safely. Floor markers are phrases no later release retires.
 FLOOR=""
-if grep -qF 'full_gate() {' espalier/hooks/drift-helpers.sh 2>/dev/null \
+if [ -f espalier/skills/espalier/stages/triage.md ] \
+   && [ -f espalier/skills/espalier/stages/quick.md ] \
+   && grep -qF 'stages/quick.md' espalier/pipeline.md 2>/dev/null; then
+  FLOOR=NEEDS_V0320_PATCH
+elif grep -qF 'full_gate() {' espalier/hooks/drift-helpers.sh 2>/dev/null \
    && grep -qF 'stage_opt ci-verify' espalier/pipeline.md 2>/dev/null \
    && grep -qF '**0. The full suite' espalier/skills/espalier/stages/7-10-delivery.md 2>/dev/null; then
   FLOOR=NEEDS_V0310_PATCH
@@ -1424,7 +1518,8 @@ if [ -n "$FLOOR" ]; then
            NEEDS_V0200_PATCH NEEDS_V0210_PATCH NEEDS_V0211_PATCH NEEDS_V0220_PATCH \
            NEEDS_V0221_PATCH NEEDS_V0230_PATCH NEEDS_V0231_PATCH NEEDS_V0240_PATCH \
            NEEDS_V0250_PATCH NEEDS_V0260_PATCH NEEDS_V0270_PATCH NEEDS_V0280_PATCH \
-           NEEDS_V0281_PATCH NEEDS_V0290_PATCH NEEDS_V0300_PATCH NEEDS_V0310_PATCH; do
+           NEEDS_V0281_PATCH NEEDS_V0290_PATCH NEEDS_V0300_PATCH NEEDS_V0310_PATCH \
+           NEEDS_V0320_PATCH; do
     [ "$f" = "$FLOOR" ] && break
     eval "$f=no"
   done
@@ -1452,13 +1547,26 @@ if [ "$NEEDS_V01_V02" = no ] && [ "$NEEDS_V03_V04" = no ] \
    && [ "$NEEDS_V0260_PATCH" = no ] && [ "$NEEDS_V0270_PATCH" = no ] \
    && [ "$NEEDS_V0280_PATCH" = no ] && [ "$NEEDS_V0281_PATCH" = no ] \
    && [ "$NEEDS_V0290_PATCH" = no ] && [ "$NEEDS_V0300_PATCH" = no ] \
-   && [ "$NEEDS_V0310_PATCH" = no ]; then
+   && [ "$NEEDS_V0310_PATCH" = no ] && [ "$NEEDS_V0320_PATCH" = no ]; then
   echo "Already fully up to date. Nothing to do."
   exit 0
 fi
+
+# Persist the plan for the later Bash calls (scratch file — see above).
+{
+  echo "# scratch file written by /espalier-migrate Step 1 — safe to delete"
+  echo "PLAN_HEAD=$(git rev-parse HEAD 2>/dev/null)"
+  set | grep -E '^NEEDS_V[0-9A-Z_]*=(yes|no)$'
+  echo 'DOCTOR_CADENCE=weekly'
+  echo 'WITH_CODEX_FLAG=""'
+  echo 'WITH_COPILOT_FLAG=""'
+  echo 'CODEOWNERS_FLAGS=""'
+} > "$PLAN"
+echo "PLAN ($PLAN): $(grep '=yes$' "$PLAN" | sed 's/=yes$//' | tr '\n' ' ')"
 ```
 
-Report the detected plan to the user (which migration(s) will run).
+Report the detected plan to the user (which migration(s) will run) — the
+`PLAN (…):` line lists the flags that are `yes`.
 
 ### Step 2: Locate migration scripts
 
@@ -1473,7 +1581,7 @@ never a stray `$HOME` checkout that merely shares the name.
 PLUGIN_DIR=""
 # Primary: derive the plugin root from the skill's own location.
 if [ -n "${CLAUDE_SKILL_DIR:-}" ] \
-   && [ -f "${CLAUDE_SKILL_DIR}/../../scripts/migrate-v0.30.0-to-v0.31.0.sh" ]; then
+   && [ -f "${CLAUDE_SKILL_DIR}/../../scripts/migrate-v0.31.0-to-v0.32.0.sh" ]; then
   PLUGIN_DIR="$(cd "${CLAUDE_SKILL_DIR}/../.." && pwd)"
 fi
 
@@ -1482,7 +1590,7 @@ fi
 if [ -z "$PLUGIN_DIR" ]; then
   for candidate in "${ESPALIER_PLUGIN_DIR:-}" "$HOME/repos/espalier-engineering"; do
     [ -n "$candidate" ] || continue
-    if [ -f "$candidate/scripts/migrate-v0.30.0-to-v0.31.0.sh" ]; then
+    if [ -f "$candidate/scripts/migrate-v0.31.0-to-v0.32.0.sh" ]; then
       PLUGIN_DIR="$candidate"
       break
     fi
@@ -1495,21 +1603,29 @@ if [ -z "$PLUGIN_DIR" ]; then
   echo "Or set ESPALIER_PLUGIN_DIR to your espalier-engineering checkout." >&2
   exit 1
 fi
+
+# Record it in the plan file — Steps 3 and 6 run in later Bash calls.
+PLAN=$(git rev-parse --git-path espalier-migrate-plan 2>/dev/null) || PLAN=./.espalier-migrate-plan
+[ -f "$PLAN" ] || { echo "ERROR: no plan file ($PLAN) — run Step 1 first." >&2; exit 1; }
+printf 'PLUGIN_DIR=%q\n' "$PLUGIN_DIR" >> "$PLAN"
 ```
 
 The probe is the NEWEST migration script, so a plugin that predates the current
 chain fails to resolve rather than resolving and then dying on a missing script
 mid-apply. If the primary path misses and the fallback fires, the plugin install
-is likely stale (no `migrate-v0.30.0-to-v0.31.0.sh`) — tell the user to
+is likely stale (no `migrate-v0.31.0-to-v0.32.0.sh`) — tell the user to
 `/plugin update espalier-engineering` first. Bump this probe whenever a new
 migration script is added.
 
 ### Step 3: Show dry-run preview for each applicable migration
 
 Run the dry-run for each needed migration, in order, and surface the output
-verbatim:
+verbatim. Run the block whole — its first two lines load the plan file, and
+without them every test below is false and nothing runs:
 
 ```bash
+PLAN=$(git rev-parse --git-path espalier-migrate-plan 2>/dev/null) || PLAN=./.espalier-migrate-plan
+[ -f "$PLAN" ] && . "$PLAN" && [ -n "${PLUGIN_DIR:-}" ] && [ "${PLAN_HEAD:-}" = "$(git rev-parse HEAD 2>/dev/null)" ] || { echo "MIGRATION PLAN MISSING OR STALE ($PLAN): nothing was run. Re-run Step 1 and Step 2 from the project root, then this block."; exit 1; }
 [ "$NEEDS_V01_V02" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.1-to-v0.2.sh" --dry-run --plugin-dir="$PLUGIN_DIR/skills/espalier-init"
 [ "$NEEDS_V03_V04" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.3-to-v0.4.sh" --dry-run
 [ "$NEEDS_V04_V05" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.4-to-v0.5.sh" --dry-run --plugin-dir="$PLUGIN_DIR"
@@ -1532,7 +1648,7 @@ verbatim:
 [ "$NEEDS_V0132_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.13.1-to-v0.13.2.sh" --dry-run --plugin-dir="$PLUGIN_DIR"
 [ "$NEEDS_V0140_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.13.2-to-v0.14.0.sh" --dry-run --plugin-dir="$PLUGIN_DIR" $WITH_CODEX_FLAG
 [ "$NEEDS_V0150_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.14.0-to-v0.15.0.sh" --dry-run --plugin-dir="$PLUGIN_DIR" $WITH_COPILOT_FLAG
-[ "$NEEDS_V0160_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.15.0-to-v0.16.0.sh" --dry-run --plugin-dir="$PLUGIN_DIR" $CODEOWNERS_FLAGS
+[ "$NEEDS_V0160_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.15.0-to-v0.16.0.sh" --dry-run --plugin-dir="$PLUGIN_DIR" $(printf '%s' "$CODEOWNERS_FLAGS")
 [ "$NEEDS_V0170_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.16.0-to-v0.17.0.sh" --dry-run --plugin-dir="$PLUGIN_DIR"
 [ "$NEEDS_V0180_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.17.0-to-v0.18.0.sh" --dry-run --plugin-dir="$PLUGIN_DIR"
 [ "$NEEDS_V0190_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.18.0-to-v0.19.0.sh" --dry-run --plugin-dir="$PLUGIN_DIR"
@@ -1552,6 +1668,8 @@ verbatim:
 [ "$NEEDS_V0290_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.28.1-to-v0.29.0.sh" --dry-run --plugin-dir="$PLUGIN_DIR"
 [ "$NEEDS_V0300_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.29.0-to-v0.30.0.sh" --dry-run --plugin-dir="$PLUGIN_DIR"
 [ "$NEEDS_V0310_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.30.0-to-v0.31.0.sh" --dry-run --plugin-dir="$PLUGIN_DIR"
+[ "$NEEDS_V0320_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.31.0-to-v0.32.0.sh" --dry-run --plugin-dir="$PLUGIN_DIR"
+true   # a dry-run that refused is surfaced above; it is not this block's exit code
 ```
 
 A dry-run for a step whose prerequisite has not been applied yet may refuse with
@@ -1645,6 +1763,27 @@ Cache the literal flag string as `$CODEOWNERS_FLAGS` and substitute it into
 the Step 3 dry-run and Step 6 apply commands (it expands to nothing when
 empty).
 
+### Step 4e: Record the answers in the plan file
+
+A variable set in one Bash call is gone in the next, so "cache" in Steps
+4–4d means: append the answer to the plan file. The file already carries the
+defaults (`weekly`, and three empty flags). Append ONLY the lines whose
+answer differs from the default, each with the real value, in one call — the
+four lines below show the form, they are not values to copy:
+
+```bash
+PLAN=$(git rev-parse --git-path espalier-migrate-plan 2>/dev/null) || PLAN=./.espalier-migrate-plan
+[ -f "$PLAN" ] || { echo "ERROR: no plan file ($PLAN) — run Step 1 first."; exit 1; }
+cat >> "$PLAN" <<'ANSWERS'
+DOCTOR_CADENCE=monthly
+WITH_CODEX_FLAG=--with-codex
+WITH_COPILOT_FLAG=--with-copilot
+CODEOWNERS_FLAGS="--codeowners-rules=@platform-team --codeowners-wiki=@docs-team"
+ANSWERS
+```
+
+No answer differs, or the run is unattended: skip this step.
+
 ### Step 5: Confirm with the user
 
 Use `AskUserQuestion`:
@@ -1661,52 +1800,73 @@ Options:
 ### Step 6: Apply migration(s) in order
 
 Apply each needed migration IN ORDER. Never reorder — each assumes the prior
-completed.
+completed. Run the block whole, in ONE Bash call: its first two lines load
+the plan file (without them every test is false and nothing is applied), and
+`run_step` stops the chain at the first script that exits non-zero, naming
+it — no later step runs. For Step 5's option 2 ("only the next one"), change
+the block's `ONLY_NEXT=no` line to `ONLY_NEXT=yes` and nothing else.
 
 ```bash
-[ "$NEEDS_V01_V02" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.1-to-v0.2.sh" --yes --plugin-dir="$PLUGIN_DIR/skills/espalier-init"
-[ "$NEEDS_V03_V04" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.3-to-v0.4.sh" --yes
-[ "$NEEDS_V04_V05" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.4-to-v0.5.sh" --yes --plugin-dir="$PLUGIN_DIR" --doctor-cadence="$DOCTOR_CADENCE"
-[ "$NEEDS_V05_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.5.2-to-v0.5.3.sh" --yes
-[ "$NEEDS_V05_V06" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.5-to-v0.6.sh" --yes --plugin-dir="$PLUGIN_DIR"
-[ "$NEEDS_V06_V07" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.6-to-v0.7.sh" --yes --plugin-dir="$PLUGIN_DIR"
-[ "$NEEDS_V07_V08" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.7-to-v0.8.sh" --yes --plugin-dir="$PLUGIN_DIR"
-[ "$NEEDS_V08_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.8-to-v0.8.1.sh" --yes
-[ "$NEEDS_V082_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.8.1-to-v0.8.2.sh" --yes --plugin-dir="$PLUGIN_DIR"
-[ "$NEEDS_V09_MINOR" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.8.2-to-v0.9.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
-[ "$NEEDS_V091_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.9.0-to-v0.9.1.sh" --yes --plugin-dir="$PLUGIN_DIR"
-[ "$NEEDS_V092_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.9.1-to-v0.9.2.sh" --yes --plugin-dir="$PLUGIN_DIR"
-[ "$NEEDS_V093_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.9.2-to-v0.9.3.sh" --yes --plugin-dir="$PLUGIN_DIR"
-[ "$NEEDS_V094_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.9.3-to-v0.9.4.sh" --yes --plugin-dir="$PLUGIN_DIR"
-[ "$NEEDS_V0100_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.9.6-to-v0.10.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
-[ "$NEEDS_V0110_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.10.0-to-v0.11.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
-[ "$NEEDS_V0120_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.11.0-to-v0.12.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
-[ "$NEEDS_V0130_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.12.0-to-v0.13.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
-[ "$NEEDS_V0131_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.13.0-to-v0.13.1.sh" --yes --plugin-dir="$PLUGIN_DIR"
-[ "$NEEDS_V0132_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.13.1-to-v0.13.2.sh" --yes --plugin-dir="$PLUGIN_DIR"
-[ "$NEEDS_V0140_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.13.2-to-v0.14.0.sh" --yes --plugin-dir="$PLUGIN_DIR" $WITH_CODEX_FLAG
-[ "$NEEDS_V0150_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.14.0-to-v0.15.0.sh" --yes --plugin-dir="$PLUGIN_DIR" $WITH_COPILOT_FLAG
-[ "$NEEDS_V0160_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.15.0-to-v0.16.0.sh" --yes --plugin-dir="$PLUGIN_DIR" $CODEOWNERS_FLAGS
-[ "$NEEDS_V0170_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.16.0-to-v0.17.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
-[ "$NEEDS_V0180_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.17.0-to-v0.18.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
-[ "$NEEDS_V0190_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.18.0-to-v0.19.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
-[ "$NEEDS_V0200_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.19.0-to-v0.20.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
-[ "$NEEDS_V0210_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.20.0-to-v0.21.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
-[ "$NEEDS_V0211_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.21.0-to-v0.21.1.sh" --yes --plugin-dir="$PLUGIN_DIR"
-[ "$NEEDS_V0220_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.21.1-to-v0.22.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
-[ "$NEEDS_V0221_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.22.0-to-v0.22.1.sh" --yes --plugin-dir="$PLUGIN_DIR"
-[ "$NEEDS_V0230_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.22.1-to-v0.23.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
-[ "$NEEDS_V0231_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.23.0-to-v0.23.1.sh" --yes --plugin-dir="$PLUGIN_DIR"
-[ "$NEEDS_V0240_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.23.1-to-v0.24.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
-[ "$NEEDS_V0250_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.24.0-to-v0.25.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
-[ "$NEEDS_V0260_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.25.1-to-v0.26.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
-[ "$NEEDS_V0270_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.26.0-to-v0.27.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
-[ "$NEEDS_V0280_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.27.0-to-v0.28.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
-[ "$NEEDS_V0281_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.28.0-to-v0.28.1.sh" --yes --plugin-dir="$PLUGIN_DIR"
-[ "$NEEDS_V0290_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.28.1-to-v0.29.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
-[ "$NEEDS_V0300_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.29.0-to-v0.30.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
-[ "$NEEDS_V0310_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.30.0-to-v0.31.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
+PLAN=$(git rev-parse --git-path espalier-migrate-plan 2>/dev/null) || PLAN=./.espalier-migrate-plan
+[ -f "$PLAN" ] && . "$PLAN" && [ -n "${PLUGIN_DIR:-}" ] && [ "${PLAN_HEAD:-}" = "$(git rev-parse HEAD 2>/dev/null)" ] || { echo "MIGRATION PLAN MISSING OR STALE ($PLAN): nothing was run. Re-run Step 1 and Step 2 from the project root, then this block."; exit 1; }
+ONLY_NEXT=no
+run_step() {
+  "$@" || { echo "MIGRATION STOPPED: this step exited non-zero, no later step was run: $*"; exit 1; }
+  [ "$ONLY_NEXT" = yes ] && { rm -f "$PLAN"; echo "MIGRATION: one step applied, stopping as asked. Re-run /espalier-migrate for the rest."; exit 0; }
+  return 0
+}
+[ "$NEEDS_V01_V02" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.1-to-v0.2.sh" --yes --plugin-dir="$PLUGIN_DIR/skills/espalier-init"
+[ "$NEEDS_V03_V04" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.3-to-v0.4.sh" --yes
+[ "$NEEDS_V04_V05" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.4-to-v0.5.sh" --yes --plugin-dir="$PLUGIN_DIR" --doctor-cadence="$DOCTOR_CADENCE"
+[ "$NEEDS_V05_PATCH" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.5.2-to-v0.5.3.sh" --yes
+[ "$NEEDS_V05_V06" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.5-to-v0.6.sh" --yes --plugin-dir="$PLUGIN_DIR"
+[ "$NEEDS_V06_V07" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.6-to-v0.7.sh" --yes --plugin-dir="$PLUGIN_DIR"
+[ "$NEEDS_V07_V08" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.7-to-v0.8.sh" --yes --plugin-dir="$PLUGIN_DIR"
+[ "$NEEDS_V08_PATCH" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.8-to-v0.8.1.sh" --yes
+[ "$NEEDS_V082_PATCH" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.8.1-to-v0.8.2.sh" --yes --plugin-dir="$PLUGIN_DIR"
+[ "$NEEDS_V09_MINOR" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.8.2-to-v0.9.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
+[ "$NEEDS_V091_PATCH" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.9.0-to-v0.9.1.sh" --yes --plugin-dir="$PLUGIN_DIR"
+[ "$NEEDS_V092_PATCH" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.9.1-to-v0.9.2.sh" --yes --plugin-dir="$PLUGIN_DIR"
+[ "$NEEDS_V093_PATCH" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.9.2-to-v0.9.3.sh" --yes --plugin-dir="$PLUGIN_DIR"
+[ "$NEEDS_V094_PATCH" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.9.3-to-v0.9.4.sh" --yes --plugin-dir="$PLUGIN_DIR"
+[ "$NEEDS_V0100_PATCH" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.9.6-to-v0.10.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
+[ "$NEEDS_V0110_PATCH" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.10.0-to-v0.11.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
+[ "$NEEDS_V0120_PATCH" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.11.0-to-v0.12.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
+[ "$NEEDS_V0130_PATCH" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.12.0-to-v0.13.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
+[ "$NEEDS_V0131_PATCH" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.13.0-to-v0.13.1.sh" --yes --plugin-dir="$PLUGIN_DIR"
+[ "$NEEDS_V0132_PATCH" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.13.1-to-v0.13.2.sh" --yes --plugin-dir="$PLUGIN_DIR"
+[ "$NEEDS_V0140_PATCH" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.13.2-to-v0.14.0.sh" --yes --plugin-dir="$PLUGIN_DIR" $WITH_CODEX_FLAG
+[ "$NEEDS_V0150_PATCH" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.14.0-to-v0.15.0.sh" --yes --plugin-dir="$PLUGIN_DIR" $WITH_COPILOT_FLAG
+[ "$NEEDS_V0160_PATCH" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.15.0-to-v0.16.0.sh" --yes --plugin-dir="$PLUGIN_DIR" $(printf '%s' "$CODEOWNERS_FLAGS")
+[ "$NEEDS_V0170_PATCH" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.16.0-to-v0.17.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
+[ "$NEEDS_V0180_PATCH" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.17.0-to-v0.18.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
+[ "$NEEDS_V0190_PATCH" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.18.0-to-v0.19.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
+[ "$NEEDS_V0200_PATCH" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.19.0-to-v0.20.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
+[ "$NEEDS_V0210_PATCH" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.20.0-to-v0.21.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
+[ "$NEEDS_V0211_PATCH" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.21.0-to-v0.21.1.sh" --yes --plugin-dir="$PLUGIN_DIR"
+[ "$NEEDS_V0220_PATCH" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.21.1-to-v0.22.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
+[ "$NEEDS_V0221_PATCH" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.22.0-to-v0.22.1.sh" --yes --plugin-dir="$PLUGIN_DIR"
+[ "$NEEDS_V0230_PATCH" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.22.1-to-v0.23.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
+[ "$NEEDS_V0231_PATCH" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.23.0-to-v0.23.1.sh" --yes --plugin-dir="$PLUGIN_DIR"
+[ "$NEEDS_V0240_PATCH" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.23.1-to-v0.24.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
+[ "$NEEDS_V0250_PATCH" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.24.0-to-v0.25.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
+[ "$NEEDS_V0260_PATCH" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.25.1-to-v0.26.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
+[ "$NEEDS_V0270_PATCH" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.26.0-to-v0.27.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
+[ "$NEEDS_V0280_PATCH" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.27.0-to-v0.28.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
+[ "$NEEDS_V0281_PATCH" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.28.0-to-v0.28.1.sh" --yes --plugin-dir="$PLUGIN_DIR"
+[ "$NEEDS_V0290_PATCH" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.28.1-to-v0.29.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
+[ "$NEEDS_V0300_PATCH" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.29.0-to-v0.30.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
+[ "$NEEDS_V0310_PATCH" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.30.0-to-v0.31.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
+[ "$NEEDS_V0320_PATCH" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.31.0-to-v0.32.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
+rm -f "$PLAN"; echo "MIGRATION CHAIN COMPLETE: every needed step exited 0."
 ```
+
+The block's last line is one of four. `MIGRATION CHAIN COMPLETE` or
+`MIGRATION: one step applied` — go on. `MIGRATION STOPPED: …` or
+`MIGRATION PLAN MISSING OR STALE` — the chain did NOT finish: surface the
+named script's output, skip the "After the v0.31.0 / v0.32.0 step" questions
+for any step that did not run, and go to Step 7's "If anything failed". Never
+report the migration as applied without the `COMPLETE` line.
 
 Each script's verification block prints `X passed, Y failed`. Surface every
 script's output to the user.
@@ -1744,6 +1904,49 @@ skip the call, keep both defaults, and say so in the summary):
    that key's value to `on` in `espalier/.espalier-config` — edit the
    existing line, never append a second one.
 
+**After the v0.32.0 step — one decision that is the user's.** Only when
+`NEEDS_V0320_PATCH` was `yes` and its script ran. The script wrote
+`triage: off` and switches nothing on, so ask ONCE with `AskUserQuestion`
+(unattended: skip the call, leave it off, and say so in the summary; skip
+it too when the key was already present before the run — the user's value
+stands):
+
+```
+v0.32.0 adds the quick lane and lane triage, and triage is OFF. Turned on,
+a plain /espalier measures the change's reach first. A small one (at most
+3 source files in one layer, no data-model or interface change, nothing
+security-sensitive, nothing to ask you) runs the quick lane: no written
+spec and NO approval gate before code, and no security auditor. It is
+still reviewed once, recorded in espalier/changes/, and the two pull
+requests open as usual. Everything else runs the full pipeline as today.
+--full and --quick always force a lane.
+
+Options:
+  1. Leave it off (default) — every plain /espalier runs the full pipeline.
+  2. Turn it on.
+```
+
+On **Turn it on**, set the key's value to `on` in
+`espalier/.espalier-config` — edit the existing `triage: off` line, never
+append a second one — and confirm with
+`. espalier/hooks/drift-helpers.sh && stage_opt triage` (prints `on`).
+
+Section-by-section approval needs no question: the script wrote
+`section-approval: on` (a value already there stands). Tell the user in
+the summary that the approval gate now shows the requirement and the plan
+one section at a time, and that editing the line to `off` in
+`espalier/.espalier-config` restores the single summary.
+
+**After the v0.32.0 step — the project's own knowledge tool.** Same
+condition, and only when `knowledge-external:` reads `none`: run the
+check `/espalier-init` runs after bootstrap (its SKILL → "After bootstrap
+— the project's own knowledge tool"): look for a memory / notes /
+documentation MCP server the project configures, a skill about recalling
+or storing learnings, or a directory of decision records; when one is
+found, ask whether the pipeline should consult it, and on yes set the one
+`knowledge-external:` line (`mcp:<server>` · `skill:<name>` ·
+`dir:<path>`). Nothing found, or unattended: leave `none`, say nothing.
+
 **Outside install (v0.30.0+).** When `espalier/.espalier-config` carries
 `outside-root:`, the `espalier/` tree is a symlink into
 `espalier-main/<project>/` and the project repo tracks none of it — so there
@@ -1764,7 +1967,10 @@ If anything failed:
 ```
 1. Inspect the diff: git diff
 2. Restore from backup: .claude/settings.json.v0.3.bak (v0.3→v0.4 only)
-3. Re-run /espalier-migrate (every script is idempotent)
+3. Fix the cause, then re-run the Step 6 block as it is (the plan file is
+   still in place; every script is idempotent, so the steps that already
+   ran pass through). A fresh /espalier-migrate would stop at Step 0 while
+   the half-applied changes are uncommitted.
 ```
 
 On success:

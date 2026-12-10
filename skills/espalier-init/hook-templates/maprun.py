@@ -31,6 +31,11 @@ Usage:
                                         THINK / SAY / TOOL / RES lines. --follow
                                         streams as the worker writes.
     maprun.py <map-dir> mark <k> <s>    force a ticket's status
+    maprun.py <map-dir> kill <k>        stop a ticket's worker process (and its
+                                        children) and return the ticket to TODO
+    maprun.py <map-dir> quota-log <log> [offset]   exit 0 when the log's tail
+                                        (from byte offset) shows a usage-limit
+                                        death — used by the staged wrapper
     maprun.py <map-dir> set-pr <k> <n> <url>   record a ticket's slice PR
                                         (written by maprun-pr.sh open)
     maprun.py <map-dir> clickup <k>     push status + comment to ClickUp (optional config)
@@ -53,6 +58,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -86,6 +92,82 @@ RUN_COMPLETE = "COMPLETE"
 # generated spawn helper (…spawn.sh, whose foreground child is claude/codex);
 # staged mode records the wrapper script's pid (…worker.sh).
 WORKER_PROC_MARKERS = ("claude", "codex", "worker.sh", "spawn.sh")
+
+
+# A usage-limit death, as the CLI reports it. Searched ONLY in the places a
+# CLI error can appear (see log_says_quota) — never in the whole stream, which
+# carries every file and tool result the worker read ("rateLimit" in source,
+# "duration_ms":429, a path ending :429: all used to match).
+QUOTA_PATTERNS = (
+    r"usage limit",
+    r"rate.?limit",
+    r"\bquota\b",
+    r'"status"\s*:\s*429',
+    r"\b429\b",
+    r"overloaded",
+    r"insufficient.*credit",
+)
+
+
+def log_says_quota(log, start=0, window=40000):
+    """Did this worker log end on a usage limit?
+
+    Reads at most the last `window` bytes at or after byte `start` and looks
+    at: an errored final `result` event, an event carrying a top-level
+    `error`, a rejected `rate_limit_event`, and the last few non-JSON lines
+    (CLI stderr; a codex log is plain text throughout). A stop on the plan's
+    own `max_budget_usd` cap is NOT a quota death — retrying it as one would
+    hand the ticket a fresh budget every pass.
+    """
+    try:
+        with open(log, "rb") as fh:
+            fh.seek(0, 2)
+            size = fh.tell()
+            begin = max(int(start), size - window, 0)
+            fh.seek(begin)
+            data = fh.read().decode(errors="replace")
+    except (OSError, ValueError):
+        return False
+    lines = data.splitlines()
+    if begin > int(start) and lines:
+        lines = lines[1:]            # the window cut a line in half
+    texts, plain = [], []
+    for raw in lines:
+        raw = raw.strip()
+        if not raw:
+            continue
+        if not raw.startswith("{"):
+            plain.append(raw)
+            continue
+        try:
+            ev = json.loads(raw)
+        except ValueError:
+            continue                 # a truncated stream line is worker content
+        if not isinstance(ev, dict):
+            continue
+        kind = ev.get("type")
+        if kind == "rate_limit_event":
+            info = ev.get("rate_limit_info") or {}
+            if isinstance(info, dict) and info.get("status") == "rejected":
+                return True
+            continue
+        if kind == "result":
+            subtype = str(ev.get("subtype") or "")
+            if "budget" in subtype:
+                continue
+            if ev.get("is_error") or subtype not in ("", "success"):
+                texts.append(" ".join(str(ev.get(k) or "") for k in
+                                      ("subtype", "result", "error", "errors",
+                                       "api_error_status")))
+            continue
+        if ev.get("error"):
+            texts.append(str(ev.get("error")))
+            msg = ev.get("message") or {}
+            for block in (msg.get("content") or [] if isinstance(msg, dict) else []):
+                if isinstance(block, dict) and block.get("type") == "text":
+                    texts.append(str(block.get("text") or ""))
+    texts.extend(plain[-20:])
+    return any(re.search(p, t, re.I) for p in QUOTA_PATTERNS for t in texts)
 
 
 def now_iso():
@@ -173,8 +255,15 @@ class Run:
         if not os.path.isfile(self.plan_path):
             die(f"no plan.json at {self.plan_path}")
         self.plan = json.load(open(self.plan_path))
-        self.state = (json.load(open(self.state_path))
-                      if os.path.isfile(self.state_path) else None)
+        # An unreadable state.json must not take `init --force` down with it:
+        # the reseed is the way out. Every other command stops with the reason.
+        self.state = None
+        self.state_error = None
+        if os.path.isfile(self.state_path):
+            try:
+                self.state = json.load(open(self.state_path))
+            except (ValueError, OSError) as e:
+                self.state_error = str(e)
 
     # -- accessors ------------------------------------------------------------
     @property
@@ -208,7 +297,9 @@ class Run:
     def save(self):
         """Atomic write — a crash mid-save must never truncate state.json."""
         self.state["last_pass"] = now_iso()
-        tmp = self.state_path + ".tmp"
+        # A per-process temp name: two writers sharing one ".tmp" interleave
+        # their bytes and the rename then installs a corrupt file.
+        tmp = f"{self.state_path}.{os.getpid()}.tmp"   # plan/.gitignore covers *.tmp
         with open(tmp, "w") as fh:
             json.dump(self.state, fh, indent=2, sort_keys=False)
             fh.write("\n")
@@ -404,21 +495,113 @@ class Run:
         log = st.get("log")
         if not log or not os.path.isfile(log):
             return False
+        return log_says_quota(log)
+
+    def _log_idle(self, key):
+        """Seconds since the worker last wrote to its log; None when unknown.
+
+        The heartbeat only proves the process exists. A worker that is alive
+        and silent is the hung one. (`--output-format text` buffers until
+        exit, so silence means nothing there.)
+        """
+        if (self.plan.get("worker_platform", "claude") != "codex"
+                and self.plan.get("output_format", "stream-json") != "stream-json"):
+            return None
+        log = self.ts(key).get("log")
+        if not log or not os.path.isfile(log):
+            return None
         try:
-            tail = open(log, errors="replace").read()[-40000:]
+            return int(time.time() - os.path.getmtime(log))
         except OSError:
-            return False
-        patterns = [
-            r"usage limit",
-            r"rate.?limit",
-            r"\bquota\b",
-            r'"status"\s*:\s*429',
-            r"\b429\b",
-            r"overloaded",
-            r"insufficient.*credit",
-            r"exceeded.*budget",
-        ]
-        return any(re.search(p, tail, re.I) for p in patterns)
+            return None
+
+    def _descendants(self, pid):
+        """Every live process below pid (children first is not guaranteed)."""
+        try:
+            out = subprocess.run(["ps", "-A", "-o", "pid=,ppid="],
+                                 capture_output=True, text=True).stdout
+        except Exception:
+            return []
+        kids = {}
+        for line in out.splitlines():
+            parts = line.split()
+            if len(parts) == 2 and parts[0].isdigit() and parts[1].isdigit():
+                kids.setdefault(int(parts[1]), []).append(int(parts[0]))
+        found, todo = [], [int(pid)]
+        while todo:
+            for c in kids.get(todo.pop(), []):
+                if c not in found:
+                    found.append(c)
+                    todo.append(c)
+        return found
+
+    def kill_worker(self, key):
+        """Stop a ticket's worker — the recorded process and everything under
+        it (the wrapper first, so a staged worker starts no further leg) —
+        and hand the ticket back as TODO. `mark <k> TODO` alone leaves the
+        process running in the worktree the next dispatch reuses."""
+        st = self.ts(key)
+        note = self._stop_process_tree(st.get("pid"))
+        if st["status"] == DISPATCHED:
+            st["status"] = TODO
+            st["last_error"] = "killed by operator"
+            st["ended_epoch"] = int(time.time())
+            note += f"; {key} → TODO"
+        self.save()
+        return f"{key}: {note}"
+
+    def _stop_process_tree(self, pid):
+        """SIGTERM, then SIGKILL, a worker process and everything under it
+        (the wrapper first, so a staged worker starts no further leg)."""
+        if not self._alive(pid):
+            note = "no live worker process recorded"
+        else:
+            victims = [int(pid)] + self._descendants(pid)
+
+            def living():
+                alive = []
+                for p in victims:
+                    try:
+                        os.kill(p, 0)
+                        alive.append(p)
+                    except OSError:
+                        pass
+                return alive
+
+            for sig, wait in ((signal.SIGTERM, 5.0), (signal.SIGKILL, 2.0)):
+                for p in living():
+                    try:
+                        os.kill(p, sig)
+                    except OSError:
+                        pass
+                end = time.time() + wait
+                while time.time() < end and living():
+                    time.sleep(0.2)
+                if not living():
+                    break
+            note = f"stopped pid {pid} and {len(victims) - 1} child process(es)"
+        return note
+
+    def _lift_halt_if_resolved(self):
+        """Once no ticket is ESCALATED, undo what the escalation did: tickets
+        reap BLOCKED go back to TODO and the run stops reading HALTED.
+        Returns the keys it unblocked."""
+        tickets = self.state["tickets"]
+        if any(s["status"] == ESCALATED for s in tickets.values()):
+            return []
+        freed = []
+        for k, s in tickets.items():
+            if (s["status"] == BLOCKED
+                    and (s.get("last_error") or "").startswith("upstream ")):
+                s["status"] = TODO
+                s["last_error"] = None
+                freed.append(k)
+        if self.state.get("status") == RUN_HALTED:
+            self.state["status"] = (
+                RUN_RUNNING if any(s["status"] == DISPATCHED
+                                   for s in tickets.values()) else RUN_IDLE)
+        self.state["halt_reason"] = None
+        return freed
 
     def tail(self, key):
         """Summarise a worker's stream-json log: what it is actually doing.
@@ -523,6 +706,8 @@ class Run:
         9: "Deployment Verification", 10: "User Confirmation",
     }
 
+    _stage_warned = False    # one warning per process, not one per watch frame
+
     def _stage_names(self):
         """Stage labels parsed from espalier/pipeline.md (`### N. Name` — a
         literal integer, a literal `. `, so `### 8.5 Doc Drift Check` never
@@ -541,7 +726,8 @@ class Run:
                 except OSError:
                     pass
             missing = [n for n in self.STAGE_LABEL_FALLBACK if n not in names]
-            if missing and names:
+            if missing and names and not Run._stage_warned:
+                Run._stage_warned = True
                 print("maprun: espalier/pipeline.md is missing stage heading(s) %s — "
                       "using fallback labels" % ", ".join(str(n) for n in missing),
                       file=sys.stderr)
@@ -791,11 +977,34 @@ class Run:
                 return False, f"stage {stage} claimed but worktree has no work"
         return True, "ok"
 
+    def _branch_has_work(self, key):
+        """Does the ticket's branch carry at least one commit of its own?
+
+        Unknown (no worktree, git fails) counts as yes: this guard exists to
+        catch a PASSED with provably nothing behind it, not to block a merge
+        on a lookup error — maprun-merge.sh makes the same check again.
+        """
+        st = self.ts(key)
+        wt = st.get("worktree")
+        if not wt or not os.path.isdir(wt):
+            return True
+        r = subprocess.run(["git", "rev-list", "--count",
+                            f"{self.plan['integration_branch']}..HEAD"],
+                           capture_output=True, text=True, cwd=wt)
+        if r.returncode != 0:
+            return True
+        return r.stdout.strip() != "0"
+
     def reap(self):
         """Classify every DISPATCHED ticket. Returns a list of transitions."""
         moves = []
         self.state["passes"] = (self.state.get("passes") or 0) + 1
         stale_after = self.plan.get("heartbeat_stale_seconds", 1800)
+        max_attempts = self.plan.get("max_attempts", 3)
+        # A worker that keeps writing (a loop, a retry storm) is never
+        # "silent", so the idle check cannot see it: past this wall clock
+        # it is stopped and a human looks. 0 = no cap.
+        max_worker_seconds = self.plan.get("max_worker_seconds", 21600)
         for key, st in self.state["tickets"].items():
             if st["status"] != DISPATCHED:
                 continue
@@ -803,7 +1012,10 @@ class Run:
             outcome_path = self._outcome_file(key)
             outcome = None
             if outcome_path and os.path.isfile(outcome_path):
-                outcome = open(outcome_path).read().strip().split()[0].upper()
+                # An outcome file created but not yet written is "no outcome
+                # yet", never a crash of the whole reap pass.
+                words = open(outcome_path).read().split()
+                outcome = words[0].upper() if words else None
             stage = self._pipeline_stage(key)
             if stage:
                 st["stage"] = stage
@@ -815,7 +1027,17 @@ class Run:
                 moves.append((key, PARKED, "worker parked a question"))
                 continue
 
-            if outcome == "PASSED":
+            if outcome == "PASSED" and not self._branch_has_work(key):
+                # PASSED with nothing committed: the merge step would merge
+                # "nothing", mark the ticket MERGED, and its dependants would
+                # build on a branch without its code. A human looks at it.
+                st["status"] = ESCALATED
+                st["ended_epoch"] = int(time.time())
+                st["last_error"] = ("worker reported PASSED but its branch has "
+                                    "no commits ahead of the integration branch")
+                moves.append((key, ESCALATED, st["last_error"]))
+            elif outcome == "PASSED":
+                st["deaths"] = 0
                 st["status"] = PASSED
                 st["ended_epoch"] = int(time.time())
                 moves.append((key, PASSED, f"clean at stage {stage}"))
@@ -824,17 +1046,37 @@ class Run:
                 st["ended_epoch"] = int(time.time())
                 st["last_error"] = f"worker reported {outcome}"
                 moves.append((key, ESCALATED, f"worker reported {outcome}"))
+            elif (alive and max_worker_seconds and st.get("pid")
+                  and st.get("started_epoch")
+                  and time.time() - st["started_epoch"] > max_worker_seconds):
+                ran = int(time.time() - st["started_epoch"])
+                stopped = self._stop_process_tree(st.get("pid"))
+                st["status"] = ESCALATED
+                st["ended_epoch"] = int(time.time())
+                st["last_error"] = (f"ran {ran}s, past max_worker_seconds "
+                                    f"{max_worker_seconds} — {stopped}; read "
+                                    f"`tail {key}` before re-dispatching")
+                moves.append((key, ESCALATED, st["last_error"]))
             elif alive:
                 # Still working — but a heartbeat older than the stale window
                 # with a "live" pid usually means a recycled pid or a dead
                 # supervisor loop. Flag it; the master inspects with `tail`.
                 age = self._heartbeat_age(key)
+                idle = self._log_idle(key)
                 if age is not None and age > stale_after:
                     st["last_error"] = (f"heartbeat stale {age}s with live pid "
                                         f"— inspect with `tail {key}`; if the "
                                         f"worker is gone, mark TODO by hand")
                     moves.append((key, DISPATCHED,
                                   f"SUSPECT: heartbeat stale {age}s"))
+                elif idle is not None and idle > stale_after:
+                    # Alive and silent: the heartbeat cannot see a hung worker
+                    # (it only checks the pid exists), the log can.
+                    st["last_error"] = (f"no worker output for {idle}s with a "
+                                        f"live pid — likely hung; inspect with "
+                                        f"`tail {key}`, stop it with `kill {key}`")
+                    moves.append((key, DISPATCHED,
+                                  f"SUSPECT: no log output for {idle}s"))
                 continue
             else:
                 # process gone with no outcome — died. Why?
@@ -845,6 +1087,22 @@ class Run:
                     moves.append((key, QUOTA, "usage limit — resumable"))
                 else:
                     ok, why = self._git_state_ok(key, stage)
+                    # A headless worker that keeps dying costs a full run per
+                    # pass, forever. Deaths are counted apart from `attempts`
+                    # (which also counts quota resumes and re-dispatches after
+                    # a relayed answer); past the cap a human looks. Inline
+                    # tickets record no pid: a session that ended mid-ticket
+                    # is not a crash and is never capped.
+                    deaths = (st.get("deaths") or 0) + 1
+                    st["deaths"] = deaths
+                    if st.get("pid") and max_attempts and deaths >= max_attempts:
+                        st["status"] = ESCALATED
+                        st["last_error"] = (
+                            f"worker died {deaths} times with no outcome "
+                            f"({why}) — max_attempts {max_attempts} reached")
+                        st["ended_epoch"] = int(time.time())
+                        moves.append((key, ESCALATED, st["last_error"]))
+                        continue
                     st["status"] = TODO
                     if not ok:
                         # The state file claims work the worktree cannot show.
@@ -868,6 +1126,10 @@ class Run:
                     if ds["status"] in RESUMABLE:
                         ds["status"] = BLOCKED
                         ds["last_error"] = f"upstream {e} escalated"
+        else:
+            for k in self._lift_halt_if_resolved():
+                moves.append((k, TODO, "unblocked — the upstream escalation "
+                                       "is resolved"))
         self.save()
         return moves
 
@@ -895,6 +1157,8 @@ class Run:
                 extra += f" stage={st['stage']}"
             if st.get("pr_number"):
                 extra += f" PR#{st['pr_number']}"
+            if st.get("deaths"):
+                extra += f" deaths={st['deaths']}"
             if st.get("last_error"):
                 extra += f"  ({st['last_error']})"
             out.append(f"  L{depth[t['key']]} {st['status']:<10} {t['key']:<14} "
@@ -1365,10 +1629,12 @@ def harvest_plan(run, key):
 
 def harvest_record(run, key, entry_id):
     st = run.ts(key)
-    st["harvest_entry_id"] = entry_id
+    # Ask for the hours BEFORE recording the id: once the id is set,
+    # harvest_plan answers "already logged" and carries no hours.
     plan = harvest_plan(run, key)
     if "hours" in plan:
         st["hours"] = plan["hours"]
+    st["harvest_entry_id"] = entry_id
     run.save()
     return f"recorded Harvest entry {entry_id} for {key}"
 
@@ -1416,12 +1682,40 @@ def main(argv):
     if len(argv) < 3:
         print(__doc__)
         return 1
+    if sys.version_info < (3, 7):
+        die("needs Python 3.7 or newer (found %d.%d)" % sys.version_info[:2])
     map_dir, cmd, rest = argv[1], argv[2], argv[3:]
+    if cmd == "quota-log":
+        # Reads one log file, nothing else — no plan, no state, no lock.
+        if not rest:
+            die("quota-log <log-file> [byte-offset]")
+        start = int(rest[1]) if len(rest) > 1 and rest[1].isdigit() else 0
+        return 0 if log_says_quota(rest[0], start) else 1
+    # One writer at a time. Every state-changing command loads state.json,
+    # changes it and writes it back; two of them at once (a reap racing a
+    # mark from a parallel tool call) lose an update or corrupt the file. The
+    # lock is taken BEFORE the load and held until the process exits. The
+    # read-only views (status, graph, frontier, tail, watch, feed) never wait.
+    if cmd not in ("status", "graph", "frontier", "tail", "watch", "feed"):
+        _lock_dir = os.path.join(os.path.abspath(map_dir), "plan")
+        if os.path.isdir(_lock_dir):
+            import fcntl
+            # named *.tmp so the plan folder's .gitignore already covers it
+            _lock_fh = open(os.path.join(_lock_dir, "state.lock.tmp"), "w")
+            fcntl.flock(_lock_fh, fcntl.LOCK_EX)
+            main._lock_fh = _lock_fh   # keep it open (and locked) until exit
     run = Run(map_dir)
 
     if cmd == "init":
+        if run.state_error and "--force" not in rest:
+            die(f"state.json is unreadable ({run.state_error}) — restore it "
+                f"from a copy, or reseed with `init --force` (ticket statuses "
+                f"start over)")
         run.init(force="--force" in rest)
         return 0
+    if run.state_error:
+        die(f"state.json is unreadable ({run.state_error}) — restore it from "
+            f"a copy, or reseed with `init --force` (ticket statuses start over)")
     if run.state is None:
         die("no state.json — run `init` first")
 
@@ -1466,6 +1760,11 @@ def main(argv):
                 pass
             except KeyboardInterrupt:
                 return 0
+            except Exception as e:
+                # curses.error (unknown TERM, a terminal too small to draw
+                # in) → the plain refreshing frame, not a traceback.
+                if type(e).__name__ != "error":
+                    raise
         try:
             while True:
                 # rebuild per frame: the master mutates state.json between frames
@@ -1499,6 +1798,9 @@ def main(argv):
             die(f"invalid status '{status}' — one of: "
                 + ", ".join(sorted(VALID_STATES)))
         st = run.ts(key)
+        if st["status"] == ESCALATED and status != ESCALATED:
+            st["deaths"] = 0       # a human resolved it — the retry cap starts over
+            st["last_error"] = None
         st["status"] = status
         for i, a in enumerate(rest):
             nxt = rest[i + 1] if i + 1 < len(rest) else None
@@ -1527,8 +1829,17 @@ def main(argv):
         if all(s["status"] == DONE for s in run.state["tickets"].values()):
             run.state["status"] = RUN_COMPLETE
             run.state["halt_reason"] = None
+        # Marking the last ESCALATED ticket to anything else resolves the
+        # halt: its BLOCKED dependants return to TODO in the same command.
+        freed = run._lift_halt_if_resolved()
         run.save()
         print(f"{key} → {status}")
+        if freed:
+            print("unblocked: " + ", ".join(freed))
+    elif cmd == "kill":
+        if not rest:
+            die("kill <ticket>")
+        print(run.kill_worker(rest[0]))
     elif cmd == "set-pr":
         if len(rest) < 3:
             die("set-pr <ticket> <number> <url>")

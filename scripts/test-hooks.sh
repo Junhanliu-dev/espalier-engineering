@@ -31,6 +31,13 @@ for arg in "$@"; do
 done
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+
+# A bare CI container has no git identity, and the fixtures' `git pull` /
+# merge commits need one. Set only when none is configured; any `-c
+# user.name=…` a test passes still wins over these.
+if ! git config user.email >/dev/null 2>&1; then
+  export GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=user.email GIT_CONFIG_VALUE_0=suite@example.test GIT_CONFIG_KEY_1=user.name GIT_CONFIG_VALUE_1=suite
+fi
 HOOKS_SRC="$SCRIPT_DIR/../skills/espalier-init/hook-templates"
 TEMPLATES="$SCRIPT_DIR/../skills/espalier-init/templates"
 PASS=0
@@ -337,8 +344,8 @@ TMP5=$(mktemp -d -t hooks-t5l.XXXX)
 make_repo "$TMP5"
 install_hooks "$TMP5"
 make_gate "$TMP5" "echo '3 passed'"
-assert "T5l installed gate has 16 'exit 2' sites" \
-  "[ \"\$(grep -c 'exit 2' '$TMP5/espalier/hooks/pre-push-gate.sh')\" = '16' ]"
+assert "T5l installed gate has 17 'exit 2' sites" \
+  "[ \"\$(grep -c 'exit 2' '$TMP5/espalier/hooks/pre-push-gate.sh')\" = '17' ]"
 assert "T5l2 installed gate has zero 'exit 1' sites" \
   "[ \"\$(grep -c 'exit 1' '$TMP5/espalier/hooks/pre-push-gate.sh')\" = '0' ]"
 
@@ -512,6 +519,33 @@ run_wrapper_case "T8g codex argv-array push dispatches" \
 run_wrapper_case "T8h codex argv-array non-push exits 0" \
   '{"tool_input":{"command":["bash","-lc","git status && ls"]}}' 0 no
 
+# T8i–T8t (v0.32): spellings that used to skip the gate, and the ones that
+# must stay undispatched.
+run_wrapper_case "T8i 'git push; echo done' dispatches" \
+  '{"tool_input":{"command":"git push; echo done"}}' 2 yes
+run_wrapper_case "T8j 'git push&&echo ok' dispatches" \
+  '{"tool_input":{"command":"git push&&echo ok"}}' 2 yes
+run_wrapper_case "T8k '(git push)' dispatches" \
+  '{"tool_input":{"command":"(git push)"}}' 2 yes
+run_wrapper_case "T8l 'git -c k=v push' dispatches" \
+  '{"tool_input":{"command":"git -c push.default=current push"}}' 2 yes
+run_wrapper_case "T8m 'git --git-dir X push' dispatches" \
+  '{"tool_input":{"command":"git --git-dir .git push"}}' 2 yes
+run_wrapper_case "T8n '/usr/bin/git push' dispatches" \
+  '{"tool_input":{"command":"/usr/bin/git push"}}' 2 yes
+run_wrapper_case "T8o 'bash -c \"git push\"' dispatches" \
+  '{"tool_input":{"command":"bash -c \"git push\""}}' 2 yes
+run_wrapper_case "T8p 'eval \"git push\"' dispatches" \
+  '{"tool_input":{"command":"eval \"git push\""}}' 2 yes
+run_wrapper_case "T8q 'git push|tee log' dispatches" \
+  '{"tool_input":{"command":"git push|tee log"}}' 2 yes
+run_wrapper_case "T8r 'git stash push' does NOT dispatch" \
+  '{"tool_input":{"command":"git stash push"}}' 0 no
+run_wrapper_case "T8s 'git config push.default current' does NOT dispatch" \
+  '{"tool_input":{"command":"git config push.default current"}}' 0 no
+run_wrapper_case "T8t 'bash -c \"echo git pushed\"' does NOT dispatch" \
+  '{"tool_input":{"command":"bash -c \"echo git pushed\""}}' 0 no
+
 [ "$KEEP" != "yes" ] && rm -rf "$TMP"
 
 # ─── T9: post-edit-wrapper.sh payload matrix (Claude file_path + Codex apply_patch) ──
@@ -566,7 +600,7 @@ T9G_RC=$?
 assert "T9g subdir cwd still resolves + blocks (rc 2)" "[ $T9G_RC -eq 2 ]"
 # Absolute-path assertion, not string-equal to $TMP: on macOS git returns the
 # /private/var realpath while mktemp reports /var — same dir, different spelling.
-assert "T9g2 checked path is absolute repo-rooted" "grep -q 'CHECKED:/.*src/bad.ts' '$TMP/p_err.txt'"
+assert "T9g2 checked path is repo-relative, run from the root" "grep -q 'CHECKED:\./src/bad.ts' '$TMP/p_err.txt'"
 
 [ "$KEEP" != "yes" ] && rm -rf "$TMP"
 
@@ -1064,6 +1098,18 @@ assert "19e parallel zero-test-count blocks" \
 # 19j (v0.23): the count parse takes the LAST summary match — an intermediate
 # "N tests" progress line before a "0 passed" summary must still block, and a
 # real final total must win over an early progress line.
+# 19j2 (v0.32): a Rust crate prints one "N passed" per test binary and the
+# last (doc-tests) is usually "0 passed" — an earlier non-zero "N passed"
+# must count, while 19j's "5 tests / 0 passed" still blocks.
+TMPJ2=$(mktemp -d -t hooks-t19j2.XXXX)
+make_repo "$TMPJ2"
+make_gate22 "$TMPJ2" "true" "true" "printf 'running 12 tests\\ntest result: ok. 12 passed; 0 failed\\n   Doc-tests demo\\nrunning 0 tests\\ntest result: ok. 0 passed; 0 failed\\n'"
+state_file "$TMPJ2" feat 2026-08-11-cargocount 7 IN_PROGRESS
+( cd "$TMPJ2" && bash espalier/hooks/pre-push-gate.sh >/dev/null 2>"$TMPJ2/err.txt" ); RCJ2=$?
+assert "19j2 cargo: a trailing '0 passed' (doc-tests) does not hide an earlier '12 passed'" \
+  "! grep -q 'No tests found' '$TMPJ2/err.txt'"
+[ "$KEEP" != "yes" ] && rm -rf "$TMPJ2"
+
 TMPJ=$(mktemp -d -t hooks-t19j.XXXX)
 make_repo "$TMPJ"
 make_gate22 "$TMPJ" "true" "true" "printf '5 tests\\n0 passed\\n'"
@@ -1774,6 +1820,11 @@ printf 'ci-verify: on  # we want CI\ndeploy-verify: "on"\n' > "$TMP26/espalier/.
 OUT_CMT=$( cd "$TMP26" && . espalier/hooks/drift-helpers.sh && echo "$(stage_opt ci-verify)/$(stage_opt deploy-verify)" )
 printf 'ci-verify: off # on\r\ndeploy-verify: on\r\n' > "$TMP26/espalier/.espalier-config"
 OUT_CRLF=$( cd "$TMP26" && . espalier/hooks/drift-helpers.sh && echo "$(stage_opt ci-verify)/$(stage_opt deploy-verify)" )
+printf 'section-approval: on\n' > "$TMP26/espalier/.espalier-config"
+OUT_SA_ON=$( cd "$TMP26" && . espalier/hooks/drift-helpers.sh && stage_opt section-approval )
+printf 'section-approval: off\n' > "$TMP26/espalier/.espalier-config"
+OUT_SA_OFF=$( cd "$TMP26" && . espalier/hooks/drift-helpers.sh && stage_opt section-approval )
+assert "26e2 stage_opt section-approval: 'on' → on, edited to 'off' → off" "[ '$OUT_SA_ON' = on ] && [ '$OUT_SA_OFF' = off ]"
 printf 'ci-verify: true\n' > "$TMP26/espalier/.espalier-config"
 OUT_TRUE=$( cd "$TMP26/src" && . ../espalier/hooks/drift-helpers.sh && echo "$(stage_opt ci-verify)/$(stage_opt deploy-verify)" )
 assert "26e stage_opt: no config → off/off; 'on' and a padded 'YES' → on/on; a commented key, 'maybe' and 'off' → off; 'true' → on, an absent key beside it off, from any cwd; a trailing comment and quotes are not part of the value ('on  # note' and '\"on\"' → on; 'off # on' → off; CRLF tolerated)" \
@@ -1828,6 +1879,443 @@ assert "26g pre-push hook: the typecheck ran (exit 0); a typecheck failure block
    && [ $RCY4 -eq 0 ] && [ -f '$TMPY/.typed-par' ] \
    && ! grep -q '^run_typecheck()' '$TMPY/espalier/hooks/pre-push-gate.sh' && [ $RCY5 -eq 0 ] && [ $RCY6 -eq 0 ]"
 [ "$KEEP" != "yes" ] && rm -rf "$TMPY"
+
+# ─── T27: v0.32 lane triage — stage_opt triage; no promotion helper ────────
+echo "T27: v0.32 stage_opt triage, no triage_promote"
+TMP27=$(mktemp -d -t hooks-t27.XXXX)
+make_repo "$TMP27"
+install_hooks "$TMP27"
+rm -f "$TMP27/espalier/.espalier-config"
+
+# 27a the quick lane keeps ordinary change folders and escalates in place, so
+# the helpers carry no promotion function — neither the template nor an install
+FN27=$( cd "$TMP27" && . espalier/hooks/drift-helpers.sh && type triage_promote >/dev/null 2>&1 && echo defined || echo absent )
+assert "27a drift-helpers.sh defines no triage_promote (template text and a sourced install)" \
+  "! grep -q 'triage_promote' '$HOOKS_SRC/drift-helpers.sh' && [ '$FN27' = absent ]"
+
+# 27e stage_opt triage: absent → off (an install that never chose runs the full pipeline); on / off read as written
+O_ABSENT=$( cd "$TMP27" && . espalier/hooks/drift-helpers.sh && stage_opt triage )
+printf 'ci-verify: on\n' > "$TMP27/espalier/.espalier-config"
+O_NOKEY=$( cd "$TMP27" && . espalier/hooks/drift-helpers.sh && stage_opt triage )
+printf 'ci-verify: off\ntriage: on\n' > "$TMP27/espalier/.espalier-config"
+O_ON=$( cd "$TMP27" && . espalier/hooks/drift-helpers.sh && stage_opt triage )
+printf 'ci-verify: on\ntriage: off\n' > "$TMP27/espalier/.espalier-config"
+O_OFF=$( cd "$TMP27" && . espalier/hooks/drift-helpers.sh && stage_opt triage )
+printf '# triage: on\ntriage: auto\n' > "$TMP27/espalier/.espalier-config"
+O_OTHER=$( cd "$TMP27" && . espalier/hooks/drift-helpers.sh && stage_opt triage )
+assert "27e stage_opt triage: no config → off; a config without the key → off; 'triage: on' → on (another key's value does not leak); 'triage: off' → off; a commented key and an unknown word → off" \
+  "[ '$O_ABSENT' = off ] && [ '$O_NOKEY' = off ] && [ '$O_ON' = on ] && [ '$O_OFF' = off ] && [ '$O_OTHER' = off ]"
+[ "$KEEP" != "yes" ] && rm -rf "$TMP27"
+
+# ─── T28: v0.32 knowledge helpers ──────────────────────────────────────────
+echo "T28: v0.32 knowledge_external / knowledge_index / knowledge_match / knowledge_add / knowledge_candidates"
+TMP28=$(mktemp -d -t hooks-t28.XXXX)
+make_repo "$TMP28"
+install_hooks "$TMP28"
+rm -f "$TMP28/espalier/.espalier-config"; rm -rf "$TMP28/espalier/knowledge"
+k28() { ( cd "$TMP28" && . espalier/hooks/drift-helpers.sh && "$@" ); }
+
+# 28a no store, no config: nothing recalled, exit 0, external none
+E28_NONE=$(k28 knowledge_external)
+M28_EMPTY=$(echo "refund the order" | k28 knowledge_match; echo "rc=$?")
+printf 'triage: on\nknowledge-external: mcp:notes   # team wiki\n' > "$TMP28/espalier/.espalier-config"
+E28_SET=$(k28 knowledge_external)
+printf 'knowledge-external:\n' > "$TMP28/espalier/.espalier-config"
+E28_BLANK=$(k28 knowledge_external)
+assert "28a no store → knowledge_match prints nothing and exits 0; knowledge_external: no config → none, a value is read without its trailing comment, an empty value → none" \
+  "[ '$M28_EMPTY' = 'rc=0' ] && [ '$E28_NONE' = none ] && [ '$E28_SET' = 'mcp:notes' ] && [ '$E28_BLANK' = none ]"
+
+# 28b knowledge_add writes one self-describing file and NO shared index file
+A28=$(k28 knowledge_add refund-full "refund,  Full Refund ,amount paid" "A refund equal to the  amount paid is a full refund" feat/x)
+printf 'Detail line one.\nDetail line two.\n' > "$TMP28/body28.md"
+k28 knowledge_add coupon-scope "coupon, 退款" "Coupons are excluded from refunds" fix/y "$TMP28/body28.md" >/dev/null
+assert "28b knowledge_add: prints the entry path, writes keywords / source / added frontmatter and the sentence as the heading, normalises the keyword list, uses the body file when given — and stores no index file" \
+  "[ '$A28' = 'espalier/knowledge/refund-full.md' ] && grep -qx 'keywords: refund, Full Refund, amount paid' '$TMP28/espalier/knowledge/refund-full.md' \
+   && grep -qx 'source: feat/x' '$TMP28/espalier/knowledge/refund-full.md' && grep -qE '^added: [0-9]{4}-[0-9]{2}-[0-9]{2}$' '$TMP28/espalier/knowledge/refund-full.md' \
+   && grep -qx '# A refund equal to the amount paid is a full refund' '$TMP28/espalier/knowledge/refund-full.md' \
+   && grep -qx 'Detail line two.' '$TMP28/espalier/knowledge/coupon-scope.md' && [ ! -e '$TMP28/espalier/knowledge/index.md' ] \
+   && [ \"\$(ls '$TMP28/espalier/knowledge' | wc -l | tr -d ' ')\" -eq 2 ]"
+
+# 28c refusals write nothing
+R28_DUP=$(k28 knowledge_add refund-full "x" "y" >/dev/null 2>&1; echo $?)
+R28_SLUG=$(k28 knowledge_add "Bad Slug" "x" "y" >/dev/null 2>&1; echo $?)
+R28_PATH=$(k28 knowledge_add "../evil" "x" "y" >/dev/null 2>&1; echo $?)
+R28_NOKW=$(k28 knowledge_add no-kw " , " "y" >/dev/null 2>&1; echo $?)
+R28_NOSENT=$(k28 knowledge_add no-sent "x" "  " >/dev/null 2>&1; echo $?)
+R28_NOBODY=$(k28 knowledge_add no-body "x" "y" feat/x "$TMP28/missing.md" >/dev/null 2>&1; echo $?)
+assert "28c knowledge_add refuses (exit 1, nothing written): an existing slug, a non-kebab slug, a path-traversing slug, no keyword, an empty sentence, a missing body file" \
+  "[ '$R28_DUP' = 1 ] && [ '$R28_SLUG' = 1 ] && [ '$R28_PATH' = 1 ] && [ '$R28_NOKW' = 1 ] && [ '$R28_NOSENT' = 1 ] && [ '$R28_NOBODY' = 1 ] \
+   && [ \"\$(ls '$TMP28/espalier/knowledge' | wc -l | tr -d ' ')\" -eq 2 ] && [ ! -e '$TMP28/espalier/evil.md' ] && [ ! -e '$TMP28/evil.md' ]"
+
+# 28d the index is computed: sorted, README and non-entries skipped
+printf '# Knowledge\n\nwith `keywords:` in prose only\n' > "$TMP28/espalier/knowledge/README.md"
+printf '# A stray note with no frontmatter\n' > "$TMP28/espalier/knowledge/stray.md"
+I28=$(k28 knowledge_index)
+assert "28d knowledge_index: one line per entry in file order, built from each file's keywords and heading; README.md and a file without a keywords line are not entries" \
+  "[ \"\$(echo \"\$I28\" | wc -l | tr -d ' ')\" -eq 2 ] \
+   && [ \"\$(echo \"\$I28\" | sed -n 1p)\" = '- [coupon, 退款] Coupons are excluded from refunds → coupon-scope.md' ] \
+   && [ \"\$(echo \"\$I28\" | sed -n 2p)\" = '- [refund, Full Refund, amount paid] A refund equal to the amount paid is a full refund → refund-full.md' ]"
+
+# 28e matching: whole word/phrase, case and punctuation blind, no substring hits for ASCII, substring for non-ASCII
+M28_WORD=$(echo "Handle the REFUND, please" | k28 knowledge_match)
+M28_PHRASE=$(echo "show a Full-refund badge" | k28 knowledge_match | wc -l | tr -d ' ')
+M28_SUB=$(echo "add a fund transfer and refunds page" | k28 knowledge_match)
+M28_CJK=$(echo "处理退款流程" | k28 knowledge_match)
+M28_BOTH=$(echo "coupon on a refund" | k28 knowledge_match | wc -l | tr -d ' ')
+printf 'Change the amount paid display\n' > "$TMP28/req28.md"
+M28_FILE=$(k28 knowledge_match "$TMP28/req28.md")
+M28_NOFILE=$(k28 knowledge_match "$TMP28/nope.md"; echo "rc=$?")
+assert "28e knowledge_match: a keyword hits as a whole word whatever the case or punctuation, a phrase across a hyphen, each entry once; 'fund' and 'refunds' do not hit 'refund'; a non-ASCII keyword hits inside unspaced text; a FILE argument is read; a missing file is empty, exit 0" \
+  "echo \"\$M28_WORD\" | grep -qF '→ refund-full.md' && [ \"\$(echo \"\$M28_WORD\" | wc -l | tr -d ' ')\" -eq 1 ] && [ '$M28_PHRASE' -eq 1 ] && [ -z '$M28_SUB' ] \
+   && echo \"\$M28_CJK\" | grep -qF '→ coupon-scope.md' && [ '$M28_BOTH' -eq 2 ] && echo \"\$M28_FILE\" | grep -qF '→ refund-full.md' && [ '$M28_NOFILE' = 'rc=0' ]"
+
+# 28f candidates: copied from the run's records, de-duplicated, `none` lines dropped
+C28="$TMP28/espalier/changes/feat/k"
+mkdir -p "$C28/coding-log"
+printf '# Report\n### Pitfalls\n- src/a.ts:3 — the cache is per-request\n- none\n\n### Deviations\n- "crit one" → built: other; because: reason\n\n### Class Sweep\n- swept\n' > "$C28/coding-report.md"
+printf '### Pitfalls\n- src/a.ts:3 — the cache is per-request\n- src/b.ts:9 — ids are strings here\n### Class Sweep\n- not a pitfall\n' > "$C28/coding-log/01-round.md"
+printf '| Stage | Status | Time | Note |\n| 3 | BLOCKED 1 | t | criterion two contradicts the code |\n| 4 | ROUND 1 FAIL | t | [P0 x] |\n| 4 | ROUND 2 PASS | t | ok |\n' > "$C28/pipeline-state.md"
+O28=$(k28 knowledge_candidates espalier/changes/feat/k)
+mkdir -p "$TMP28/espalier/changes/feat/quiet"; printf '### Pitfalls\n- none\n' > "$TMP28/espalier/changes/feat/quiet/coding-report.md"
+O28_Q=$(k28 knowledge_candidates espalier/changes/feat/quiet)
+O28_MISS=$(k28 knowledge_candidates espalier/changes/feat/absent >/dev/null 2>&1; echo $?)
+assert "28f knowledge_candidates: log.md carries each pitfall once (current report + coding-log, '- none' dropped, other sections not read), the deviation, the BLOCKED row and the failed round — not the passing one; prints the path and the count; a quiet run counts 0 with four 'none' lines; a missing folder exits 1" \
+  "echo \"\$O28\" | grep -qx 'knowledge candidates: 5' && echo \"\$O28\" | grep -qF 'espalier/changes/feat/k/log.md' \
+   && [ \"\$(grep -c 'the cache is per-request' '$C28/log.md')\" -eq 1 ] && grep -qF 'ids are strings here' '$C28/log.md' && ! grep -q 'not a pitfall' '$C28/log.md' \
+   && grep -qF 'crit one' '$C28/log.md' && grep -qF 'BLOCKED 1' '$C28/log.md' && grep -qF 'ROUND 1 FAIL' '$C28/log.md' && ! grep -q 'ROUND 2 PASS' '$C28/log.md' \
+   && echo \"\$O28_Q\" | grep -qx 'knowledge candidates: 0' && [ \"\$(grep -cx 'none' '$TMP28/espalier/changes/feat/quiet/log.md')\" -eq 4 ] && [ '$O28_MISS' = 1 ]"
+
+# 28g the espalier PR carries the store: project's default paths include espalier/knowledge
+P28="$TMP28/pr"
+( mkdir -p "$P28" && cd "$P28" && git init -q --bare remote.git && git init -q -b main repo && cd repo && git remote add origin ../remote.git \
+  && mkdir -p espalier/hooks src && cp "$HOOKS_SRC/espalier-pr.sh" "$HOOKS_SRC/drift-helpers.sh" espalier/hooks/ && chmod +x espalier/hooks/espalier-pr.sh \
+  && printf 'canonical-branch: main\n' > espalier/.espalier-config && echo base > src/a.py \
+  && git add -A && git -c user.name=t -c user.email=t@t commit -qm base && git push -q origin main \
+  && git checkout -qb feat/k && echo c >> src/a.py && git -c user.name=t -c user.email=t@t commit -qam 'feat: k' \
+  && mkdir -p espalier/changes/feat/k && printf -- '- Base-Ref: %s\n' "$(git rev-parse main)" > espalier/changes/feat/k/pipeline-state.md \
+  && . espalier/hooks/drift-helpers.sh && knowledge_add ids-are-strings "order id, ids" "Order ids are strings" feat/k >/dev/null \
+  && GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t espalier/hooks/espalier-pr.sh feat k project >/dev/null 2>&1 ) ; P28_RC=$?
+P28_FILES=$( cd "$P28/repo" 2>/dev/null && git diff --name-only main feat/k-espalier 2>/dev/null | sort | tr '\n' ' ' )
+assert "28g espalier-pr.sh project (no paths): the espalier branch carries the change's records AND the new knowledge entry, never code" \
+  "[ $P28_RC -eq 0 ] && [ '$P28_FILES' = 'espalier/changes/feat/k/pipeline-state.md espalier/knowledge/ids-are-strings.md ' ]"
+[ "$KEEP" != "yes" ] && rm -rf "$TMP28"
+
+# ─── T29: v0.32 procedure fixes found by live runs ─────────────────────────
+echo "T29: v0.32 stage_row, change_branch, re-runnable close, sweep retire, brief labels, node test count"
+TMP29=$(mktemp -d -t hooks-t29.XXXX)
+( cd "$TMP29" && git init -q --bare remote.git && git init -q -b main repo && cd repo && git remote add origin ../remote.git \
+  && git config user.name t && git config user.email t@t \
+  && mkdir -p espalier/hooks espalier/wiki src && cp "$HOOKS_SRC"/drift-helpers.sh "$HOOKS_SRC"/espalier-pr.sh espalier/hooks/ && chmod +x espalier/hooks/espalier-pr.sh \
+  && printf 'canonical-branch: main\n' > espalier/.espalier-config && printf '# Arch\n- a\n' > espalier/wiki/architecture.md \
+  && echo base > src/a.py && git add -A && git commit -qm base && git push -q origin main ) >/dev/null 2>&1
+R29="$TMP29/repo"
+r29() { ( cd "$R29" && . espalier/hooks/drift-helpers.sh && "$@" ); }
+
+# 29a change_branch: creates from the canonical branch, keeps any other, refuses an existing one
+B29_NEW=$(r29 change_branch feat x)
+B29_AGAIN=$(r29 change_branch feat x)
+( cd "$R29" && git checkout -q -b side ) ; B29_SIDE=$(r29 change_branch feat y) ; B29_SIDE_HEAD=$( cd "$R29" && git rev-parse --abbrev-ref HEAD )
+( cd "$R29" && git checkout -q main )
+B29_EXIST_RC=$(r29 change_branch feat x >/dev/null 2>&1; echo $?) ; B29_EXIST_HEAD=$( cd "$R29" && git rev-parse --abbrev-ref HEAD )
+( cd "$R29" && git checkout -q feat/x )
+assert "29a change_branch: on the canonical branch creates and switches to TYPE/SLUG; already on it → kept; on another branch → stays there; TYPE/SLUG already existing → exit 1 and the checkout does not move" \
+  "[ '$B29_NEW' = 'branch: feat/x (created)' ] && [ '$B29_AGAIN' = 'branch: feat/x (kept)' ] && [ '$B29_SIDE' = 'branch: side (kept)' ] && [ '$B29_SIDE_HEAD' = side ] \
+   && [ '$B29_EXIST_RC' = 1 ] && [ '$B29_EXIST_HEAD' = main ]"
+
+# 29b stage_row: rows stay inside Stage History once later sections exist
+C29="$R29/espalier/changes/feat/x"
+( cd "$R29" && echo c >> src/a.py && git commit -qam 'feat: x' && mkdir -p espalier/changes/feat/x \
+  && printf '# Pipeline State: x\n\n## Status\n- Status: IN_PROGRESS\n- Base-Ref: %s\n\n## Stage History\n| Stage | Status | Timestamp | Notes |\n|-------|--------|-----------|-------|\n' "$(git rev-parse main)" > espalier/changes/feat/x/pipeline-state.md )
+r29 stage_row feat x 3 PASSED "coded" >/dev/null
+r29 record_commits feat x >/dev/null
+printf '\n## Pull Requests\n| Role | Branch | PR | URL |\n|------|--------|----|----|\n| code | feat/x | #1 | u |\n' >> "$C29/pipeline-state.md"
+ROW29=$(r29 stage_row feat x 7 PASSED "pushed
+on two lines")
+r29 stage_row feat x 10 PASSED "done" >/dev/null
+SEC29=$(awk '/^## Stage History/{on=1;next} /^## /{on=0} on' "$C29/pipeline-state.md")
+COM29=$(awk '/^## Commits/{on=1;next} /^## /{on=0} on' "$C29/pipeline-state.md")
+NOSTATE29=$(r29 stage_row feat absent 1 PASSED x >/dev/null 2>&1; echo $?)
+assert "29b stage_row: rows land in Stage History in call order even after ## Commits and ## Pull Requests were appended; the Commits table holds only its sha row; a multi-line note is one row; the row is printed; no state file → exit 1" \
+  "[ \"\$(echo \"\$SEC29\" | grep -cE '^\| (3|7|10) \| PASSED \|')\" -eq 3 ] && [ \"\$(echo \"\$SEC29\" | grep -E '^\| [0-9]+ \| PASSED' | awk -F'|' '{print \$2}' | tr -d ' ' | tr '\n' ' ')\" = '3 7 10 ' ] \
+   && [ \"\$(echo \"\$COM29\" | grep -c '^| 7 | ')\" -eq 1 ] && ! echo \"\$COM29\" | grep -q PASSED \
+   && echo \"\$ROW29\" | grep -qE '^\| 7 \| PASSED \| [0-9T:Z-]+ \| pushed on two lines \|$' && [ \"\$(echo \"\$ROW29\" | wc -l | tr -d ' ')\" -eq 1 ] && [ '$NOSTATE29' = 1 ] \
+   && grep -q '^| code | feat/x | #1 | u |$' '$C29/pipeline-state.md'"
+
+# 29c close: retires the sweep's doc patch too; a second close deletes nothing; a later record is added
+( cd "$R29" && echo rec > espalier/changes/feat/x/requirements.md && printf '# Arch\n- a\n- b\n' > espalier/wiki/architecture.md \
+  && espalier/hooks/espalier-pr.sh feat x project && espalier/hooks/espalier-pr.sh feat x project m espalier/wiki && espalier/hooks/espalier-pr.sh feat x close ) >/dev/null 2>&1; CL29_RC=$?
+ST29=$( cd "$R29" && git status --short )
+( cd "$R29" && espalier/hooks/espalier-pr.sh feat x close ) > "$TMP29/close2.out" 2>&1; CL29B_RC=$?
+TREE29=$( cd "$R29" && git ls-tree -r --name-only feat/x-espalier -- espalier/changes espalier/wiki | sort | tr '\n' ' ' )
+( cd "$R29" && mkdir -p espalier/changes/feat/x && echo late > espalier/changes/feat/x/late.md && espalier/hooks/espalier-pr.sh feat x close ) >/dev/null 2>&1
+TREE29B=$( cd "$R29" && git ls-tree -r --name-only feat/x-espalier -- espalier/changes | sort | tr '\n' ' ' )
+assert "29c close: the checkout ends clean — the swept wiki patch is restored to its committed content as well as the records retired; a second close exits 0, deletes nothing from the espalier branch and reports nothing kept; a record written later is added beside the earlier ones" \
+  "[ $CL29_RC -eq 0 ] && [ -z '$ST29' ] && [ $CL29B_RC -eq 0 ] && ! grep -q 'kept (differs' '$TMP29/close2.out' \
+   && [ '$TREE29' = 'espalier/changes/feat/x/pipeline-state.md espalier/changes/feat/x/requirements.md espalier/wiki/architecture.md ' ] \
+   && [ '$TREE29B' = 'espalier/changes/feat/x/late.md espalier/changes/feat/x/pipeline-state.md espalier/changes/feat/x/requirements.md ' ] \
+   && ( cd '$R29' && git show feat/x-espalier:espalier/wiki/architecture.md | grep -qx -- '- b' )"
+
+# 29d delivery brief: "ratified" only when a human answered the gate; a multi-line Notes block is copied
+D29="$R29/espalier/changes/feat/b"; mkdir -p "$D29"
+printf '# R\n\n## Requirement Summary\nx\n\n## Open Questions\n- default A (default — revisit)\n' > "$D29/requirements.md"
+printf '# Report\n- Files modified: src/a.py\n- Notes:\n  - skipped the export button\n  - left the old flag in place\n- Commits: none\n\n### Deviations\n- none\n' > "$D29/coding-report.md"
+printf '## Stage History\n| 2 | PASSED | t | Requirements approved by user |\n' > "$D29/pipeline-state.md"
+r29 delivery_brief feat b >/dev/null; H29_HUMAN=$(grep -c '^## Decisions ratified by the human (Open Questions)$' "$D29/delivery-brief.md")
+N29=$(awk '/^## Deliberately not built/{on=1;next} /^## /{on=0} on' "$D29/delivery-brief.md")
+printf '## Stage History\n| 2 | PASSED | t | requirements auto-approved (non-interactive) |\n' > "$D29/pipeline-state.md"
+r29 delivery_brief feat b >/dev/null; H29_AUTO=$(grep -c '^## Defaults NOT ratified by a human' "$D29/delivery-brief.md"); H29_AUTO_OLD=$(grep -c '^## Decisions ratified by the human' "$D29/delivery-brief.md")
+printf -- '- Mode: quick\n## Stage History\n| 2 | SKIPPED | t | quick |\n' > "$D29/pipeline-state.md"
+r29 delivery_brief feat b >/dev/null; H29_QUICK=$(grep -c '^## Defaults NOT ratified by a human' "$D29/delivery-brief.md")
+printf '# Report\n- Notes: one line only\n- Commits: none\n' > "$D29/coding-report.md"
+r29 delivery_brief feat b >/dev/null; N29_ONE=$(awk '/^## Deliberately not built/{on=1;next} /^## /{on=0} on' "$D29/delivery-brief.md" | grep -v '^$')
+assert "29d delivery_brief: the Open Questions heading says 'ratified by the human' only when the gate was answered — an auto-approved run and a quick run read 'NOT ratified'; a Notes bullet with sub-bullets is copied whole and stops at the next bullet; a one-line Notes still works" \
+  "[ '$H29_HUMAN' -eq 1 ] && [ '$H29_AUTO' -eq 1 ] && [ '$H29_AUTO_OLD' -eq 0 ] && [ '$H29_QUICK' -eq 1 ] \
+   && echo \"\$N29\" | grep -qF 'skipped the export button' && echo \"\$N29\" | grep -qF 'left the old flag in place' && ! echo \"\$N29\" | grep -q 'Commits' \
+   && [ '$N29_ONE' = 'one line only' ]"
+
+# 29e the count rule reads node --test / TAP output, in the helper and in the gate template
+P29='(^|[^[:alnum:]_])tests [0-9]+[[:space:]]*$'
+CN29=$(printf 'ok 1 - a\n\xe2\x84\xb9 tests 14\n\xe2\x84\xb9 pass 14\n' | grep -oE "$P29" | grep -oE '[0-9]+' | tail -1)
+CT29=$(printf '1..7\n# tests 7\n# pass 7\n' | grep -oE "$P29" | grep -oE '[0-9]+' | tail -1)
+CX29=$(printf 'ran subtests 9\nmytests 3\n' | grep -oE "$P29" | grep -oE '[0-9]+' | tail -1)
+assert "29e test count: 'ℹ tests 14' (node --test) and '# tests 7' (TAP) are counted, 'subtests 9' is not; drift-helpers.sh carries the rule once and pre-push-gate.sh twice, each after the first-form match" \
+  "[ '$CN29' = 14 ] && [ '$CT29' = 7 ] && [ -z '$CX29' ] \
+   && [ \"\$(grep -cF \"\$P29\" '$HOOKS_SRC/drift-helpers.sh')\" -eq 1 ] && [ \"\$(grep -cF \"\$P29\" '$HOOKS_SRC/pre-push-gate.sh')\" -eq 2 ]"
+[ "$KEEP" != "yes" ] && rm -rf "$TMP29"
+
+# ─── T30: v0.32 whole-repo review fixes ───────────────────────────────────
+echo "T30: v0.32 report_combine, deviations across tasks, regression cache, spec-correction heading, status after close"
+TMP30=$(mktemp -d -t hooks-t30.XXXX)
+make_repo "$TMP30"; install_hooks "$TMP30"
+r30() { ( cd "$TMP30" && . espalier/hooks/drift-helpers.sh && "$@" ); }
+D30="$TMP30/espalier/changes/feat/2026-12-10-t30"; mkdir -p "$D30/coding-log"
+printf '## Coding Report\n- Test files: a.test.js\n\n### Deviations\n- plan: X -> built: Y, per AC 2\n' > "$D30/coding-log/01-task-T1.md"
+printf '## Coding Report\n- Test files: b.test.js\n\n### Deviations\n- none\n' > "$D30/coding-log/02-task-T2.md"
+printf '## Coding Report\n- Test files: old.test.js\n' > "$D30/coding-log/03-handoff-1.md"
+printf '## Coding Report\n- Test files: c.test.js\n\n### Deviations\n- used helper Z\n- plan: X -> built: Y, per AC 2\n\n### Pitfalls\n- none\n' > "$D30/coding-report.md"
+C30A=$(r30 report_combine "$D30"); C30B=$(r30 report_combine "$D30")
+DV30=$(r30 deviations_list "$D30")
+assert "30a report_combine: every archived task report then the last one, in order, once; a handoff archive is not a task report; a second call is a no-op; the archives stay" \
+  "echo \"\$C30A\" | grep -q 'combined 3 task reports' && [ -z \"\$C30B\" ] \
+   && [ \"\$(grep -c '^- Test files:' '$D30/coding-report.md')\" -eq 3 ] && ! grep -q 'old.test.js' '$D30/coding-report.md' \
+   && [ \"\$(grep -n 'a.test.js' '$D30/coding-report.md' | cut -d: -f1)\" -lt \"\$(grep -n 'c.test.js' '$D30/coding-report.md' | cut -d: -f1)\" ] \
+   && [ -f '$D30/coding-log/01-task-T1.md' ] && [ -f '$D30/coding-log/02-task-T2.md' ]"
+assert "30b deviations_list: every task's Deviations block is read, a repeat is printed once, and '- none' is dropped when a real entry exists" \
+  "[ \"\$(printf '%s\\n' \"\$DV30\" | grep -c .)\" -eq 2 ] && printf '%s\\n' \"\$DV30\" | grep -q 'plan: X' && printf '%s\\n' \"\$DV30\" | grep -q 'helper Z' && ! printf '%s\\n' \"\$DV30\" | grep -qi 'none'"
+E30="$TMP30/espalier/changes/feat/2026-12-10-t30e"; mkdir -p "$E30"
+printf '## Coding Report\n\n### Deviations\n- none\n' > "$E30/coding-report.md"
+assert "30c deviations_list keeps a lone '- none'; report_combine is a no-op with no archived task report" \
+  "[ \"\$(r30 deviations_list '$E30')\" = '- none' ] && [ -z \"\$(r30 report_combine '$E30')\" ] && ! grep -q 'combined' '$E30/coding-report.md'"
+
+# 30d regression_verify replays only `true`: a false verdict is re-run once the source is fixed with the test untouched
+mkdir -p "$TMP30/src" "$TMP30/t" "$TMP30/espalier/changes/fix/2026-12-10-r"
+F30="$TMP30/espalier/changes/fix/2026-12-10-r"
+printf 'grep -q FIXED src/b.txt\n' > "$TMP30/t/reg.sh"; echo broken > "$TMP30/src/b.txt"
+( cd "$TMP30" && git add -A && git -c user.email=t@t -c user.name=t commit -qm prefix )
+printf -- '- Current Stage: 3\nBase-Ref: %s\n' "$(cd "$TMP30" && git rev-parse HEAD)" > "$F30/pipeline-state.md"
+printf '## Coding Report\n- Test files: t/reg.sh\n' > "$F30/coding-report.md"
+RF1=$(r30 regression_verify "$F30" "bash t/reg.sh" t/reg.sh)
+echo FIXED > "$TMP30/src/b.txt"
+RF2=$(r30 regression_verify "$F30" "bash t/reg.sh" t/reg.sh)
+assert "30d regression_verify: 'false' on the unfixed tree is not cached — after the source is fixed (test file unchanged) the check runs again and reads true" \
+  "echo \"\$RF1\" | grep -q '^- REGRESSION_VERIFIED: false' && echo \"\$RF2\" | grep -q '^- REGRESSION_VERIFIED: true (test fails on pre-fix' && ! echo \"\$RF2\" | grep -q cached"
+
+# 30e a compile error at Base-Ref is a harness error, never a captured bug
+printf 'pkg/x_test.go:9:7: undefined: NewThing\nFAIL\tdemo [build failed]\n' > "$TMP30/go.out"
+printf 'src/a.test.ts(3,10): error TS2305: Module has no exported member\n' > "$TMP30/ts.out"
+printf 'AssertionError: expected 1 to equal 2\n' > "$TMP30/as.out"
+assert "30e _reg_harness_error: a Go build failure and a TypeScript compile error classify as harness errors; an assertion failure does not" \
+  "r30 _reg_harness_error '$TMP30/go.out' && r30 _reg_harness_error '$TMP30/ts.out' && ! r30 _reg_harness_error '$TMP30/as.out'"
+
+# 30f the fix lane's `## Spec correction` section is part of the contract set
+mkdir -p "$TMP30/espalier/changes/fix/2026-12-10-s"
+printf '# Bug: x\n\n## Symptom\ny\n\n## Spec correction\nnone\n\n## My Notes\nz\n' > "$TMP30/espalier/changes/fix/2026-12-10-s/requirements.md"
+SH30=$(r30 req_shape_check "$TMP30/espalier/changes/fix/2026-12-10-s")
+assert "30f req_shape_check: 'Spec correction' is a contract heading; an unknown heading is still reported" \
+  "! echo \"\$SH30\" | grep -q 'Spec correction' && echo \"\$SH30\" | grep -q 'My Notes'"
+
+# 30g the gate's zero-count correction reads only 'N passed' lines, in all three copies
+assert "30g zero-count correction: drift-helpers.sh carries it once and pre-push-gate.sh twice, each reading 'N passed' only" \
+  "[ \"\$(grep -cF 'cargo: the LAST test binary' '$HOOKS_SRC/drift-helpers.sh')\" -eq 1 ] && [ \"\$(grep -cF 'cargo: the LAST test binary' '$HOOKS_SRC/pre-push-gate.sh')\" -eq 2 ] \
+   && [ \"\$(grep -F 'cargo: the LAST test binary' '$HOOKS_SRC/pre-push-gate.sh' | grep -cF \"grep -oE '[0-9]+ passed'\")\" -eq 2 ]"
+
+# 30h `status` after `close`: the local state file is retired, the records branch still answers
+P30=$(mktemp -d -t hooks-t30h.XXXX)
+( cd "$P30" && git init -q -b main . && mkdir -p espalier/hooks \
+  && cp "$HOOKS_SRC/espalier-pr.sh" "$HOOKS_SRC/drift-helpers.sh" espalier/hooks/ \
+  && echo x > a.txt && git add a.txt && git -c user.email=t@t -c user.name=t commit -qm init \
+  && git checkout -q -b feat/2026-12-10-s-espalier && mkdir -p espalier/changes/feat/2026-12-10-s \
+  && printf '# State\n\n## Pull Requests\n| Kind | # | Branch | URL |\n|---|---|---|---|\n| code | 12 | feat/2026-12-10-s | https://example.test/12 |\n\n## Other\n' > espalier/changes/feat/2026-12-10-s/pipeline-state.md \
+  && git add espalier/changes && git -c user.email=t@t -c user.name=t commit -qm records \
+  && git checkout -q -b feat/2026-12-10-s main ) >/dev/null 2>&1
+ST30=$( cd "$P30" && bash espalier/hooks/espalier-pr.sh feat 2026-12-10-s status 2>&1 )
+SN30=$( cd "$P30" && bash espalier/hooks/espalier-pr.sh feat 2026-12-10-none status 2>&1 )
+assert "30h espalier-pr.sh status: with the local state file retired the PR rows are read from the records branch; a change with no records says so" \
+  "echo \"\$ST30\" | grep -q 'example.test/12' && echo \"\$SN30\" | grep -q 'no PRs recorded'"
+[ "$KEEP" != "yes" ] && rm -rf "$P30"
+[ "$KEEP" != "yes" ] && rm -rf "$TMP30"
+
+# ─── T31: v0.32 review fixes (helpers, gate, guard, engine, PR script) ─────
+echo "T31: v0.32 review fixes — zsh parity, row placement, simple stage_row, drift_index, sidecar lock, gate, map guard, quota log, hookless projection"
+TMP31=$(mktemp -d -t hooks-t31.XXXX)
+make_repo "$TMP31"; install_hooks "$TMP31"
+for f31 in espalier-pr.sh post-edit-wrapper.sh parse-drift-blocks.py map-guard.sh maprun.py check-layer-boundaries-typescript.sh; do cp "$HOOKS_SRC/$f31" "$TMP31/espalier/hooks/"; done
+cp "$TMP31/espalier/hooks/check-layer-boundaries-typescript.sh" "$TMP31/espalier/hooks/check-layer-boundaries.sh"
+chmod +x "$TMP31/espalier/hooks/"*.sh
+r31() { ( cd "$TMP31" && . espalier/hooks/drift-helpers.sh && "$@" ); }
+
+# 31a-b: the libraries behave the same sourced under zsh (the Bash tool's shell on macOS)
+if command -v zsh >/dev/null 2>&1; then
+  Z31_PROG='. espalier/hooks/lookup-helpers.sh; _push_entry feat/a s1 primary exact; _push_entry feat/b s2 call_path exact; _push_entry feat/a s3 call_path exact; _dedupe_entries_preserve_primary; echo "n=${#ENTRIES_SLUG[@]}"'
+  Z31A=$( cd "$TMP31" && zsh -c "$Z31_PROG" 2>&1 ); B31A=$( cd "$TMP31" && bash -c "$Z31_PROG" 2>&1 )
+  assert "31a lookup-helpers under zsh: dedupe keeps 2 entries, as under bash" "[ '$Z31A' = 'n=2' ] && [ '$B31A' = 'n=2' ]"
+  mkdir -p "$TMP31/espalier/conventions" "$TMP31/espalier/.simple/z"
+  Z31B=$( cd "$TMP31" && zsh -c '. espalier/hooks/drift-helpers.sh; _conv_rows; simple_brief espalier/.simple/z >/dev/null; echo "opts=$(setopt | grep -ciE "ksharrays|shwordsplit")"' 2>"$TMP31/z.err" )
+  assert "31b drift-helpers under zsh: an unmatched glob is not an error, and the caller's shell options are untouched" \
+    "echo \"\$Z31B\" | grep -q 'opts=0' && ! grep -q 'no matches found' '$TMP31/z.err'"
+else
+  echo "  SKIP 31a-b (no zsh on this machine)"
+fi
+
+# 31c: open_question_append writes backslashes verbatim
+Q31="$TMP31/espalier/changes/feat/2026-12-10-q"; mkdir -p "$Q31"
+printf '# R\n\n## Open Questions\n- none\n\n## Notes\nx\n' > "$Q31/requirements.md"
+r31 open_question_append "$Q31" 'match \d+ in C:\new\table' >/dev/null 2>&1
+assert "31c open_question_append keeps backslashes (\\d, \\n, \\t are not interpreted) and adds one line" \
+  "[ \"\$(grep -cF -- '- match \\d+ in C:\\new\\table' '$Q31/requirements.md')\" -eq 1 ] && [ \"\$(wc -l < '$Q31/requirements.md' | tr -d ' ')\" -eq 8 ]"
+
+# 31d: record_commits on a Stage 7 re-entry puts the new row under ## Commits, not at the end of the file
+C31="$TMP31/espalier/changes/feat/2026-12-10-c"; mkdir -p "$C31"
+B31=$(cd "$TMP31" && git rev-parse HEAD)
+printf '# Pipeline State: c\n\n## Status\n- Status: IN_PROGRESS\n- Current Stage: 7\n- Base-Ref: %s\n\n## Stage History\n| Stage | Status | Timestamp | Notes |\n|---|---|---|---|\n\n## Commits\n| Stage | SHA | Files |\n|---|---|---|\n' "$B31" > "$C31/pipeline-state.md"
+( cd "$TMP31" && echo one > c1.txt && git add c1.txt && git -c user.email=t@t -c user.name=t commit -qm "feat: one" )
+r31 record_commits feat 2026-12-10-c >/dev/null 2>&1
+printf '\n## Pull Requests\n| Kind | URL |\n|---|---|\n| code | https://example.test/1 |\n' >> "$C31/pipeline-state.md"
+( cd "$TMP31" && echo two > c2.txt && git add c2.txt && git -c user.email=t@t -c user.name=t commit -qm "feat: two" )
+r31 record_commits feat 2026-12-10-c >/dev/null 2>&1; r31 record_commits feat 2026-12-10-c >/dev/null 2>&1
+S31=$(cd "$TMP31" && git rev-parse HEAD)
+assert "31d record_commits: the second commit's row sits above '## Pull Requests', both rows are recorded once, the PR table is intact" \
+  "[ \"\$(grep -n \"| 7 | $S31 |\" '$C31/pipeline-state.md' | cut -d: -f1)\" -lt \"\$(grep -n '^## Pull Requests' '$C31/pipeline-state.md' | cut -d: -f1)\" ] \
+   && [ \"\$(grep -c '^| 7 | ' '$C31/pipeline-state.md')\" -eq 2 ] && [ \"\$(tail -1 '$C31/pipeline-state.md')\" = '| code | https://example.test/1 |' ]"
+
+# 31e: stage_row finds a --simple run's state file; an in-flight change of the same slug still wins
+mkdir -p "$TMP31/espalier/.simple/2026-12-10-s"
+printf '# Pipeline State: s\n\n## Status\n- Status: IN_PROGRESS\n- Mode: simple\n\n## Stage History\n| Stage | Status | Timestamp | Notes |\n|---|---|---|---|\n' > "$TMP31/espalier/.simple/2026-12-10-s/pipeline-state.md"
+r31 stage_row feat 2026-12-10-s 3 PASSED "simple row" >/dev/null 2>&1; SR31_RC=$?
+mkdir -p "$TMP31/espalier/changes/feat/2026-12-10-s"
+printf '# Pipeline State: s\n\n## Status\n- Status: IN_PROGRESS\n\n## Stage History\n| Stage | Status | Timestamp | Notes |\n|---|---|---|---|\n' > "$TMP31/espalier/changes/feat/2026-12-10-s/pipeline-state.md"
+r31 stage_row feat 2026-12-10-s 4 PASSED "change row" >/dev/null 2>&1
+r31 stage_row feat 2026-12-10-nosuch 3 PASSED x >/dev/null 2>&1; SR31_NONE=$?
+assert "31e stage_row: a simple run's row lands in espalier/.simple/<slug>/; with an in-flight change of that slug the row goes to the change; an unknown slug fails" \
+  "[ $SR31_RC -eq 0 ] && grep -q '| 3 | PASSED | .* | simple row |' '$TMP31/espalier/.simple/2026-12-10-s/pipeline-state.md' \
+   && grep -q 'change row' '$TMP31/espalier/changes/feat/2026-12-10-s/pipeline-state.md' && ! grep -q 'change row' '$TMP31/espalier/.simple/2026-12-10-s/pipeline-state.md' && [ $SR31_NONE -ne 0 ]"
+
+# 31f: drift_index marks only a rule file that exists, says so when it does not, and is idempotent
+D31="$TMP31/espalier/changes/feat/2026-12-10-d"; mkdir -p "$D31" "$TMP31/espalier/rules"
+echo "# rules" > "$TMP31/espalier/rules/coding-standards.md"
+printf '# Pipeline State: d\n\n## Status\n- Status: IN_PROGRESS\n\n## Stage History\n| Stage | Status | Timestamp | Notes |\n|---|---|---|---|\n| 4 | PASSED | t | ok |\n\n## Commits\n' > "$D31/pipeline-state.md"
+printf '# Review Record\n\n## Convention Drift\n- Rule file: `espalier/rules/coding-standards.md`\n- Observation: a\n\n## Convention Drift\n- Rule file: espalier/rules/nope.md\n- Observation: b\n' > "$D31/review-record.md"
+DI31A=$(r31 drift_index feat 2026-12-10-d 2>&1); DI31B=$(r31 drift_index feat 2026-12-10-d 2>&1)
+r31 stage_row feat 2026-12-10-d 5 PASSED "after drift" >/dev/null 2>&1
+assert "31f drift_index: a backticked existing rule file is marked stale, a missing one is reported unresolved and not marked, a second run adds nothing, later Stage History rows stay contiguous" \
+  "echo \"\$DI31A\" | grep -q '^convention_drift: espalier/rules/coding-standards.md' && echo \"\$DI31A\" | grep -q '^convention_drift_unresolved: espalier/rules/nope.md' \
+   && [ -z \"\$DI31B\" ] && [ \"\$(grep -c 'coding-standards.md' '$TMP31/espalier/.drift-state.tsv')\" -eq 1 ] && ! grep -q 'nope.md' '$TMP31/espalier/.drift-state.tsv' \
+   && [ \"\$(grep -c '^convention_drift' '$D31/pipeline-state.md')\" -eq 2 ] \
+   && [ \"\$(grep -n '| 5 | PASSED' '$D31/pipeline-state.md' | cut -d: -f1)\" -eq \$(( \$(grep -n '| 4 | PASSED' '$D31/pipeline-state.md' | cut -d: -f1) + 1 )) ]"
+
+# 31g: eight concurrent mark_stale writers keep eight rows; no lock is left behind
+M31="$TMP31/m31"; make_repo "$M31"; install_hooks "$M31"
+for i31 in 1 2 3 4 5 6 7 8; do echo x > "$M31/f$i31.md"; done
+( cd "$M31" && for i31 in 1 2 3 4 5 6 7 8; do ( . espalier/hooks/drift-helpers.sh && mark_stale "f$i31.md" abc123 "r$i31" ) & done; wait ) >/dev/null 2>&1
+assert "31g mark_stale: 8 concurrent writers leave 8 rows and no lock directory" \
+  "[ \"\$(grep -c '^f[1-8]\\.md' '$M31/espalier/.drift-state.tsv')\" -eq 8 ] && [ ! -e '$M31/espalier/.drift-state.tsv.lock' ]"
+
+# 31h: a Base-Ref git cannot resolve — no certificate is written, and the gate blocks instead of matching the hash of nothing
+G31="$TMP31/g31"; make_repo "$G31"; install_hooks "$G31"; make_gate "$G31" "echo '3 passed'"
+GD31="$G31/espalier/changes/feat/2026-12-10-g"; mkdir -p "$GD31"
+printf '# Pipeline State: g\n\n## Status\n- Status: IN_PROGRESS\n- Current Stage: 7\n- Base-Ref: nosuchref\n' > "$GD31/pipeline-state.md"
+( cd "$G31" && . espalier/hooks/drift-helpers.sh && certificate_write "$GD31" ) >/dev/null 2>&1; CW31_RC=$?
+CW31_LINES=$(grep -c 'Reviewed-Diff:' "$GD31/pipeline-state.md")
+printf -- '- Reviewed-Diff: e69de29bb2d1d6434b8b29ae775ad8c2e48c5391\n' >> "$GD31/pipeline-state.md"
+( cd "$G31" && echo unreviewed > u.txt && git add u.txt && git -c user.email=t@t -c user.name=t commit -qm "feat: unreviewed" )
+( cd "$G31" && bash espalier/hooks/pre-push-gate.sh >/dev/null 2>"$G31/err.txt" ); GB31_RC=$?
+assert "31h unresolvable Base-Ref: certificate_write returns 1 and writes nothing; the gate exits 2 and names the cause" \
+  "[ $CW31_RC -eq 1 ] && [ '$CW31_LINES' -eq 0 ] && [ $GB31_RC -eq 2 ] && grep -q 'is not a commit in this repo' '$G31/err.txt'"
+
+# 31h2: the certificate's diff text is pinned — the user's diff settings,
+# colour and an external diff driver change neither side of the check, and
+# the hash equals stock `git diff` (certificates written before still match)
+P31="$TMP31/p31"; make_repo "$P31"; install_hooks "$P31"; make_gate "$P31" "echo '3 passed'"
+PB31=$(git -C "$P31" rev-parse HEAD)
+PD31="$P31/espalier/changes/feat/2026-12-11-p"; mkdir -p "$PD31"
+printf '# Pipeline State: p\n\n## Status\n- Status: IN_PROGRESS\n- Current Stage: 7\n- Base-Ref: %s\n' "$PB31" > "$PD31/pipeline-state.md"
+mkdir -p "$P31/sp ace"; printf 'a\nb\n' > "$P31/sp ace/é.txt"; printf 'x\n' > "$P31/code.js"
+( cd "$P31" && git add -A && git -c user.email=t@t -c user.name=t commit -qm "feat: p" )
+PH31=$( cd "$P31" && . espalier/hooks/drift-helpers.sh && certificate_write "$PD31" 2>/dev/null )
+STOCK31=$(git -C "$P31" diff "$PB31" -- . ':(exclude)espalier/' | git hash-object --stdin)
+( cd "$P31" && git config diff.noprefix true && git config color.ui always && git config core.quotePath false && git config diff.mnemonicPrefix true \
+  && bash espalier/hooks/pre-push-gate.sh >/dev/null 2>"$TMP31/p31-err1.txt" ); PG31_CFG=$?
+( cd "$P31" && GIT_EXTERNAL_DIFF=true bash espalier/hooks/pre-push-gate.sh >/dev/null 2>"$TMP31/p31-err2.txt" ); PG31_EXT=$?
+PH31B=$( cd "$P31" && . espalier/hooks/drift-helpers.sh && certificate_write "$PD31" 2>/dev/null )
+assert "31h2 certificate diff pinned: the hash is stock git diff's; with noprefix/colour/quotePath/mnemonicPrefix set, or an external diff driver, the gate still passes and a re-certify writes the same hash" \
+  "[ -n '$PH31' ] && [ '$PH31' = '$STOCK31' ] && [ $PG31_CFG -eq 0 ] && [ $PG31_EXT -eq 0 ] && [ '$PH31B' = '$PH31' ]"
+
+# 31i-j: the fallback secret scan — ordinary code passes; a literal blocks, names file:line, and is redacted
+S31R="$TMP31/s31"; make_repo "$S31R"; install_hooks "$S31R"; make_gate "$S31R" "echo '3 passed'"
+printf 'const user = {\n  password: hashedPasswordFromRequest,\n};\nsecret = get_secret_from_vault(name)\n' > "$S31R/code.js"
+( cd "$S31R" && git add code.js && git -c user.email=t@t -c user.name=t commit -qm "feat: code" )
+( cd "$S31R" && PATH="$(echo "$PATH" | tr ':' '\n' | while read -r d31; do [ -x "$d31/gitleaks" ] || printf '%s:' "$d31"; done)" bash espalier/hooks/pre-push-gate.sh >/dev/null 2>"$S31R/err1.txt" ); SC31_OK=$?
+printf 'x = 1\nconst API_KEY = "sk_live_abcdefghijklmnop1234";\n' > "$S31R/config.js"
+( cd "$S31R" && git add config.js && git -c user.email=t@t -c user.name=t commit -qm "feat: leak" )
+( cd "$S31R" && PATH="$(echo "$PATH" | tr ':' '\n' | while read -r d31; do [ -x "$d31/gitleaks" ] || printf '%s:' "$d31"; done)" bash espalier/hooks/pre-push-gate.sh >/dev/null 2>"$S31R/err2.txt" ); SC31_BAD=$?
+assert "31i secret scan (fallback): an identifier or a call on the right-hand side is code — the push is not blocked" "[ $SC31_OK -eq 0 ]"
+assert "31j secret scan (fallback): a quoted literal blocks (exit 2), the message names config.js:2 and shows the value redacted" \
+  "[ $SC31_BAD -eq 2 ] && grep -q 'config.js:2:' '$S31R/err2.txt' && grep -q '<redacted>' '$S31R/err2.txt' && ! grep -q 'sk_live_abcdefghijklmnop1234' '$S31R/err2.txt'"
+
+# 31k: the layer check judges the repo-relative path — a parent directory named like a layer changes nothing
+L31="$TMP31/app/proj"; make_repo "$L31"; install_hooks "$L31"
+cp "$HOOKS_SRC/post-edit-wrapper.sh" "$L31/espalier/hooks/"; cp "$HOOKS_SRC/check-layer-boundaries-typescript.sh" "$L31/espalier/hooks/check-layer-boundaries.sh"; chmod +x "$L31/espalier/hooks/"*.sh
+mkdir -p "$L31/src/services" "$L31/src/routes"
+printf "import { r } from '../repositories/userRepo';\n" > "$L31/src/services/user.ts"
+printf "import { r } from '../repositories/userRepo';\n" > "$L31/src/routes/bad.ts"
+printf '{"tool_input":{"file_path":"%s/src/services/user.ts"}}' "$L31" | ( cd "$L31" && CLAUDE_PROJECT_DIR="$L31" bash espalier/hooks/post-edit-wrapper.sh >/dev/null 2>&1 ); LY31_OK=$?
+printf '{"tool_input":{"file_path":"%s/src/routes/bad.ts"}}' "$L31" | ( cd "$L31" && CLAUDE_PROJECT_DIR="$L31" bash espalier/hooks/post-edit-wrapper.sh >/dev/null 2>&1 ); LY31_BAD=$?
+assert "31k layer check under a parent directory named app/: a service importing a repository passes, a route importing one is still blocked" \
+  "[ $LY31_OK -eq 0 ] && [ $LY31_BAD -eq 2 ]"
+
+# 31l: the map guard normalises the path — '..' cannot leave espalier/maps, and a notebook path is read
+mkdir -p "$TMP31/espalier/maps/m" "$TMP31/src"; echo "map: m" > "$TMP31/espalier/maps/.active-session"
+g31() { printf '%s' "$1" | ( cd "$TMP31" && CLAUDE_PROJECT_DIR="$TMP31" bash espalier/hooks/map-guard.sh >/dev/null 2>&1 ); echo $?; }
+MG31_A=$(g31 '{"tool_name":"Write","tool_input":{"file_path":"espalier/maps/../src/a.ts"}}')
+MG31_B=$(g31 '{"tool_name":"Write","tool_input":{"file_path":"espalier/maps/m/map.md"}}')
+MG31_C=$(g31 '{"tool_name":"NotebookEdit","tool_input":{"notebook_path":"src/n.ipynb"}}')
+echo "allow: espalier/changes/feat/" >> "$TMP31/espalier/maps/.active-session"
+MG31_D=$(g31 '{"tool_name":"Write","tool_input":{"file_path":"espalier/changes/feat/x/requirements.md"}}')
+MG31_E=$(g31 '{"tool_name":"Write","tool_input":{"file_path":"espalier/changes/feat/../../../src/a.ts"}}')
+rm -f "$TMP31/espalier/maps/.active-session"
+assert "31l map guard: a '..' path out of espalier/maps is blocked, a real map path is allowed, a notebook path is blocked; the handoff 'allow:' line opens the skeleton folder and nothing beyond it" \
+  "[ '$MG31_A' = 2 ] && [ '$MG31_B' = 0 ] && [ '$MG31_C' = 2 ] && [ '$MG31_D' = 0 ] && [ '$MG31_E' = 2 ]"
+
+# 31m: the quota reader looks at error events, not at numbers that happen to read 429
+printf '%s\n' '{"type":"result","subtype":"success","is_error":false,"total_cost_usd":3.429,"duration_ms":429}' '{"type":"user","message":{"content":[{"type":"tool_result","content":"src/app.ts:429: rateLimit; overloaded; quota"}]}}' > "$TMP31/q1.log"
+printf '%s\n' '{"type":"result","subtype":"success","is_error":true,"result":"Claude AI usage limit reached|1"}' > "$TMP31/q2.log"
+( cd "$TMP31" && python3 espalier/hooks/maprun.py "$TMP31/espalier/maps/m" quota-log "$TMP31/q1.log" >/dev/null 2>&1 ); QL31_A=$?
+( cd "$TMP31" && python3 espalier/hooks/maprun.py "$TMP31/espalier/maps/m" quota-log "$TMP31/q2.log" >/dev/null 2>&1 ); QL31_B=$?
+assert "31m maprun quota-log: a successful result holding 3.429 / 429 and a tool result mentioning 'quota' are not quota (exit 1); an errored 'usage limit reached' result is (exit 0)" \
+  "[ $QL31_A -eq 1 ] && [ $QL31_B -eq 0 ]"
+
+# 31n: project builds the records commit without a checkout — the project's own git hooks do not run, and no worktree is left
+P31="$TMP31/p31"; make_repo "$P31"; install_hooks "$P31"; cp "$HOOKS_SRC/espalier-pr.sh" "$P31/espalier/hooks/"; chmod +x "$P31/espalier/hooks/espalier-pr.sh"
+printf 'canonical-branch: main\n' > "$P31/espalier/.espalier-config"
+( cd "$P31" && git add -A && git -c user.email=t@t -c user.name=t commit -qm "install" && git checkout -q -b feat/2026-12-10-p ) >/dev/null 2>&1
+mkdir -p "$P31/espalier/changes/feat/2026-12-10-p"
+printf '# Pipeline State: p\n\n## Status\n- Status: IN_PROGRESS\n- Current Stage: 7\n- Base-Ref: %s\n' "$(cd "$P31" && git rev-parse main)" > "$P31/espalier/changes/feat/2026-12-10-p/pipeline-state.md"
+printf '#!/bin/sh\necho ran >> "%s/hook.log"\nexit 1\n' "$P31" > "$P31/.git/hooks/pre-commit"; chmod +x "$P31/.git/hooks/pre-commit"
+PJ31=$( cd "$P31" && GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t bash espalier/hooks/espalier-pr.sh feat 2026-12-10-p project 'docs(espalier): records' 2>&1 ); PJ31_RC=$?
+assert "31n espalier-pr.sh project: exit 0 with a failing pre-commit hook installed (the hook never ran), the records are on the espalier branch, one worktree, no temp index left" \
+  "[ $PJ31_RC -eq 0 ] && [ ! -f '$P31/hook.log' ] && git -C '$P31' show 'feat/2026-12-10-p-espalier:espalier/changes/feat/2026-12-10-p/pipeline-state.md' >/dev/null 2>&1 \
+   && [ \"\$(git -C '$P31' worktree list | wc -l | tr -d ' ')\" -eq 1 ] && [ -z \"\$(ls '$P31/.git' | grep espalier-pr-index)\" ]"
+[ "$KEEP" != "yes" ] && rm -rf "$TMP31"
 
 # ─── Summary ──────────────────────────────────────────────────────────────
 echo ""

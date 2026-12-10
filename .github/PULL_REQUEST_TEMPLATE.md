@@ -24,7 +24,8 @@
 
 ## Test plan
 
-- [ ] `bash scripts/test-bootstrap.sh --verbose` passes 33/33
+- [ ] `bash scripts/test-bootstrap.sh --verbose` passes — every assertion, 0 failed
+- [ ] `bash scripts/test-hooks.sh --verbose` passes — every assertion, 0 failed
 - [ ] All shell scripts pass `bash -n` under `/bin/bash` (macOS 3.2.57)
 - [ ] If migration scripts changed: dry-run + apply tested against synthetic v0.3 fixture under both `/bin/bash` and homebrew bash
 - [ ] If skill templates changed: spawned a test project, ran `/espalier-init`, verified output structure
@@ -35,7 +36,7 @@
 
 - [ ] Pure additive — no impact on existing installs
 - [ ] Additive — backward-compat fallback retained for v0.3 / v0.2 installs
-- [ ] Breaking — migration shim added at `scripts/migrate-v0.4-to-v0.5.sh` (or equivalent)
+- [ ] Breaking — migration script added as `scripts/migrate-v<old>-to-v<new>.sh` and wired into `/espalier-migrate`
 
 ## Screenshots / output
 

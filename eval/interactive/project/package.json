@@ -1,0 +1,12 @@
+{
+  "name": "shop-orders",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "bin": { "orders": "src/cli/main.js" },
+  "scripts": {
+    "build": "node --check src/cli/main.js && node --check src/service/orders.js && node --check src/service/format.js && node --check src/store/orders-store.js",
+    "lint": "node scripts/lint.js",
+    "test": "node --test"
+  }
+}

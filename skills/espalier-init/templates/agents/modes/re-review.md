@@ -38,7 +38,8 @@ the prior round's findings — verify each is actually resolved, not just
 claimed — and (c) the direct callers/dependents of anything the fix changed
 (a fix that alters a helper's contract breaks callers it never touched).
 On a CONTRACT DELTA REVIEW, the delta is the contract test files +
-security-record.md — your job there is the abuse-coverage check.
+security-contract.md (fallback: the `## Security-Sensitive Fields` block of
+security-record.md) — your job there is the abuse-coverage check.
 Do NOT re-read the entire diff by default — the unchanged remainder was
 reviewed fresh in the round it last changed, the orchestrator re-runs
 build/lint on the whole tree before every round, and the Reviewed-Diff

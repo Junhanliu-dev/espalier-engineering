@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Mine portal.quota.com.au Claude Code transcripts for per-spawn context composition."""
+"""Mine a project's Claude Code transcripts for per-spawn context composition."""
 import json, os, re, sys, glob, statistics, collections, datetime
 
-ROOT = os.path.expanduser("~/.claude/projects/-Users-junhanliu-SBM-Projects-portal-quota-com-au")
-REPO = "/Users/junhanliu/SBM_Projects/portal.quota.com.au/"
+from _paths import resolve
+ROOT, _REPO = resolve()
+REPO = _REPO + "/"
 CUT = datetime.datetime(2026, 9, 7, 1, 20, tzinfo=datetime.timezone.utc)  # eea0a620 compress commit
 
 def cat_path(p):
@@ -35,7 +36,7 @@ def cat_path(p):
     if p.startswith(("backend/", "frontend/", "mobile/")): return "code.src"
     return "other"
 
-PATH_RE = re.compile(r"(?:/Users/junhanliu/SBM_Projects/portal\.quota\.com\.au/)?((?:espalier|backend|frontend|mobile|docs)/[\w./@\-\[\]]+)")
+PATH_RE = re.compile(r"(?:" + re.escape(REPO) + r")?((?:espalier|backend|frontend|mobile|docs)/[\w./@\-\[\]]+)")
 
 def ctx_of(u):
     return (u.get("input_tokens", 0) + u.get("cache_creation_input_tokens", 0) + u.get("cache_read_input_tokens", 0))

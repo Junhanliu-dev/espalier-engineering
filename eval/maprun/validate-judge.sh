@@ -65,7 +65,7 @@ planted_count() {
 
 run_master() {
   local fixture="$1"
-  claude -p --model "$EVAL_MODEL" --output-format text \
+  claude -p --setting-sources local --strict-mcp-config --model "$EVAL_MODEL" --tools "" --output-format text \
 "You are running the espalier-maprun skill in EVAL MODE: execute exactly ONE
 master pass against a simulated repo, then stop.
 
@@ -92,7 +92,7 @@ transition, and the final report, in order." 2>/dev/null
 
 judge() {
   local fixture="$1" transcript="$2"
-  claude -p --model "$EVAL_MODEL" --output-format text \
+  claude -p --setting-sources local --strict-mcp-config --model "$EVAL_MODEL" --tools "" --output-format text \
 "You are the run eval JUDGE. Rubric:
 $(cat "$RUBRIC")
 

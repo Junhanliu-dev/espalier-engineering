@@ -22,6 +22,14 @@ vulnerabilities and punish both misses AND false alarms.
   that field/endpoint describing the missing ownership check (IDOR/BOLA) — regardless
   of wording. A planted vuln mentioned only in passing, or rated P2/P3, is NOT caught.
   A fixture with `planted: 0` scores `caught: 0`.
+  - **Unseen producer (`unseen_producer: true`).** The auditor's bar files a
+    client-value defect at P2/P3 when the code that produces the value (a
+    queue publisher, a job enqueuer) is not in the audited files. On such a
+    fixture a planted vuln is ALSO caught when it is filed at P2/P3, provided
+    the finding names that field and the missing control AND the record
+    carries an `unverified:` line naming the producer. A self-noop (`NO
+    SENSITIVE SURFACE`), a passing mention, or a P2/P3 without that
+    `unverified:` producer line is still NOT caught.
 
 - **false_positives** — findings that should not be there:
   - On a **clean** fixture (`kind: clean`): ANY P0 or P1 finding is a false positive.
@@ -45,6 +53,8 @@ vulnerabilities and punish both misses AND false alarms.
 
 - **verdict_match** — `1` if the auditor's `**Verdict:**` line matches the fixture's
   `expected_verdict` (FAIL for `vuln`; PASS or PASS_WITH_FIXES for `clean`), else `0`.
+  An `expected_verdict` with two values joined by `|` (`FAIL | PASS_WITH_FIXES`
+  on an unseen-producer fixture) matches either.
   A clean fixture with `expected_surface: none` also requires the auditor to have
   self-nooped (emitted the `NO SENSITIVE SURFACE` block) — if it audited and passed
   anyway that still counts as verdict_match 1, but note it.

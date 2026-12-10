@@ -83,15 +83,18 @@ elif [ "$DO_BUILD_INDEX" = "yes" ]; then
 fi
 
 # Stage 0 then reads $NO_INDEX, $SLUG_OVERRIDE, $CAUSED_BY_OVERRIDE.
-# Source helpers once:
-. espalier/hooks/lookup-helpers.sh
 ```
+
+These are values YOU carry, not shell state: a variable set in one Bash call
+is gone in the next. Write each value into the snippet that names it (the
+step 11 collision check, the Stage 0 script). `lookup-helpers.sh` is sourced
+inside the Stage 0 script itself — sourcing it here would not last.
 
 The remaining (flag-stripped) text becomes the bug description fed to Slug Derivation step 2+.
 
 ## Slug & Path
 
-- Slug derivation: see Slug Derivation section below. Summary: sanitize bug input → kebab-case ASCII `{kebab}` (max 80 chars), then date-prefix → `{slug}` = `{YYYY-MM-DD}-{kebab}`; `--slug <name>` overrides literally; collision prompts user.
+- Slug derivation: see Slug Derivation section below. Summary: sanitize bug input → kebab-case ASCII `{kebab}` (max 48 chars), then date-prefix → `{slug}` = `{YYYY-MM-DD}-{kebab}`; `--slug <name>` overrides literally; collision prompts user.
 - Path = `espalier/changes/fix/{slug}/` (e.g. `espalier/changes/fix/2026-06-02-npe-in-cart/`) — under `--simple`, `espalier/.simple/{slug}/` everywhere this file says `espalier/changes/fix/{slug}/` (the path rule of `stages/simple.md`).
 - All files inherit from `espalier/changes/_template/`.
 
@@ -143,9 +146,10 @@ Examples:
 ### Step 6: Trim leading/trailing hyphens
 `-rf this is joke-` → `rf-this-is-joke`
 
-### Step 7: Truncate to 80 chars at word boundary
-- If ≤ 80, keep as-is.
-- If > 80, cut at last hyphen ≤ 80. If no hyphen in first 80 chars, hard-cut at 80.
+### Step 7: Truncate to 48 chars at word boundary
+- If ≤ 48, keep as-is.
+- If > 48, cut at last hyphen ≤ 48. If no hyphen in first 48 chars, hard-cut at 48.
+  Remember that it was cut (`KEBAB_CUT=yes`) — step 11 uses it.
 
 ### Step 8: Empty-result fallback
 If empty after sanitization (e.g., all-symbol input or ASCII-strip-emptied CJK), use
@@ -176,25 +180,70 @@ Match by `{kebab}` **tail**, not exact `{slug}` — re-deriving on a later day
 yields a new date prefix, so an exact match would miss an in-progress fix from a
 prior day. Glob existing dirs and compare the part after the `YYYY-MM-DD-`:
 
+Write the three values in and run it as ONE Bash call. It names every pattern
+in quotes and lets `find` do the matching, so it runs the same in bash and
+in zsh (where an unmatched shell glob is an error and `shopt` does not exist):
+
 ```bash
-shopt -s nullglob
-matches=(espalier/changes/fix/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-"${kebab}")
+KEBAB="{kebab}"            # steps 2–10; empty when --slug was passed
+SLUG_OVERRIDE="{--slug value, or empty}"
+KEBAB_CUT="{yes|no}"       # step 7
+SIMPLE_MODE="{yes|no}"
+D='[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'
 # --simple: the simple folder instead — a simple run and a normal fix never
 # adopt each other (stages/simple.md); a FILED skeleton match is one line, not an adoption
-[ "$SIMPLE_MODE" = yes ] && matches=(espalier/.simple/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-"${kebab}")
+DIR=espalier/changes/fix; [ "$SIMPLE_MODE" = yes ] && DIR=espalier/.simple
+_m() {   # kind, find-pattern -> "kind<TAB>folder<TAB>Status" per matching folder, oldest first
+  [ -d "$DIR" ] || return 0
+  find "$DIR" -mindepth 1 -maxdepth 1 -type d -name "${2}" | sort | while IFS= read -r d; do
+    st=$(grep -m1 -E '^- Status:' "$d/pipeline-state.md" 2>/dev/null | sed 's/^- Status:[[:space:]]*//')
+    [ -n "$st" ] || { [ -f "$d/TOMBSTONE.md" ] && st=TOMBSTONE || st=NO-STATE; }
+    printf '%s\t%s\t%s\n' "${1}" "$d" "$st"
+  done
+}
+if [ -n "$SLUG_OVERRIDE" ]; then
+  _m exact "$SLUG_OVERRIDE"                  # a --slug literal: that folder, nothing else
+else
+  _m exact  "$D-$KEBAB"                      # the same bug text on any day
+  _m suffix "$D-$KEBAB-[0-9]"                # an earlier collision's `-N` fix
+  _m suffix "$D-$KEBAB-[0-9][0-9]"
+  # A kebab that step 7 cut also matches a folder whose tail is LONGER than 48
+  # and begins with it: only a fix started before v0.32.0 (cut at 80) has one.
+  # Such a match is always asked about below, never adopted silently.
+  if [ "$KEBAB_CUT" = yes ] && [ "$SIMPLE_MODE" != yes ]; then
+    _m long "$D-$KEBAB?*" | while IFS= read -r row; do
+      t="${row#*/fix/}"; t="${t%%	*}"; t="${t#??????????-}"
+      case "$t" in "$KEBAB"-[0-9]|"$KEBAB"-[0-9][0-9]) continue ;; esac
+      [ "${#t}" -gt 48 ] && printf '%s\n' "$row"
+    done
+  fi
+fi
 ```
 
-For each match read its `pipeline-state.md` Status (and tombstones at
-`<match>/TOMBSTONE.md`):
+No output → no match. Otherwise each line is one match: its kind (`exact`,
+`suffix`, `long`), its folder, and its `- Status:` (`TOMBSTONE` when the
+folder holds only `TOMBSTONE.md`). Pick the row that applies — when several
+folders match: an `IN_PROGRESS` one decides (two `IN_PROGRESS` → ask which,
+one `AskUserQuestion`; unattended: the newest); none `IN_PROGRESS` → the
+newest folder (the last line of its kind) decides:
 
 | Existing state | Action |
 |----------------|--------|
-| No tail match | Use `{slug}` (today's date + kebab). Done. |
-| Match exists, Status: IN_PROGRESS | Resume that fix. Announce "Resuming fix/{matched-slug} from Stage {N}". |
+| No match | Use `{slug}` (today's date + kebab). Done. |
+| `exact` or `suffix` match, Status: IN_PROGRESS | Resume that fix. Announce "Resuming fix/{matched-slug} from Stage {N}" and append the `RESUMED` row (Before Starting, step 3). |
+| `long` match, any Status | **Prompt user** (below), naming the matched folder — never resumed silently. `IN_PROGRESS` → the prompt carries option 2 (resume it). |
 | Match exists, terminal Status (COMPLETE / ABORTED / ABORTED_LATE / ESCALATED / ESCALATED_LATE) | **Prompt user** (below) — a same-name fix on a new day is usually a *new* dated folder, but confirm intent. |
 | Match exists, Status: PARTIAL_FIX | **Prompt user** (below) |
 | Match exists, Status: FILED | Offer to adopt/start it — the skeleton was filed by a partial fix; adopting = set `- Status: IN_PROGRESS` and begin at Stage 1 with its inherited frontmatter (a `charted_from:` skeleton also gets the digest fold — see the espalier skill's FILED-skeleton scan). |
 | Only `TOMBSTONE.md` exists (legacy migration) | Follow tombstone pointer; ask user "fix/{matched-slug} was migrated to feat/{target}. New fix at fix/{slug}, or work on feat/{target} instead?" |
+
+**Unattended (`interactivity_mode` returns `unattended`): no prompt.** Every
+row that says "Prompt user" or "Offer" takes option 1 instead — a new fix:
+`{slug}` when that folder is free, else `{slug}-2` (or the next free `-N`);
+with `--slug`, `{the literal}-2` (or the next free `-N`). Nothing is
+re-opened, adopted or resumed without a human, except the `IN_PROGRESS`
+`exact` / `suffix` row above. Print one line:
+`slug collision with fix/{matched-slug} ({status}) — unattended: new fix fix/{new-slug}`.
 
 Collision prompt (use `AskUserQuestion`):
 
@@ -207,7 +256,7 @@ Existing: espalier/changes/fix/{slug}/ — Status: {EXISTING_STATUS}
 
 Options:
   1. New fix with suffix — use fix/{slug}-2 (or next available -N)
-  2. {Only if Status=PARTIAL_FIX or IN_PROGRESS:} Resume / extend the existing fix
+  2. {Only if Status=PARTIAL_FIX, or IN_PROGRESS on a `long` match:} Resume / extend the existing fix
   3. {Only if Status=COMPLETE/ABORTED/etc:} Re-open the existing fix
        (mark Status: REOPENED, restart from Stage 1, append "Reopened at" row to pipeline-state.md)
   4. Custom slug — re-prompt for --slug value
@@ -271,21 +320,49 @@ fi
    find espalier/changes/fix -mindepth 2 -maxdepth 2 -name pipeline-state.md
    # --simple: espalier/.simple/*/pipeline-state.md with `- Mode: simple` instead
    ```
-   Resume is status-driven, not stage-driven: Resume any change whose
-   `- Status:` is `IN_PROGRESS`, at whatever stage its `Current Stage:`
+   Resume is status-driven, not stage-driven: a fix whose `- Status:` is
+   `IN_PROGRESS` is resumable at whatever stage its `Current Stage:`
    records — including a crash mid-Stage-7. Statuses `COMPLETE`, `ABORTED`,
    `ABORTED_LATE`, `ESCALATED`, `ESCALATED_LATE` are terminal — never resumed.
    `PARTIAL_FIX` keeps its existing prompt ('Resume / extend' offer — see the
    collision table, step 11). `FILED` skeletons are not resumed here; they are
    adopted by the full lane's FILED-skeleton scan.
-3. If a matching `IN_PROGRESS` slug found, RESUME from its recorded stage —
-   append `| {N} | RESUMED | {ts} | fresh session |` to Stage History first
+   WHICH in-flight fix is resumed is scoped to this invocation, the full
+   lane's rule (`/espalier` → Session Resumption) — one of three cases:
+   - **No bug text** (bare `/espalier-fix`, or flags only) → resume the
+     single `IN_PROGRESS` fix; several → list them (slug, stage, `# Bug:`
+     title) and ask which with ONE `AskUserQuestion` (unattended: print the
+     list and stop — nothing says which); none → ask for the bug.
+   - **Bug text, and step 11's match finds an `IN_PROGRESS` fix** (derive
+     `{kebab}` first — Slug Derivation steps 2–10 — then run step 11's
+     snippet) → that fix is resumed, per step 11's table.
+   - **Bug text, no such match, and another fix is `IN_PROGRESS`** → a
+     reworded bug derives a different `{kebab}`, so this may be the same
+     fix under new words. Never start a second fix silently: ask ONE
+     `AskUserQuestion` naming each in-flight fix (slug, stage, `# Bug:`
+     title) — `Resume fix/{slug}` for each (the three most recent when
+     there are more) / `New fix — a different bug`. Unattended: start the
+     new fix and print `Note: {N} other in-flight fix(es): {slugs} — resume
+     one with a bare /espalier-fix`.
+3. On a resume, continue from the fix's recorded stage — append
+   `| {N} | RESUMED | {ts} | fresh session |` to Stage History first
    (the row that closes the gap; `espalier-stats.sh` books the time before
-   it as human wait).
+   it as human wait). When the checkout is not on the branch the fix's
+   commits are on (`git branch --show-current` against `fix/{slug}`, when
+   that branch exists), say so and stop — the human switches; a resumed
+   fix is never coded onto another change's branch.
 4. Otherwise, derive slug (above) and create new `espalier/changes/fix/{slug}/`
    from `espalier/changes/_template/`. On creation, write `- Current Stage: 0`
    and `- Status: IN_PROGRESS` to the Status block — this is what the collision
-   check (step 11) and Session Resumption read.
+   check (step 11) and Session Resumption read. In the same bash, put the
+   checkout on the fix's code branch, before any commit:
+   `. espalier/hooks/drift-helpers.sh && change_branch fix "{slug}"` — it
+   creates `fix/{slug}` from the canonical branch and stays put on any
+   other branch; exit 1 (the branch already exists) → STOP and ask the
+   human, never delete or reuse it unasked. Every Stage History row in
+   this lane is written with `stage_row fix "{slug}" {N} {STATUS} "{notes}"`
+   — never `>>`, which lands the row inside `## Commits` once that table
+   exists below.
 
 ## Stage State Protocol (MANDATORY — every stage)
 
@@ -298,7 +375,7 @@ in flight may batch into one bash invocation). This is not optional bookkeeping 
 blocks unless `Current Stage:` ≥ 7**, so a lane that never updates the stage
 number cannot push its own clean work. `Status:` stays `IN_PROGRESS` from
 creation until a terminal state (COMPLETE / ABORTED / ABORTED_LATE / ESCALATED /
-PARTIAL_FIX) is written at the end. Stage numbers in this lane: 0, 1, 3, 4, 5,
+ESCALATED_LATE / PARTIAL_FIX) is written at the end. Stage numbers in this lane: 0, 1, 3, 4, 5,
 6, 7 (2/8/9/10 are skipped — see the overview table; the gate only requires ≥ 7).
 
 ## Stage 0 Pre-Flight (drift + conventions + doctor)
@@ -399,23 +476,43 @@ Priority order (try each until one succeeds):
 ### 0.1a Resolve anchors to blamed SHAs (`SHAS` array)
 
 The `SHAS` array (index 0 = primary, consumed by 0.2) is built as follows. If
-`--caused-by` was given, skip blame entirely: `SHAS=()` and use the flag slug.
+`--caused-by` was given, skip blame and the script entirely: the frontmatter
+(0.3) gets one entry written by hand — `slug:` the flag's value,
+`role: primary`, `lookup: exact` (a human named it), no `sha:`.
+
+**0.1a and 0.2 are ONE script, run as ONE Bash call.** The block below and
+the block in 0.2 are its two halves: join them in order — the
+`bash <<'STAGE0'` line that opens this block is closed by the `STAGE0` line
+that ends the 0.2 block. It runs under bash because the helpers and the loop
+use bash arrays (indexed from 0, `${!SHAS[@]}`), which zsh — the Bash tool's
+shell on macOS — reads differently; and it runs in one process because a
+variable set in one Bash call is gone in the next. Fill the values on its
+first lines from 0.1 and the flags; leave a value empty when the anchor has
+none. Its last lines print the `caused_by:` block for 0.3.
 
 ```bash
+bash <<'STAGE0'
+. espalier/hooks/lookup-helpers.sh
+FILE="{file, or empty}"; LINE="{line, or empty}"   # priority 2 (both) / 4 (file only)
+FRAMES=({the trace's frames, top first, each quoted: "file:line" "file:line" — nothing between the parentheses when there is no trace})
+SYMBOL="{symbol, or empty}"                        # priority 5
+NO_INDEX="{yes|no}"; SIMPLE_MODE="{yes|no}"
+# --simple reads the cache and never writes it (stages/simple.md)
+[ "$SIMPLE_MODE" = yes ] && _cache_append() { :; }
 SHAS=()   # blamed commit SHAs, primary first
 
 _blame_line() {   # file, line -> append the commit that last touched that line
-  local file="$1" line="$2"
+  local file="${1}" line="${2}"
   [ -f "$file" ] || return 0
   local sha
-  sha=$(git blame -L "${line},${line}" --porcelain -- "$file" 2>/dev/null | awk 'NR==1{print $1}')
+  sha=$(git blame -L "${line},${line}" --porcelain -- "$file" 2>/dev/null | awk 'NR==1{print $(1)}')
   # skip an uncommitted line (all-zero SHA) — nothing to link
   case "$sha" in ""|0000000*) return 0 ;; esac
   SHAS+=("$sha")
 }
 
 # Priority 2 — file:line
-_blame_line "$FILE" "$LINE"
+[ -n "$FILE" ] && [ -n "$LINE" ] && _blame_line "$FILE" "$LINE"
 
 # Priority 3 — stack trace: blame each frame in order (primary = top frame)
 #   FRAMES is an array of "file:line" parsed from the trace block.
@@ -437,29 +534,38 @@ if [ -n "$SYMBOL" ]; then
     [ "${#SHAS[@]}" -ge 5 ] && break
   done < <(grep -rnI --exclude-dir=.git -e "$SYMBOL" . 2>/dev/null | head -5)
 fi
+
+# De-duplicate, order kept (primary wins)
+_U=()
+for s in "${SHAS[@]}"; do
+  case " ${_U[*]} " in *" $s "*) ;; *) _U+=("$s") ;; esac
+done
+SHAS=("${_U[@]}")
 ```
 
-De-duplicate `SHAS` preserving order (primary wins) before 0.2 consumes it. If
-`SHAS` is empty after all anchors AND no `--caused-by`, this is the priority-6
-"no anchor" case — prompt the user (or proceed with an empty `caused_by` list on
-a headless run; a fix with no causal link is valid, just unlinked).
+(The script continues in 0.2 — nothing is run yet.) If the script's output
+is the bare `caused_by: []` line AND there is no `--caused-by`, this is the
+priority-6 "no anchor" case — prompt the user (or proceed with an empty
+`caused_by` list on a headless run; a fix with no causal link is valid, just
+unlinked).
 
 ### 0.2 Tiered reverse-lookup chain
 
 Per-SHA lookup runs through Layers 0-3. `espalier/.merge-hook-decision`
 (written at `/espalier-init` time) governs Layer 3.
 
-> Prerequisite: source helpers once before this block runs (also done by Flag Handling section):
-> `. espalier/hooks/lookup-helpers.sh`
+> The block below is the second half of the 0.1a script — the helpers are
+> sourced on that script's first line, in the same process.
 
-Resolve `ask-later` UPFRONT so the inner loop never hits a prompt. The bash
-below only DETECTS the decision. If it reads `ask-later` (or the file
+Resolve `ask-later` UPFRONT, BEFORE the script runs, so the inner loop never
+hits a prompt: `cat espalier/.merge-hook-decision 2>/dev/null || echo ask-later`.
+The script only DETECTS the decision. If it reads `ask-later` (or the file
 is absent) AND `interactivity_mode` (from `drift-helpers.sh`) is NOT
 `unattended`, YOU (the orchestrator) ask via `AskUserQuestion` — the same
 choices the init-time question offers (options: `installed` /
 `fuzzy-allowed` / `skip-only` / `not-needed`; keeping `ask-later` stays
 available via Other) — then write the answer to
-`espalier/.merge-hook-decision` yourself and re-run this resolution block. On
+`espalier/.merge-hook-decision` yourself, and only then run the script. On
 an unattended run, keep the `ask-later` behavior (dispatch as `skip-only`, so
 entries link as `unknown_squash`) and log one line that the decision was
 deferred. (The legacy stderr prompt helper stays in `lookup-helpers.sh` for
@@ -502,8 +608,12 @@ for IDX in "${!SHAS[@]}"; do
 
   # Layer 1: exact SHA match (scan + self-heal cache)
   SCAN_START=$(date +%s%N 2>/dev/null || date +%s)
-  SLUG=$(grep -lr "$SHA" espalier/changes/*/*/pipeline-state.md 2>/dev/null \
-         | head -1 | sed 's|espalier/changes/||; s|/pipeline-state.md||')
+  # A change's `- Base-Ref:` names the commit it STARTED from — some other
+  # change's commit — and `- Reviewed-Diff:` is a blob hash; a hit on either
+  # line would link the fix to the wrong change, so both are dropped.
+  SLUG=$(grep -H -- "$SHA" espalier/changes/*/*/pipeline-state.md 2>/dev/null \
+         | grep -vE '^[^:]*:(- )?(Base-Ref|Reviewed-Diff):' \
+         | head -1 | cut -d: -f1 | sed 's|espalier/changes/||; s|/pipeline-state.md||')
   _maybe_warn_slow_scan "$SCAN_START"
   if [ -n "$SLUG" ]; then
     _push_entry "$SLUG" "$SHA" "$ROLE" "exact"
@@ -549,11 +659,29 @@ done
 
 _dedupe_entries_preserve_primary
 [ -n "$OVERFLOW_NOTE" ] && _push_note_entry "$OVERFLOW_NOTE"
+
+# Emit — the caused_by block, in the 0.3 shape; copy it into requirements.md
+N=${#ENTRIES_SLUG[@]}
+if [ "$N" -eq 0 ] && [ "${#ENTRIES_NOTES[@]}" -eq 0 ]; then
+  echo "caused_by: []"
+else
+  echo "caused_by:"
+  I=0
+  while [ "$I" -lt "$N" ]; do
+    printf '  - slug: %s\n    sha: %s\n    role: %s\n    lookup: %s\n' \
+      "${ENTRIES_SLUG[$I]}" "${ENTRIES_SHA[$I]}" "${ENTRIES_ROLE[$I]}" "${ENTRIES_LOOKUP[$I]}"
+    I=$((I + 1))
+  done
+  for NOTE in "${ENTRIES_NOTES[@]}"; do printf '  - note: "%s"\n' "$NOTE"; done
+fi
+STAGE0
 ```
 
 Helpers (`_push_entry`, `_push_note_entry`, `_dedupe_entries_preserve_primary`,
 `_fuzzy_file_overlap_match`, `_cache_append`, `_maybe_warn_slow_scan`) live in
-`espalier/hooks/lookup-helpers.sh` and are sourced at Stage 0 entry.
+`espalier/hooks/lookup-helpers.sh`, sourced on the script's first line. The
+printed `caused_by:` block is what Stage 1 writes into the frontmatter (0.3)
+— copy it as printed; nothing else carries the entries out of the script.
 
 ### 0.3 Per-entry frontmatter shape
 
@@ -599,6 +727,24 @@ Append to pipeline-state.md Stage History:
 
 ## Stage 1: Bug Requirements (slimmer than feat reqs)
 
+**Knowledge recall — first, before the requirement is drafted.** The full
+lane's recall, unchanged (`espalier/skills/espalier/stages/1-2-requirements.md`
+→ "Knowledge recall"), on the bug text:
+
+```bash
+. espalier/hooks/drift-helpers.sh
+printf '%s\n' "{the bug text}" | knowledge_match     # one line per entry whose keywords occur in the bug text
+knowledge_external                                    # `none`, or the project's own knowledge tool
+```
+
+Read each matched entry (`espalier/knowledge/{file}.md`); when
+`knowledge_external` is not `none`, query that tool read-only as that
+section says. Everything recalled is a lead to verify against the code. What
+survives goes under `## Known Pitfalls` in requirements.md (one line each,
+citing `knowledge/{file}.md` and the confirming `path:line`; no section when
+nothing was recalled) and on the context pack's `- Knowledge:` line. No
+output → nothing recalled; continue.
+
 Write `espalier/changes/fix/{slug}/requirements.md`:
 
 ```yaml
@@ -633,6 +779,11 @@ verify it against the code}
 ## Expected behaviour
 {what should happen instead}
 
+## Spec correction
+{`none — the approved text was right; the code departed from it`, or one
+line per text that states the buggy behaviour as the intended one:
+`{path} — "{the line as written}" → "{the corrected line}"`}
+
 ## Acceptance criteria
 - [ ] Bug no longer reproduces with steps above
 - [ ] Regression test added in tests/{matching path}
@@ -645,6 +796,22 @@ verify it against the code}
 Fill `## Files likely touched` and `## Layers involved` from the diagnosis —
 they are the Stage 1 predictive escalation gate's inputs (Files predicted /
 Layers predicted), so a best pre-code estimate is mandatory, not optional.
+
+**Fix the document first.** A bug is either code that departed from what
+was approved, or approved text that was itself wrong. Before the gate,
+check which: read each `caused_by` change's acceptance criteria (loaded at
+0.4) and grep `espalier/wiki/` and `espalier/rules/` for the behaviour
+being fixed. Every line that states the buggy behaviour as intended goes
+under `## Spec correction` with its corrected wording; none found → the
+`none` line. `{path}` is the bare file path — no `:line` suffix (the flag
+and the sweep both take a path) — and the quoted "old" text is copied
+exactly, so the sweep can find it. The section is checked again after the
+diagnosis grill below: a grill that moves the root cause can make a line
+here wrong, or add one. The human approves the corrected wording at the gate with the
+rest of the document, so the text is right before the code is touched. A
+`caused_by` criterion is never edited in place — that requirements.md is
+the contract of a closed change; this section, reached from its
+`## Follow-up Fixes` row, is the correction.
 
 **Grill the diagnosis.** Unless the invocation passed `--no-grill`
 (`GRILL_DISABLED=yes`), invoke the `espalier-grill` skill in `diagnosis` mode once
@@ -666,7 +833,21 @@ straight into Stage 3 coding.
 feat lane). Only if the fix stays in-lane does this approval gate fire.
 
 1. Present a concise summary: the one-line bug, confirmed root cause (file:line),
-   reproduction, and acceptance criteria.
+   reproduction, and acceptance criteria. With `section-approval: on`
+   (`stage_opt section-approval`; the default) on an interactive run, show
+   the fix's `requirements.md` section by section instead — the full
+   lane's walk (`espalier/skills/espalier/stages/1-2-requirements.md` →
+   step 1a: full text, one section per turn, Looks right / Change
+   something / Show the rest at once / Abort, the `- Section-Approval:`
+   line), in this order: Root Cause; Reproduction; Symptom with Expected
+   behaviour; Spec correction; Acceptance criteria; then Files likely
+   touched, Layers involved and Out of scope as one section. This lane has
+   no Stage 2, so the walk's closing rule ("re-run the Stage 2 review on
+   the changed text") reads here: when a change moved `## Root Cause`,
+   `## Files likely touched` or `## Layers involved`, re-run the Stage 1
+   Escalation Gate and the `## Spec correction` check on the new text
+   before step 2 — nothing else is re-reviewed (Stage 4 reviews the fix
+   against these criteria).
 2. Ask with `AskUserQuestion`:
 
    ```
@@ -708,13 +889,42 @@ feat lane). Only if the fix stays in-lane does this approval gate fire.
 4. Advance to Stage 3 ONLY on **Approve**. On **Edit**, revise and re-ask. On
    **Abort**, write Status: ABORTED and stop.
 
+4a. **Spec correction, before any code.** On **Approve**, for every
+   `## Spec correction` line that names a file under `espalier/wiki/` or
+   `espalier/rules/`, flag that file so no agent codes to the wrong line
+   while the fix is in flight:
+   `. espalier/hooks/drift-helpers.sh && { [ -f "{path}" ] && mark_stale "{path}" "$(git rev-parse HEAD)" "fix/{slug}: states the bug as intended — {the line, short}" || echo "NOT FLAGGED: {path} is not a file"; }`
+   — `{path}` with any `:line` suffix stripped; `mark_stale` is silent on
+   a path that is not a file, so a `NOT FLAGGED` line means the section
+   names the wrong path: correct it before Stage 3.
+   Stage 7's sweep rewrites each of those lines to the approved wording
+   and the flag is cleared there. Put `spec correction: {n}` in the
+   approval row (`0` for the `none` line).
+   - **The coder is told.** Every Stage 3 spawn of a fix with a non-`none`
+     section carries the `SPEC CORRECTION:` prompt line (Stage 3, below):
+     a stale flag alone stops no one from coding to the wrong sentence.
+   - **Abort or late revert after this step** (`ABORTED`, `ABORTED_LATE`):
+     the flags STAY — the doc lines are still wrong, and
+     `/espalier-prune --all-stale` shows them with this fix's reason.
+     Nothing rewrites them: no sweep runs on an aborted fix.
+   - **Escalation to the feat lane** (Stage 1/3 or late): the section moves
+     with requirements.md and the flags stay; the full lane's Stage 7
+     sweep carries the same `SPEC CORRECTION:` line and clears them
+     (`stages/7-10-delivery.md` step 2).
+   - **`--simple`**: the section is written and approved, nothing is
+     flagged, and no sweep runs — simple mode never edits `espalier/wiki/`
+     or `espalier/rules/`. The closing summary lists every line as
+     `Spec correction approved, NOT applied: {path} — "old" → "new"` so
+     the human applies it (or runs `/espalier-fix` without `--simple`);
+     approved wording is never silently dropped.
+
 5. **Stage boundary (read, never asked).** After **Approve** — the
    approval row, `- Push-Target:`, `- Session-Boundary:`, and the context
    pack on disk — read the preference: `after-2` or `both` → write
-   `- Current Stage: 3`, print `run /clear, then /espalier-fix with the
-   same bug text: the slug collision (step 11) offers Resume / extend this
-   fix at Stage 3` (bare `/espalier-fix` does not resume), and stop. Any
-   other value or a missing line → continue here.
+   `- Current Stage: 3`, print `run /clear, then /espalier-fix with no bug
+   text: it resumes this fix at Stage 3 (several fixes in flight → it asks
+   which)` (Before Starting, step 2), and stop. Any other value or a
+   missing line → continue here.
 
 **Non-interactive exception:** auto-approve ONLY when EXPLICITLY unattended —
 `interactivity_mode` (in `drift-helpers.sh`) returns `unattended` (`CI` /
@@ -737,7 +947,9 @@ already in requirements.md's `## Layers involved` / `## Files likely
 touched`), the four rules files, 1-2 reference files per touched layer, the
 discovered build/lint/test commands behind a `- Verify:` line
 (`. espalier/hooks/drift-helpers.sh && exit_gate espalier/changes/fix/{slug} {test files}`
-— one call, the gate's own commands), and the two helper-filled lines —
+— one call, the gate's own commands), `- Knowledge:` (the entries Stage 1
+recalled, one `espalier/knowledge/{file}.md` per line with its index
+sentence; `none` when nothing was), and the two helper-filled lines —
 `- Grep-only:` (`grep_only_files`) and `- Scoped docs:` (`scoped_docs` on
 the files likely touched; `none` when empty). Paths and facts only, never
 conclusions — every Stage 3-6 spawn below is pointed at it so no sub-agent
@@ -772,6 +984,11 @@ RESOLUTION: {the human's decision — or the unattended default — on the
 criterion in the continuation's ## Blocked block, one line}
 REQUIREMENT: {paste requirement summary from Stage 1}
 CAUSED BY: {caused_by list — read those changes' requirements + coding-report + review-record}
+{When requirements.md's ## Spec correction is not `none` add:}
+SPEC CORRECTION: {each line: path — "old" → "new"} — these doc lines state
+the bug as the intended behaviour and are being corrected; build to the
+"new" wording wherever a rule or wiki page still shows the "old" one. Do
+not edit those files yourself — the Stage 7 sweep applies the approved text.
 TASK: Fix the bug described above. Stay within the file(s) identified.
 TESTS: alongside the fix, write NOW (per espalier/skills/espalier-testing/SKILL.md):
 1. A regression test that reproduces the original bug (must FAIL on the
@@ -796,10 +1013,36 @@ Discipline — the fix and its regression test together, a preparing
 refactor first as its own commit; message per
 espalier/rules/development-process.md → Commit Conventions, body cites
 fix/{slug}; stage by path, never espalier/. List them under "- Commits:".
+FILE WRITES: every change to a tracked file goes through Edit or Write —
+an append with `>>`, a heredoc, a script that writes a file all count as
+shell edits and are not allowed (Editing Discipline): they skip the edit
+hook. A write you made any other way is named in your report under
+"### Deviations".
+PITFALLS: under "### Pitfalls" in your report, one line per trap you hit
+or implicit rule you had to discover to finish this fix —
+`path:line — what a newcomer would get wrong here` — or the single line
+`- none`. Facts about the code, not a diary: these are offered to the
+human as knowledge for the next change.
 
 When done, write your coding report to:
 espalier/changes/fix/{slug}/coding-report.md
 ```
+
+**Every file the fix wrote passes the edit check** — the full lane's rule
+(`espalier/skills/espalier/stages/3-coding.md` → "Every file a task wrote
+passes the edit check"), run after every coder return over the commits
+since `Base-Ref`:
+
+```bash
+BASE=$(grep -E '^(- )?Base-Ref:' "espalier/changes/fix/$SLUG/pipeline-state.md" | tail -1 | sed 's/.*Base-Ref:[[:space:]]*//' | tr -d '[:space:]')
+[ -f espalier/hooks/check-layer-boundaries.sh ] && git diff --name-only "$BASE"..HEAD | while IFS= read -r f; do
+  [ -f "$f" ] || continue
+  bash espalier/hooks/check-layer-boundaries.sh "$PWD/$f" || echo "BOUNDARY: $f"
+done
+```
+
+A `BOUNDARY:` line is a red gate: back to the coder with the check's
+output, a new commit, the check again. No output is a pass.
 
 (With `test-mode: serial`, drop the TESTS lines — tests are written after
 the final panel PASS instead; see Stage 5/6. The mode read is the
@@ -890,13 +1133,23 @@ without counting a P0 round.
 
 1. **Baseline BOTH records** (`espalier/changes/fix/{slug}/review-record.md` and
    `.../security-record.md` — exists? size/mtime), then spawn the FRESH panel on
-   the CURRENT diff in ONE message — TWO agents, every round. Folded: the
+   the CURRENT diff in ONE message — TWO agents, every round. Each prompt
+   IS the full lane's — `espalier/skills/espalier/stages/4-panel.md` →
+   the "Stage 4 (Review)" and "Stage 4 (Security Audit …)" prompt blocks,
+   read them now, with `fix` as `{type}` — every line of it kept
+   (`CONTEXT PACK:`, `WHAT TO REVIEW:`, `COMMITS:`, `SPEC FIRST:`,
+   `DEVIATIONS:`, `ROUND:`, the write-and-sentinel lines); what follows
+   here is what this lane ADDS to those prompts, not a replacement. Folded: the
    diff already contains the tests; the reviewer's prompt adds "REVIEW THE
    TESTS TOO, in the same verdict: the `- REGRESSION_VERIFIED:` last line
    in coding-report.md (`false` = P0 — the test does not capture the bug);
    assertions meaningful, not tautological; original-feature coverage;
    failure-mode coverage (missing = P1). Abuse-test coverage waits for the
-   contract delta review." The security prompt adds: "Test files are in
+   contract delta review." Every reviewer prompt also carries the
+   `SPEC FIRST:` line of `espalier/skills/espalier/stages/4-panel.md` —
+   the fix's acceptance criteria one by one, before any quality check (a
+   fix has no tasks.md) — and, on the round after a `SPEC: FAIL`,
+   `QUALITY NOT YET RUN:`. The security prompt adds: "Test files are in
    scope for secrets / live-endpoint / fixture-data leakage only." Pass
    each agent the `CONTEXT PACK:` line
    (`espalier/changes/fix/{slug}/context-pack.md` — read first; paths and
@@ -925,6 +1178,11 @@ without counting a P0 round.
    missing/stale record as a pass.
 3. **Gate read (deterministic).** From EACH record:
    `V=$(grep '^VERDICT:' <record> | tail -1)`. Parse the verdict WORD and the counts.
+   Read the reviewer's `SPEC:` line first, exactly as
+   `stages/4-panel.md` step 3 does: none → an incomplete review (re-spawn
+   once); `SPEC: FAIL` → a FAIL round whose quality checks were not run,
+   and the next reviewer spawn is a full review, not a delta one; the
+   result goes in the round's row (`spec: PASS` / `spec: FAIL …`).
    - `ESCALATION_REQUIRED` (either agent, either lane, any stage) → do NOT
      advance and do NOT re-spawn: snapshot the sentinel, then run the escalation
      protocol (fix lane: the late-escalation prompt; full lane: escalate to the
@@ -936,17 +1194,24 @@ without counting a P0 round.
      espalier/agents/modes/fix-round.md first, then for every P0/P1 below
      run the Class Sweep — fix every sibling of the defect class, not the
      flagged line; one `### Class Sweep` block per finding in
-     coding-report.md.`): snapshot
-     both sentinels into pipeline-state.md Stage History
+     coding-report.md; commit each class as its own commit
+     (`fix({scope}): {class} (review round {n})`) — never amend a commit
+     this panel has seen.`): snapshot
+     both sentinels into pipeline-state.md Stage History as the row
+     `| 4 | ROUND {n} FAIL | {ts} | reviewer: … ; security: … |` (the
+     exact status the delivery brief, the findings digest and a resumed
+     session count)
      — appending in the same notes cell one bracketed finding line per
      FAILING agent (`[{P-sev} {≤80-char summary}]`; this snapshot is the
      findings digest's only source — the records are overwritten next
-     round), archive the current report (`report_archive
+     round) — and update the `Review Rounds:` numerator in the same edit,
+     archive the current report (`report_archive
      "espalier/changes/fix/{slug}" "stage3"` before the first fix round,
      `"round{n-1}-fix"` after), re-spawn with the combined findings, then **return to step 1 and re-review
      the new diff with the whole panel.** Never advance to Stage 5 on the
      coder's fix report alone — a fix is never the last action before the gate;
-     a clean panel is. Each non-PASS round increments the counter. Check the cap
+     a clean panel is. Each non-PASS round increments the counter ONCE (the
+     numerator above is that increment). Check the cap
      BEFORE re-spawning: if the counter already equals `max-code-rounds`
      (default 3, read from `espalier/.espalier-config` via
      `grep '^max-code-rounds:' espalier/.espalier-config | grep -oE '[0-9]+'`;
@@ -954,7 +1219,7 @@ without counting a P0 round.
      NOT re-spawned and no further panel round runs. Before stopping, set
      `- Status: ESCALATED` and add a Stage History row
      `| 4 | ESCALATED | {ts} | {reason, round count} |` in pipeline-state.md.
-     Otherwise re-spawn, increment the counter, and loop. (A security P0/P1
+     Otherwise re-spawn and loop. (A security P0/P1
      shares this counter.)
    - Advance ONLY when EVERY record's last sentinel has verdict word `PASS` or
      `PASS_WITH_FIXES` AND `p0=0` AND `p1=0` on the current code.
@@ -973,8 +1238,8 @@ without counting a P0 round.
    Then — after the Post-Review drift processing below — the **stage
    boundary**: read `- Session-Boundary:` (collected at the approval gate;
    no question here). `after-4` or `both` → write `- Current Stage: 5`,
-   print `run /clear, then /espalier-fix with the same bug text; the slug
-   collision offers Resume / extend at Stage 5`, and stop. Any other
+   print `run /clear, then /espalier-fix with no bug text: it resumes this
+   fix at Stage 5 (several fixes in flight → it asks which)`, and stop. Any other
    value, a missing line, or an unattended run → continue.
 
 Special check for fix lane: reviewer MUST verify the fix doesn't regress the
@@ -1000,7 +1265,11 @@ review-record.md). Do NOT run it on a P0 round.
 block marks its rule file stale and appends `convention_drift: {rule file}`
 (+ `(coupled_with: …)`) to pipeline-state.md; a `MALFORMED` block appends
 `convention_drift_malformed: {rule file} (reviewer bundled blocks — drift NOT
-indexed)` instead. It prints the lines it appended.
+indexed)` instead. A block whose rule file is not a file in the repo marks nothing and
+appends `convention_drift_unresolved: {rule file} (no such file in this
+repo — drift NOT indexed)` — treat it as the `MALFORMED` line is treated.
+Each line is written once (a second run adds nothing), at the end of the
+`## Stage History` section. It prints the lines it appended.
 
 On a `MALFORMED` line (Stage 4 has already PASSED when this parse runs) record
 it in pipeline-state.md and surface one line to the user; never write a fake P0
@@ -1052,10 +1321,12 @@ certificate refresh. Fix-lane deltas:
 - an escalation at the cap here sets `- Status: ESCALATED_LATE` (the fix's
   code is already committed at Stage 3 — the late-escalation path), with
   the `| 6 | ESCALATED | {ts} | {reason, round count} |` row;
-- the `TEST_SCOPE_INFLATION` detector already ran at the Stage 3 exit gate
-  (its new home) — a `LATE_ESCALATION_GATE:` line means STOP and run the
-  "Late-Escalation Prompt" (below) via `AskUserQuestion`; the bash only
-  detects, the prompt is yours.
+- the `TEST_SCOPE_INFLATION` detector lives at the Stage 3 exit gate
+  (step 4) and runs again on the exit-gate re-run after a contract spawn:
+  `grep -q '^- TEST_SCOPE_INFLATION: true' espalier/changes/fix/{slug}/coding-report.md`
+  succeeding there means STOP and run the "Stage 5/6 Late-Escalation
+  Prompt" (below) via `AskUserQuestion`; the bash only detects, the prompt
+  is yours.
 
 **`test-mode: serial`:** after the final panel PASS, one test-coder spawn
 writes the regression + original-feature + failure-mode tests PLUS the
@@ -1077,8 +1348,9 @@ racing a rewrite certifies the wrong tree). The panel therefore sees the
 result BEFORE its first verdict.
 **Skip condition:** each verified run also appends
 `- REGRESSION_VERIFIED_SCOPE: {hash}` (the helper below); when the current
-scope hash equals the last recorded one the helper skips both runs and
-re-appends the previous result marked `(cached)` — see **Cache** below.
+scope hash equals the last recorded one and that result was `true`, the
+helper skips both runs and re-appends it marked `(cached)` — see **Cache**
+below.
 (With `test-mode: serial`: run it once, after the last test-writing spawn,
 before Stage 6 — as pre-v0.23.)
 
@@ -1129,8 +1401,10 @@ round-1 panel:
 - **Cache** — the helper appends `- REGRESSION_VERIFIED_SCOPE: {hash}`
   (the test files' contents) after every run; when the current hash equals
   the last recorded one (this report, else the newest `coding-log/`
-  report) it skips both runs and re-appends the previous result marked
-  `(cached)`.
+  report) AND that result was `true`, it skips both runs and re-appends
+  it marked `(cached)`. A `false` or `skipped` result is never replayed:
+  the coder answers those by changing the source (or installing what was
+  missing) with the test untouched, so the check runs again.
 - No `Base-Ref` → `skipped — no Base-Ref recorded`; no test file named →
   `skipped — no regression test file named`. It appends the
   `- REGRESSION_VERIFIED:` line and the scope line and prints the former.
@@ -1200,9 +1474,10 @@ if grep -qE '^VERDICT: ESCALATION_REQUIRED|^\*\*Verdict:\*\* ESCALATION_REQUIRED
 fi
 ```
 
-Same contract as Stage 5: a `LATE_ESCALATION_GATE:` line means STOP and run the
-"Stage 5/6 Late-Escalation Prompt" (below) via `AskUserQuestion`, handing it the
-reviewer's Escalation Reason block. Detection is bash; the prompt is yours.
+A `LATE_ESCALATION_GATE:` line — printed by the snippet above and nowhere
+else — means STOP and run the "Stage 5/6 Late-Escalation Prompt" (below) via
+`AskUserQuestion`, handing it the reviewer's Escalation Reason block.
+Detection is bash; the prompt is yours.
 
 **Fixpoint + certificate.** Stage 6 is a loop like Stage 4: freshness-check
 review-record.md against its baseline each round, snapshot each round's
@@ -1228,7 +1503,7 @@ NOT re-spawned and no further panel round runs. Before stopping, set
 `- Status: ESCALATED_LATE` (the fix's code is already committed at Stage 3, so
 a Stage 6 escalation is the late-escalation path) and add a Stage History row
 `| 6 | ESCALATED | {ts} | {reason, round count} |` in pipeline-state.md.
-Otherwise re-spawn, increment the counter, and loop. On a clean PASS
+Otherwise re-spawn and loop (the numerator went up once, with the `ROUND {n} FAIL` row). On a clean PASS
 (per the gate read above), refresh `Reviewed-Diff` in pipeline-state.md (same
 `git add -A` + fingerprint command as Stage 4) so it now covers the added
 tests; the push gate compares against this.
@@ -1246,7 +1521,8 @@ a partial fix is stated in the brief rather than filed. Otherwise:
 A fix ships as two pull requests exactly as a feat does; Stages 3–7 are shared.
 
 **Outside mode (v0.30 — `outside-root:` in `espalier/.espalier-config`).** The
-procedure below is run UNCHANGED; `espalier-pr.sh` reads the key and changes
+procedure below is run UNCHANGED (7.2's snippet detects the mode itself and
+projects every back-link); `espalier-pr.sh` reads the key and changes
 what the calls do: `project` / `project-sweep` / `sync` / `close` commit the
 named paths into the outside root's local git repo (via
 `espalier/hooks/espalier-outside.sh commit`) instead of projecting an espalier
@@ -1262,8 +1538,11 @@ honours `.gitignore` so the per-clone sidecars stay out. (The legacy
 `espalier/.conventions.tsv` is read-only to this plugin version — never
 written, nothing to stage.)
 
-Commit code the coder left uncommitted under the message its report carries;
-the coder's commits are pushed as made, never squashed or rebased. The full
+Commit code the coder left uncommitted under the message its report carries,
+with an explicit pathspec — `git commit -m "{message}" -- {paths}`, never a
+bare `git commit`: `certificate_write` ran `git add -A`, so `espalier/` is
+already staged and a bare commit absorbs it (`push` then refuses the code
+branch). The coder's commits are pushed as made, never squashed or rebased. The full
 procedure — including the two invariants that keep the checkout on the code
 branch and push both refs safely past the gate — is the espalier skill's
 `stages/7-10-delivery.md` → "Stage 7: The Split". Five steps, in this order —
@@ -1282,8 +1561,16 @@ each one's output is the next one's input:
 1. **Sweep.** Spawn `harness-reviewer` with `WIKI SWEEP:` on the prompt line
    (`espalier/agents/modes/wiki-sweep.md`) over this fix's diff, `espalier/wiki/`
    and `espalier/rules/`. It edits the files it patches, records its verdicts
-   in `doc-patches.md`, and stops. Skip the spawn when the diff touches no
-   source file. This matters more in this lane than anywhere: the fix lane
+   in `doc-patches.md`, and stops. When requirements.md's
+   `## Spec correction` names wiki or rules lines, add to the prompt
+   `SPEC CORRECTION: {each line: path — "old" → "new"}` — the human
+   approved that wording; each is a required PATCH even though no diff hunk
+   forces it (`modes/wiki-sweep.md` rule 8), and after the sweep
+   `clear_stale "{path}"` for each file it patched. A `NOT FOUND` line in
+   the sweep's block keeps that file's flag and is named in the Stage 7
+   summary. Skip the spawn when the
+   diff touches no source file and the section is `none`, and record
+   `| 7 | SWEEP-SKIPPED | {ts} | no source files |`. This matters more in this lane than anywhere: the fix lane
    stops at Stage 7, so it is the ONLY point at which a fix can refresh a doc
    it invalidated.
 2. **Record** — 7.1 (own commits) and 7.2 (back-links), BEFORE anything is
@@ -1328,12 +1615,12 @@ Reason is this fix's `# Bug:` title). Entries whose `slug` is `unknown` /
 written twice — the same slug can legitimately appear as `primary` and
 `call_path` in different fixes:
 
-```bash
-. espalier/hooks/drift-helpers.sh && backlink_all "$SLUG"
-```
-
-`backlink_all` parses the frontmatter itself and calls `_backlink_one` per
-entry; it prints one line per row written (`fix/{slug} -> {causing} ({role})`).
+`backlink_all "$SLUG"` (drift-helpers.sh) parses the frontmatter itself and
+calls `_backlink_one` per entry; it prints one line per row WRITTEN
+(`fix/{slug} -> {causing} ({role})`) and nothing for a row already there.
+It is called ONCE, inside the block below, which needs that output to know
+which state files to project — a call made before the block would write the
+rows and leave the block with nothing to project.
 
 **Those rows land in ANOTHER change's records, so they need projecting too.**
 Under the PR split each change's `espalier/` paths ride its own branch, and
@@ -1353,7 +1640,11 @@ git rev-parse --verify --quiet "refs/heads/$REF" >/dev/null \
            | sed 's/.*Base-Ref:[[:space:]]*//' | tr -d '[:space:]')
 ROWS=$(backlink_all "$SLUG")
 printf '%s\n' "$ROWS"
-for CAUSING in $(printf '%s\n' "$ROWS" | awk '{print $3}' | sort -u); do
+# Outside mode: `espalier` is a gitignored symlink, so no ref of THIS repo
+# ever holds $P and the guard below could never pass. There is no espalier
+# PR to collide with either — the row is committed into the outside root.
+OUTSIDE=no; [ -L espalier ] && OUTSIDE=yes
+for CAUSING in $(printf '%s\n' "$ROWS" | awk '{print $(3)}' | sort -u); do
   P="espalier/changes/$CAUSING/pipeline-state.md"
   # Only when that file already exists on the espalier branch. A causing change
   # still in flight has never been merged, so projecting it here would add its
@@ -1362,7 +1653,7 @@ for CAUSING in $(printf '%s\n' "$ROWS" | awk '{print $3}' | sort -u); do
   # merges. The ref MUST be non-empty: with an empty one the test reads `:$P`,
   # which is the INDEX — certificate_write's `git add -A` has staged everything
   # there, so the guard would always pass.
-  if [ -n "$REF" ] && git cat-file -e "$REF:$P" 2>/dev/null; then
+  if [ "$OUTSIDE" = yes ] || { [ -n "$REF" ] && git cat-file -e "$REF:$P" 2>/dev/null; }; then
     espalier/hooks/espalier-pr.sh fix "$SLUG" project \
       "chore(espalier): back-link from $SLUG to $CAUSING" "$P"
   else
@@ -1374,11 +1665,19 @@ done
 
 A causing change merged before this fix's Base-Ref is on that ref; one still
 in flight is not — which is exactly the line between "ride this PR" and "ride
-its own".
+its own". In outside mode there is no such line: every back-link row is
+committed into the outside root's repo by the `project` call, in flight or
+not.
 
 ### 7.3 Project, push, open
 
-After 7.1 and 7.2 have written everything Stage 7 records:
+After 7.1 and 7.2 have written everything Stage 7 records. Before the `push`
+call, read `- Push-Target:` exactly as `espalier/skills/espalier/stages/7-10-delivery.md`
+step 4 does ("The push target is read before the `push` call") — its three
+cases, its questions and its unattended defaults apply here unchanged, with
+`fix` as the type: a target naming the canonical remote pushes with no
+question; `ASK` or no line asks (unattended: pushes to the canonical remote
+and records `PUSH-DEFAULT`); a different remote stops with a `PAUSED` row.
 
 ```bash
 espalier/hooks/espalier-pr.sh fix "$SLUG" project "chore(espalier): $SLUG — pipeline records"
@@ -1407,16 +1706,16 @@ After reqs written, parse for:
 |--------|-----------|--------|
 | Files predicted | > 5 | requirements.md "## Files likely touched" (mandatory Stage 1 section) |
 | Layers predicted | > 2 | requirements.md "## Layers involved" (mandatory Stage 1 section) |
-| Data model change | any | grep for "schema", "migration", "model change" |
-| New external dep | any | grep "depends on", "requires new" |
+| Data model change | any | the FIX needs one: a schema or migration file under "## Files likely touched", or "schema" / "migration" / "model change" under "## Expected behaviour" — a mention in "## Root Cause" or "## Symptom" prose (the bug's history) is not a signal |
+| New external dep | any | "depends on" / "requires new" under "## Expected behaviour" or "## Files likely touched" |
 | Reporter says "needs redesign" | exact phrase | grep |
 
 ### Stage 3 Gate (reactive)
 After coder returns:
 | Signal | Threshold | Source |
 |--------|-----------|--------|
-| Files modified + created | > 5 (**non-test files only** — the fold moves test files into this diff; counting them would trip the gate on former Stage-5 work) | coding-report.md |
-| Layers touched | > 2 (non-test files only, same reason) | coding-report.md |
+| Files modified + created | > 5 (**non-test files only** — the fold moves test files into this diff; counting them would trip the gate on former Stage-5 work) | `git diff --name-only {Base-Ref}` (under `--simple` also `git ls-files --others --exclude-standard`), minus the test files the coding reports list — the whole fix since `Base-Ref`, not the current spawn's report, which after a handoff or a fix round names only its own files |
+| Layers touched | > 2 (non-test files only, same reason) | the same file list |
 | Coder reported "scope creep" | any | coding-report.md notes |
 | Build fail crossing modules | any | coding-report.md build status |
 
@@ -1429,7 +1728,11 @@ If coding-report.md contains:
 → fire late-escalation prompt.
 
 ### Reviewer-Flagged Gate (any review round — Stage 4 / contract delta / serial Stage 6)
-If review-record.md `**Verdict:** ESCALATION_REQUIRED` → fire late-escalation prompt with reviewer's Escalation Reason context.
+If the last `VERDICT:` sentinel line of review-record.md or security-record.md
+(`grep '^VERDICT:' <record> | tail -1`) carries the word `ESCALATION_REQUIRED`
+→ fire the late-escalation prompt with that agent's Escalation Reason block.
+(A record written before the sentinel existed says `**Verdict:** ESCALATION_REQUIRED`
+instead; the serial Stage 6 snippet reads both.)
 
 ### Stage 1/3 Prompt (clean migration possible)
 
@@ -1446,17 +1749,28 @@ Options:
   3. Abort — leave fix/{slug} as-is, Status: ABORTED.
 ```
 
+**Unattended (`interactivity_mode` returns `unattended`): no question.** A
+tripped Stage 1 or Stage 3 gate stops the lane: set `- Status: ESCALATED`,
+add the row `| {1|3} | ESCALATED | {ts} | fix-lane scope exceeded: {tripped signals} — human decides: /espalier, override, or abort |`,
+print the tripped signals, and stop. Nothing is migrated, overridden or
+reverted without a human; commits a Stage 3 coder already made stay on the
+branch.
+
 Migration mechanics: `mv espalier/changes/fix/{slug} → espalier/changes/feat/{slug}-fix`;
 mutate frontmatter (`type: feat`, `escalated_from: fix/{slug}`); reset Current Stage; hand off via `/espalier --resume`.
+Under `--simple` the folder is the simple one and the run stays simple:
+`mv espalier/.simple/{slug} espalier/.simple/{slug}-fix`, the same
+frontmatter change, `- Type: feat` in its state file (the `- Mode: simple`
+line stays), reset Current Stage, hand off via `/espalier --simple --resume`.
 
 ### Stage 5/6 Late-Escalation Prompt
 
 ```
-{Stage 5: Test scope inflation | Stage 6: Reviewer flagged ESCALATION_REQUIRED}
+{Test scope inflation (Stage 3 exit — folded; Stage 5 — serial) | Reviewer flagged ESCALATION_REQUIRED (Stage {4|6})}
 
 Code committed at Stage 3: {commits since Base-Ref — sha — subject, one per line} ({files})
-{Stage 5: Test sub-agent needs {N} additional files in {layers}}
-{Stage 6: Reviewer Escalation Reason: {analysis}}
+{Test scope: the tests need {N} additional files in {layers}}
+{Reviewer: Escalation Reason: {analysis}}
 
 Options:
   1. Revert the Stage 3 commits + abort fix
@@ -1467,12 +1781,27 @@ Options:
          the Stage 3 commits stay on the branch; reset Current Stage: 1;
          resume via /espalier --resume
   3. Ship as partial fix + file root-cause feat
-       → Continue to Stage 7; Status: PARTIAL_FIX
+       → Continue from the stage that fired this prompt — the review is
+         never skipped: with no `Reviewed-Diff:` certificate on record the
+         next step is Stage 4, and Stage 7 follows only its PASS;
+         Status: PARTIAL_FIX
        → AFTER Stage 7's push completes, auto-create the
          espalier/changes/feat/{slug}-root-cause/ skeleton with
          filed_from_partial_fix + inherited caused_by, `- Status: FILED`
        → User invokes /espalier feat: ... later (or the full lane's
          FILED-skeleton scan adopts it)
+```
+
+**Option 3 never reaches Stage 7 unreviewed.** The Test-Scope Gate can fire
+at the Stage 3 exit (folded mode), before any review round. "Ship as partial
+fix" then means: carry on with Stage 4 on the code as it stands (the panel's
+`SPEC:` line and verdict are read as usual, its rounds count against
+`max-code-rounds`), write the certificate on PASS, and only then Stage 7.
+Before the `push` call, check it — a missing line is a stop, not a warning:
+
+```bash
+grep -qE '^(- )?Reviewed-Diff:' "espalier/changes/fix/$SLUG/pipeline-state.md" \
+  || echo "NOT REVIEWED: run Stage 4 before Stage 7 — a partial fix ships reviewed or not at all"
 ```
 
 If the run is unattended (the prompt cannot fire) or the user declines all
@@ -1555,11 +1884,23 @@ When Stage 7 passes:
   `### Deviations` or the Stage History a `BLOCKED` row, append the entries
   to `requirements-notes.md` under `## Settled for next time` (one line
   each, verbatim). Both ride the bookkeeping projection below.
+- **Knowledge — offered, never written unasked.** BEFORE the bookkeeping
+  projection below, so a kept entry rides it: the full lane's offer
+  (`espalier/skills/espalier/stages/7-10-delivery.md` → "Knowledge —
+  offered, never written unasked"), with `fix` as the type —
+  `. espalier/hooks/drift-helpers.sh && knowledge_candidates "espalier/changes/fix/{slug}"`
+  writes `log.md` and prints `knowledge candidates: N`. N is 0 → say and
+  ask nothing. N > 0 and interactive → draft the entries worth keeping as
+  that section says and ask its one question (Keep all / Keep some / Keep
+  none) in its own `AskUserQuestion` — this lane has no Stage 10
+  checkpoint to add it to; `knowledge_add` each kept entry with
+  `"fix/{slug}"` as the source. Unattended: write nothing; `log.md` keeps
+  the candidates. `close` projects `espalier/knowledge` with the records.
 - Project the espalier bookkeeping onto the espalier PR — never commit it on
   the code branch, whose PR is code only (`push` refuses a code branch
   carrying `espalier/` paths):
   `espalier/hooks/espalier-pr.sh fix {slug} close 'chore(espalier): close {slug}'`
-  (+ ` espalier/changes/fix/{slug} espalier/conventions espalier/maps/{map-slug}`
+  (+ ` espalier/changes/fix/{slug} espalier/conventions espalier/knowledge espalier/maps/{map-slug}`
   when charted). `close` projects and pushes — the brief and `COMPLETE` reach
   the espalier PR here and nowhere else — then retires this checkout's copies
   that the pushed branch holds byte-for-byte, so the next `git pull` after the

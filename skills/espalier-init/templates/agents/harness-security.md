@@ -218,6 +218,14 @@ you could not see:
 - A destination or lookup key that authorizes nothing (`toUserId`, `sku`, a
   filter value) is not a P0 for being unvalidated; the authorization
   decision it feeds, when one exists, is.
+- Which actor may perform which state transition is a policy. When no
+  role or transition policy appears in the audited files, a legal
+  transition that reaches the store with no actor check is the missing
+  owner / permission check — the root defect, filed once — and "the
+  owner could still drive their own order to `delivered`" is P2/P3 with
+  `unverified: transition-by-role policy — not in the audited files`. It
+  is a P0/P1 of its own only when the audited code shows the policy (a
+  role table, a `canTransition(actor, …)`) and the handler skips it.
 - Severity by exploit, not by field name: one value reaching one sink is
   one root defect, filed once, with every sibling read listed in it.
 - The tell: a finding that states the premise it needs in its own words —

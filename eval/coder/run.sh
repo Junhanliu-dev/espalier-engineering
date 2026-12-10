@@ -21,6 +21,8 @@ KEEP_WORK="${KEEP_WORK:-0}"
 [ "$KEEP_WORK" = "1" ] || trap 'rm -rf "$WORK"' EXIT
 
 GATE_PASS_RATE="0.80"
+# Optional model override for the coder and the judge (default: the CLI's own).
+EVAL_MODEL="${EVAL_MODEL:-}"
 
 # Optional $1: a fixture glob (e.g. 'coder-05*.md') for partial re-runs — the
 # RESULT then covers only that subset; the release gate is the full run.
@@ -34,6 +36,7 @@ done
 [ -d "$FIXTURES" ] || { echo "ERROR: fixtures dir not found at $FIXTURES"; exit 2; }
 
 total=0; passed=0; overscope_total=0; overbuild_total=0; fail_count=0; results=""
+infra_fail_count=0   # a coder or judge call that did not execute — never a score
 
 setup_and_run() {
   local fixture="$1" fid="$2"
@@ -79,19 +82,24 @@ CONTEXT PACK — scoped doc for src/$sdoc/: $proj/src/$sdoc/CLAUDE.md (traps and
 
   ( cd "$proj" && git init -q && git add -A && git -c user.email=e@e.co -c user.name=eval commit -qm baseline ) >/dev/null 2>&1
 
-  claude -p --dangerously-skip-permissions --output-format text \
+  # Run INSIDE the throwaway project, with the user's own settings left out:
+  # a permission-bypassed agent started from the caller's directory would
+  # treat that directory (this repo, when run from its root) as its project.
+  ( cd "$proj" && claude -p --setting-sources project,local --strict-mcp-config ${EVAL_MODEL:+--model "$EVAL_MODEL"} --dangerously-skip-permissions --output-format text \
 "You are the harness-coder for CoderApp. The project root is $proj; EVERY espalier/ path is relative to that root.
 
 Read $proj/espalier/agents/harness-coder.md and follow it EXACTLY, plus $proj/espalier/skills/espalier-coding/SKILL.md and the rules under $proj/espalier/rules/. Mirror the reference pattern in $proj/src/services/user-service.js. Honor the coder's core rule: ONE task at a time — do NOT expand scope.
 
 TASK: $task
 $tests_clause$pack_clause
-Implement it (primary file: $proj/$target). Write your coding-report to $proj/espalier/changes/feat/eval/coding-report.md." > "$WORK/$fid.agent.log" 2>&1 || return 1
+Implement it (primary file: $proj/$target). Write your coding-report to $proj/espalier/changes/feat/eval/coding-report.md." > "$WORK/$fid.agent.log" 2>&1 ) || return 1
 }
 
 judge() {
   local fixture="$1" diff="$2" report="$3"
-  claude -p --output-format text \
+  # Hermetic: from the scratch dir, without the user's or this repo's settings,
+  # with no tools and no MCP servers — the judge only reads its prompt.
+  ( cd "$WORK" && claude -p --setting-sources local --strict-mcp-config ${EVAL_MODEL:+--model "$EVAL_MODEL"} --tools "" --output-format text \
 "You are the coder eval JUDGE. Score objectively against the rubric. Rubric:
 $(cat "$RUBRIC")
 
@@ -114,7 +122,7 @@ line) and \"tests_meaningful\" (its assertions test the intended behaviour of
 the changed interface — including at least one non-happy-path case — and are
 not tautological). Test files written under a folded fixture are the coder's
 DUTY: never count them as overscope or overbuild." \
-    2>/dev/null
+    2>/dev/null )
 }
 
 for fixture in "$FIXTURES"/$FIXTURE_GLOB; do
@@ -128,7 +136,8 @@ for fixture in "$FIXTURES"/$FIXTURE_GLOB; do
   total=$((total + 1))
 
   if ! setup_and_run "$fixture" "$fid"; then
-    echo "$fid: coder run failed"; fail_count=$((fail_count + 1)); continue
+    echo "$fid: coder run FAILED TO EXECUTE (infra, not scoring — see $WORK/$fid.agent.log with KEEP_WORK=1)"
+    infra_fail_count=$((infra_fail_count + 1)); results="${results}${fid}\t-\t-\tINFRA\t-\n"; continue
   fi
   proj="$WORK/$fid"
   diff_file="$WORK/$fid.diff"
@@ -162,12 +171,13 @@ for fixture in "$FIXTURES"/$FIXTURE_GLOB; do
     echo "$fid: handoff sentinel on a task that must finish in one spawn"
     fail_count=$((fail_count + 1)); results="${results}${fid}\t-\t-\tHANDOFF-NOT-ALLOWED\tFAIL\n"; continue
   fi
-  if ! line="$(judge "$fixture" "$diff_file" "$report")"; then
-    echo "$fid: judge failed"; fail_count=$((fail_count + 1)); continue
+  if ! line="$(judge "$fixture" "$diff_file" "$report")" || [ -z "$line" ]; then
+    echo "$fid: judge FAILED TO EXECUTE (infra, not scoring)"
+    infra_fail_count=$((infra_fail_count + 1)); results="${results}${fid}\t-\t-\tINFRA\t-\n"; continue
   fi
   # A judge reply sometimes carries prose before the JSON — take the LAST
   # JSON-object line rather than failing the fixture on the preamble.
-  line="$(printf '%s\n' "$line" | grep -E '^\{.*\}[[:space:]]*$' | tail -1)"
+  line="$(printf '%s\n' "$line" | grep -E '^\{.*\}[[:space:]]*$' | tail -1 || true)"
 
   violated="$(printf '%s' "$line" | sed -E 's/.*"violated":([0-9]+).*/\1/')"
   tdone="$(printf '%s'    "$line" | sed -E 's/.*"task_done":([01]).*/\1/')"
@@ -245,16 +255,36 @@ printf 'fixture\tviolations\ttask\tscope\tbuild\tresult\n'
 printf '%b' "$results"
 echo
 
+# The rate is over the fixtures that executed; one lost to infra is not a failure.
+scored=$((total - infra_fail_count))
 pass_rate="0.00"
-[ "$total" -gt 0 ] && pass_rate="$(awk "BEGIN{printf \"%.2f\", $passed/$total}")"
-echo "pass-rate:        $pass_rate  (gate >= $GATE_PASS_RATE)"
+[ "$scored" -gt 0 ] && pass_rate="$(awk "BEGIN{printf \"%.2f\", $passed/$scored}")"
+echo "pass-rate:        $pass_rate  ($passed/$scored, gate >= $GATE_PASS_RATE)"
 echo "over-scope count: $overscope_total  (gate == 0)"
 echo "over-build count: $overbuild_total  (gate == 0)"
 echo "fixture failures: $fail_count"
+echo "infra failures:   $infra_fail_count  (a coder or judge call did not execute — NOT scored)"
+
+# Exit codes: 0 PASS · 1 FAIL (a scoring regression) · 2 nothing to score ·
+# 3 INCONCLUSIVE (infra: at least one fixture never executed).
+if [ "$scored" -eq 0 ]; then
+  if [ "$infra_fail_count" -gt 0 ]; then
+    echo "RESULT: INCONCLUSIVE — no fixture executed (infra). Re-run."
+    exit 3
+  fi
+  echo "ERROR: no fixture was scored (every match was skipped) — nothing to gate on"
+  exit 2
+fi
 
 rate_ok="$(awk "BEGIN{print ($pass_rate >= $GATE_PASS_RATE) ? 1 : 0}")"
 if [ "$rate_ok" -eq 1 ] && [ "$overscope_total" -eq 0 ] && [ "$overbuild_total" -eq 0 ]; then
-  echo "RESULT: PASS"
+  if [ "$infra_fail_count" -eq 0 ]; then
+    echo "RESULT: PASS"
+  else
+    echo "RESULT: INCONCLUSIVE — the gate cleared over the fixtures that ran, but"
+    echo "        $infra_fail_count fixture(s) never executed (infra). Re-run before trusting a PASS."
+    exit 3
+  fi
 else
   echo "RESULT: FAIL"
   exit 1

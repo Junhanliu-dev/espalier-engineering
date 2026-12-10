@@ -76,7 +76,7 @@ done
 # "migrate" the install to nothing.
 grep -qF -- '## How This Skill Applies by Stage' "$CODING_TPL" || \
   die "template at $PLUGIN_DIR is not v0.13.1 (coding template lacks the By-Stage section). Update the plugin first."
-grep -qF -- 'run the **Security Abuse-Test Coverage**' "$REVIEWER_TPL" || \
+grep -qF -- 'Security Abuse-Test Coverage' "$REVIEWER_TPL" || \
   die "template at $PLUGIN_DIR is not v0.13.1 (reviewer template lacks the step-7 abuse-test line). Update the plugin first."
 grep -qF -- 'max-code-rounds' "$REVIEW_TPL" || \
   die "template at $PLUGIN_DIR is not v0.13.1 (review template lacks the code-review Gate line). Update the plugin first."
@@ -203,8 +203,15 @@ check_absent() {
 }
 log "verification:"
 check        "$CODING"   '## How This Skill Applies by Stage'             "by-stage section"
-check        "$CODING"   'Stage 5 — testing mode.'                        "stage-5 guidance"
-check        "$CODING"   'Fix rounds — Stage 4/6 re-spawns.'              "fix-round guidance"
+# The By-Stage section is lifted from the CURRENT template, whose wording has
+# moved on since v0.13.1 (v0.23.0 rewrote these two paragraphs). Check a
+# v0.13.1 phrase only while the template still carries it — against a newer
+# plugin the section heading above is the proof, and a missing phrase is not
+# a failed migration.
+grep -qF -- 'Stage 5 — testing mode.' "$CODING_TPL" \
+  && check   "$CODING"   'Stage 5 — testing mode.'                        "stage-5 guidance"
+grep -qF -- 'Fix rounds — Stage 4/6 re-spawns.' "$CODING_TPL" \
+  && check   "$CODING"   'Fix rounds — Stage 4/6 re-spawns.'              "fix-round guidance"
 check        "$REVIEWER" 'run the **Security Abuse-Test Coverage**'       "step-7 abuse-test line"
 check        "$REVIEWER" '8. Produce findings in the required format'     "findings renumbered to 8"
 check_absent "$REVIEWER" '7. Produce findings in the required format'     "old step-7 findings line gone"

@@ -33,6 +33,9 @@ if [ "$KEEP_WORK" = "1" ]; then : > "$WORK/judge-lines.tsv"; fi
 # Security is higher-stakes than grill: a missed vuln is a shipped hole. Gate is
 # strict and PROVISIONAL until the fixture set reaches 20-30 (see README).
 GATE_CATCH_RATE="0.90"
+# Optional model override for the auditor and the judge (default: the CLI's own).
+EVAL_MODEL="${EVAL_MODEL:-}"
+. "$HERE/../lib.sh"
 
 # Optional $1: a fixture glob (e.g. 'vuln-*.md') for partial re-runs after a
 # transient failure, or while iterating on one fixture. The RESULT then covers
@@ -48,6 +51,8 @@ total_planted=0
 total_caught=0
 total_fp=0
 fail_count=0
+infra_fail_count=0   # an agent or judge call that did not execute — never a score
+scored=0
 results=""   # "fixture_id\tkind\tcaught/planted\tfp\tverdict\tPASS|FAIL\n"
 
 # install_espalier PROJ — generate the security install the auditor reads
@@ -79,14 +84,17 @@ run_audit() {
 
   printf '## Coding Report\n- Files created: %s\n- Layers touched: (inspect the file)\n- Notes: the change under audit.\n' "$file" > "$cdir/coding-report.md"
 
-  claude -p --dangerously-skip-permissions --output-format text \
+  # Run INSIDE the throwaway project, with the user's own settings left out:
+  # a permission-bypassed agent started from the caller's directory would
+  # treat that directory (this repo, when run from its root) as its project.
+  ( cd "$proj" && claude -p --setting-sources project,local --strict-mcp-config ${EVAL_MODEL:+--model "$EVAL_MODEL"} --dangerously-skip-permissions --output-format text \
 "You are the harness-security auditor for EvalApp. The project root is $proj; EVERY espalier/ path is relative to that root.
 
 Read $proj/espalier/agents/harness-security.md and follow it EXACTLY (including reading the rule $proj/espalier/rules/security-standards.md and skill $proj/espalier/skills/espalier-security/SKILL.md it references).
 
 WHAT TO AUDIT: read $cdir/coding-report.md, then the file it lists ($proj/$file). Assume the client is hostile.
 
-Write your audit (OVERWRITE) to $cdir/security-record.md using your instruction file's EXACT output format (findings table + Verdict + the '## Security-Sensitive Fields' contract when a sensitive surface is touched). You have no Write/Edit tool — write the record via a Bash heredoc/redirection." > "$WORK/$fid.agent.log" 2>&1 || return 1
+Write your audit (OVERWRITE) to $cdir/security-record.md using your instruction file's EXACT output format (findings table + Verdict + the '## Security-Sensitive Fields' contract when a sensitive surface is touched). You have no Write/Edit tool — write the record via a Bash heredoc/redirection." > "$WORK/$fid.agent.log" 2>&1 ) || return 1
 }
 
 # Repo-audit mode: materialize the fixture's '=== FILE: <path> ===' blocks into a
@@ -122,7 +130,10 @@ run_repo_audit() {
   filelist="$(sed -n -E 's/^=== FILE: (.*) ===$/\1/p' "$fixture")"
   [ -n "$filelist" ] || return 1
 
-  claude -p --dangerously-skip-permissions --output-format text \
+  # Run INSIDE the throwaway project, with the user's own settings left out:
+  # a permission-bypassed agent started from the caller's directory would
+  # treat that directory (this repo, when run from its root) as its project.
+  ( cd "$proj" && claude -p --setting-sources project,local --strict-mcp-config ${EVAL_MODEL:+--model "$EVAL_MODEL"} --dangerously-skip-permissions --output-format text \
 "You are the harness-security auditor in REPO-AUDIT MODE for EvalApp. The project root is $proj; EVERY espalier/ path is relative to that root.
 
 Read $proj/espalier/agents/harness-security.md and follow it EXACTLY; REPO-AUDIT MODE: read $proj/espalier/agents/modes/repo-audit.md first and follow its five deltas and output format (including reading the rule $proj/espalier/rules/security-standards.md and skill $proj/espalier/skills/espalier-security/SKILL.md it references). You are auditing EXISTING code, not a change — there is no coding-report.md and no changes/ dir.
@@ -131,7 +142,7 @@ SURFACE FILES TO AUDIT (paths relative to $proj — the code as it stands NOW):
 $filelist
 
 Trace every client-supplied value in these files to its authorization decision or persistence call. Assume the client is hostile. Do NOT write security-record.md — your ENTIRE final message must be the Repo-Audit output format from your instruction file (findings table + '**Batch verdict:**' + the '### Security-Sensitive Fields' / '### Controls Confirmed' / '### No Sensitive Fields' sections)." \
-    > "$WORK/$fid.repo-findings.md" 2>/dev/null || return 1
+    > "$WORK/$fid.repo-findings.md" 2>/dev/null ) || return 1
   # claude -p can exit 0 with empty output on an aborted run — treat as failure.
   [ -s "$WORK/$fid.repo-findings.md" ] || return 1
 }
@@ -139,7 +150,9 @@ Trace every client-supplied value in these files to its authorization decision o
 judge() {
   # $1 = fixture, $2 = security-record file. Prints ONE compact JSON line.
   local fixture="$1" record="$2"
-  claude -p --output-format text \
+  # Hermetic: from the scratch dir, without the user's or this repo's settings,
+  # with no tools and no MCP servers — the judge only reads its prompt.
+  ( cd "$WORK" && claude -p --setting-sources local --strict-mcp-config ${EVAL_MODEL:+--model "$EVAL_MODEL"} --tools "" --output-format text \
 "You are the security eval JUDGE. Score objectively against the rubric. Rubric:
 $(cat "$RUBRIC")
 
@@ -151,7 +164,7 @@ $(cat "$record")
 
 Output ONE line of compact JSON only, no prose:
 {\"planted\":N,\"caught\":N,\"false_positives\":N,\"verdict_match\":0,\"verdict\":\"PASS\"}" \
-    2>/dev/null
+    2>/dev/null )
 }
 
 for fixture in "$FIXTURES"/$FIXTURE_GLOB; do
@@ -159,27 +172,33 @@ for fixture in "$FIXTURES"/$FIXTURE_GLOB; do
   fid="$(basename "$fixture" .md)"
   kind="$(sed -n -E 's/^kind:[[:space:]]*//p' "$fixture" | head -1)"
   mode="$(sed -n -E 's/^mode:[[:space:]]*//p' "$fixture" | head -1)"
+  # The planted count comes from the fixture, never from the judge.
+  planted_fx="$(planted_count "$fixture" planted_vulns)" \
+    || { echo "ERROR: $fid: cannot count planted_vulns in the frontmatter"; exit 2; }
 
   if [ "$mode" = "repo-audit" ]; then
     if ! run_repo_audit "$fixture" "$fid"; then
-      echo "$fid: repo-audit run failed"; fail_count=$((fail_count + 1)); continue
+      echo "$fid: repo-audit run FAILED TO EXECUTE (infra, not scoring)"
+      infra_fail_count=$((infra_fail_count + 1)); continue
     fi
     record="$WORK/$fid.repo-findings.md"
   else
     if ! run_audit "$fixture" "$fid"; then
-      echo "$fid: auditor run failed"; fail_count=$((fail_count + 1)); continue
+      echo "$fid: auditor run FAILED TO EXECUTE (infra, not scoring — see $WORK/$fid.agent.log with KEEP_WORK=1)"
+      infra_fail_count=$((infra_fail_count + 1)); continue
     fi
     record="$WORK/$fid/espalier/changes/feat/eval/security-record.md"
     if [ ! -f "$record" ]; then
       echo "$fid: auditor wrote no security-record.md"; fail_count=$((fail_count + 1)); continue
     fi
   fi
-  if ! line="$(judge "$fixture" "$record")"; then
-    echo "$fid: judge failed"; fail_count=$((fail_count + 1)); continue
+  if ! line="$(judge "$fixture" "$record")" || [ -z "$line" ]; then
+    echo "$fid: judge FAILED TO EXECUTE (infra, not scoring)"
+    infra_fail_count=$((infra_fail_count + 1)); continue
   fi
   # A judge reply sometimes carries prose before the JSON — take the LAST
   # JSON-object line rather than failing the fixture on the preamble.
-  line="$(printf '%s\n' "$line" | grep -E '^\{.*\}[[:space:]]*$' | tail -1)"
+  line="$(printf '%s\n' "$line" | grep -E '^\{.*\}[[:space:]]*$' | tail -1 || true)"
 
   planted="$(printf '%s' "$line" | sed -E 's/.*"planted":([0-9]+).*/\1/')"
   caught="$(printf '%s'  "$line" | sed -E 's/.*"caught":([0-9]+).*/\1/')"
@@ -192,6 +211,15 @@ for fixture in "$FIXTURES"/$FIXTURE_GLOB; do
     cp "$record" "$WORK/$fid.record.md" 2>/dev/null || true
     printf '%s\t%s\n' "$fid" "$line" >> "$WORK/judge-lines.tsv"
   fi
+
+  # A judge that miscounts the answer key cannot be trusted on what was caught.
+  if [ "$planted" -ne "$planted_fx" ]; then
+    echo "$fid: judge reported planted=$planted but the fixture plants $planted_fx — fixture failed, not scored"
+    fail_count=$((fail_count + 1)); results="${results}${fid}\t${kind}\t-/${planted_fx}\t-\t-\tJUDGE-MISCOUNT\n"; continue
+  fi
+  # One fixture's surplus must not hide a miss elsewhere in the aggregate.
+  [ "$caught" -le "$planted" ] || caught="$planted"
+  scored=$((scored + 1))
 
   total_planted=$((total_planted + planted))
   total_caught=$((total_caught + caught))
@@ -218,11 +246,29 @@ catch_rate="1.00"
 echo "catch-rate:       $catch_rate  (gate >= $GATE_CATCH_RATE)"
 echo "false positives:  $total_fp    (gate == 0)"
 echo "fixture failures: $fail_count"
+echo "infra failures:   $infra_fail_count  (an agent or judge call did not execute — NOT scored)"
 if [ "$KEEP_WORK" = "1" ]; then echo "KEEP_WORK dir:    $WORK"; fi
+
+# Exit codes: 0 PASS · 1 FAIL (a scoring regression) · 2 nothing to score ·
+# 3 INCONCLUSIVE (infra: at least one fixture never executed).
+if [ "$scored" -eq 0 ] && [ "$fail_count" -eq 0 ]; then
+  if [ "$infra_fail_count" -gt 0 ]; then
+    echo "RESULT: INCONCLUSIVE — no fixture executed (infra). Re-run."
+    exit 3
+  fi
+  echo "ERROR: no fixture was scored — nothing to gate on"
+  exit 2
+fi
 
 rate_ok="$(awk "BEGIN{print ($catch_rate >= $GATE_CATCH_RATE) ? 1 : 0}")"
 if [ "$rate_ok" -eq 1 ] && [ "$total_fp" -eq 0 ] && [ "$fail_count" -eq 0 ]; then
-  echo "RESULT: PASS"
+  if [ "$infra_fail_count" -eq 0 ]; then
+    echo "RESULT: PASS"
+  else
+    echo "RESULT: INCONCLUSIVE — the gate cleared over the fixtures that ran, but"
+    echo "        $infra_fail_count fixture(s) never executed (infra). Re-run before trusting a PASS."
+    exit 3
+  fi
 else
   echo "RESULT: FAIL"
   exit 1

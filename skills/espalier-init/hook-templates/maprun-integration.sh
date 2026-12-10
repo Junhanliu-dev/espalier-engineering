@@ -5,13 +5,19 @@
 #
 # The master needs somewhere to edit requirements.md and merge ticket branches
 # WITHOUT touching your working checkout. That place is this worktree, sitting
-# on the integration branch, with push blocked like every other worktree.
+# on the integration branch, with push to every configured remote blocked like
+# every other worktree.
 set -euo pipefail
 
 MAP_DIR="${1:?usage: maprun-integration.sh <map-dir>}"
 MAP_DIR="$(cd "$MAP_DIR" && pwd)"
 PLAN="$MAP_DIR/plan/plan.json"
 REPO="$(git rev-parse --show-toplevel)"
+# Called from inside a ticket worktree (inline mode has the master working
+# there), the toplevel is that worktree; the main checkout — the first
+# `git worktree list` row — is the one that holds the hooks and the branches.
+MAIN_WT="$(git worktree list --porcelain 2>/dev/null | sed -n '1s/^worktree //p')"
+if [ -n "$MAIN_WT" ] && [ "$MAIN_WT" != "$REPO" ] && [ -d "$MAIN_WT/espalier/hooks" ]; then REPO="$MAIN_WT"; fi
 [ -f "$PLAN" ] || { echo "integration: no plan.json at $PLAN" >&2; exit 1; }
 
 get() { PLAN="$PLAN" F="$1" python3 -c 'import json,os;v=json.load(open(os.environ["PLAN"])).get(os.environ["F"],"");print("" if v is None else v)'; }
@@ -24,7 +30,10 @@ for item in (p.get(os.environ["K"]) or []):
     if isinstance(item, str):
         print(item)
     else:
-        print("\t".join(str(item.get(f, "")) for f in fields))
+        # unit separator, not tab: `read` collapses an empty tab-separated
+        # field and shifts the rest left. Missing / null field → "".
+        print("\x1f".join("" if item.get(f) is None else str(item.get(f))
+                          for f in fields))
 PYR
 }
 
@@ -59,11 +68,17 @@ if [ ! -d "$IWT" ]; then
   # `git config` here writes the SHARED .git/config and blocks the operator's
   # checkout too — see the identical note in maprun-dispatch.sh.
   git -C "$REPO" config extensions.worktreeConfig true
-  git -C "$IWT" config --worktree remote.origin.pushurl "blocked://maprun-forbids-push" || true
-  git -C "$IWT" config --worktree push.default nothing || true
+  # Every configured remote, not only origin; a failure is an error, not a
+  # silent "blocked". (A rail, not a sandbox — a raw-URL push is not stopped.)
+  for _r in origin $(git -C "$REPO" remote 2>/dev/null); do
+    git -C "$IWT" config --worktree "remote.$_r.pushurl" "blocked://maprun-forbids-push" \
+      || { echo "integration: could not set the push block for remote $_r in $IWT" >&2; exit 1; }
+  done
+  git -C "$IWT" config --worktree push.default nothing \
+    || { echo "integration: could not set push.default in $IWT" >&2; exit 1; }
   # Workspace deps: clone from the main checkout (verify has to build here).
   # Symlinks unsupported — bundlers reject out-of-root node_modules links.
-  rows workspaces dir,deps,deps_dir,install_cmd | while IFS=$'\t' read -r wsdir wsdeps wsddir wscmd; do
+  rows workspaces dir,deps,deps_dir,install_cmd | while IFS=$'\037' read -r wsdir wsdeps wsddir wscmd; do
     [ -n "$wsdir" ] || continue
     wsddir="${wsddir:-node_modules}"
     [ -d "$REPO/$wsdir" ] || continue

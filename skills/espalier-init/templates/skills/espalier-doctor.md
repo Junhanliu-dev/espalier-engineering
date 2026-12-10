@@ -28,7 +28,7 @@ doc. Refresh is always `/espalier-prune`.
 |------|-------|------|
 | `--quick` (default) | re-scout architecture, CI, data-models, critical-paths, external-services | ~3 min |
 | `--full` | every shipped scout prompt (also coding-patterns, unwritten-rules, per-layer specs) | ~8 min |
-| `--since <sha>` | only re-scout layers with files touched since `<sha>` | varies |
+| `--since <sha>` | the `--quick` artifacts, plus the layer spec (`skills/espalier-coding/specs/{layer}.md`) of every layer whose directory — its `dir` in `rules/engineering-structure.md` — holds a file listed by `git diff --name-only <sha>..HEAD`; when that list has no file outside `espalier/`, no scout runs (stamp and report only) | varies |
 
 ## What It Does
 
@@ -38,9 +38,16 @@ doc. Refresh is always `/espalier-prune`.
 
 For each artifact in scope (see Scout Mapping):
 
-1. Spawn the matching scout (prompts in `espalier/.scout-prompts.md`) against the CURRENT codebase.
-2. Two-way diff the scout's proposed content vs the current artifact file.
-3. If MATERIALLY different, flag it:
+1. Spawn the matching scout (prompts in `espalier/.scout-prompts.md`) against the CURRENT codebase —
+   each distinct scout ONCE per run, its JSON reused for every artifact
+   mapped to it (`--full` maps 1.3, 1.8 and 1.10 to two artifacts each),
+   and not at all when its JSON for the current commit is already in this
+   session (that file's "Running a scout and rendering its output").
+2. Render the proposed content from the scout's JSON by that section's
+   render rule — the current artifact, edited where the JSON contradicts
+   or adds a fact — and two-way diff it against the current artifact file.
+3. If MATERIALLY different (that section's "Material or not": a fact
+   changed — never a different example, wording or order), flag it:
    ```bash
    mark_stale "<artifact>" "$(git rev-parse HEAD)" "doctor: scout drift"
    ```
@@ -171,8 +178,9 @@ applies, add ONE plain advisory line (the doctor has no severity levels and
 this adds none):
 
 - `hook-parallel-gates` absent from `espalier/.espalier-config` AND ≥ 3
-  Stage-7 push rows recorded
-  (`grep -hcE '^\| 7 \| ' espalier/changes/*/*/pipeline-state.md` summed) →
+  changes have reached Stage 7 — counted per change, not per row (one
+  change writes several `| 7 |` rows: `VERIFIED`, one per commit, …):
+  `grep -rlE '^\| 7 \| ' espalier/changes --include=pipeline-state.md 2>/dev/null | wc -l` →
   report: `hook-parallel-gates not set — if build/lint/tests are
   independent, opting in saves ~40% per gated push (see docs). Opt in only
   when the three discovered commands are truly independent (the init-time

@@ -37,11 +37,20 @@ NOT a bash script. For each file:
 2. **Spawn the scout(s)** — read the prompts from `espalier/.scout-prompts.md`
    (Scout Prompts (shipped file) below). The scout runs against the CURRENT codebase. For a file with
    two scouts (`coding-standards.md` ← 1.3 + 1.6), spawn both and merge their
-   outputs into ONE proposed file before diffing.
-3. **Two-way diff:** current file vs the proposed scout output. Two-way, not
-   three-way — the init template is full of `{placeholders}` and is useless as
-   a diff base.
-4. **If the diff is empty or immaterial** (a teammate already refreshed the
+   outputs into ONE proposed file before diffing. Each distinct scout is
+   spawned ONCE per run, never once per file: with `--all-stale`, list the
+   scouts for the whole file list first, spawn each once, and reuse its
+   JSON for every file mapped to it; a scout whose JSON for the current
+   commit is already in this session (the doctor that ran just before) is
+   not spawned again (`espalier/.scout-prompts.md` → "Running a scout and
+   rendering its output").
+3. **Two-way diff:** current file vs the proposed file — rendered from the
+   scout's JSON by that section's render rule (the current file, edited
+   where the JSON contradicts or adds a fact; never a fresh write-up).
+   Two-way, not three-way — the init template is full of `{placeholders}`
+   and is useless as a diff base.
+4. **If the diff is empty or immaterial** (that section's "Material or
+   not": no fact changed — a teammate already refreshed the
    file): `clear_stale <file>`, report "already current", move on — no prompt.
    Under the per-clone sidecar a teammate's fix leaves a phantom row on your
    clone; this retires it instead of nagging forever.
@@ -94,7 +103,7 @@ Only an EXPLICIT unattended signal counts (`CI`, `ESPALIER_UNATTENDED`,
 attended `--all-stale` run to report-only. If you (the orchestrator) can call
 `AskUserQuestion`, you are interactive: gate each file normally.
 
-If genuinely unattended with `--all-stale`: do NOT prompt. Write the proposed
+If genuinely unattended — `--all-stale` or a single `<path>` alike — do NOT prompt. Write the proposed
 diffs to `espalier/.drift-report.md` and exit, leaving every sidecar row in
 place. Refresh is never silent.
 
@@ -141,14 +150,18 @@ sits on a feature branch, offer: *"run this in a temporary worktree of the
 canonical branch and push the maintenance commit?"* Mechanically:
 
 ```bash
-R=$(grep '^canonical-remote:' espalier/.espalier-config | awk '{print $2}')
-B=$(grep '^canonical-branch:' espalier/.espalier-config | awk '{print $2}')
-WT=$(mktemp -d) && git worktree add "$WT" "$B"
+R=$(grep '^canonical-remote:' espalier/.espalier-config | awk '{print $(2)}'); R="${R:-origin}"
+B=$(grep '^canonical-branch:' espalier/.espalier-config | awk '{print $(2)}'); B="${B:-main}"
+# Start from the remote's tip, not a local branch that may be behind; a
+# maintenance branch of its own also works when $B is checked out elsewhere.
+git fetch -q "$R" "$B"
+MB="docs/espalier-maintenance-$(date -u +%Y-%m-%d)"
+WT=$(mktemp -d) && git worktree add -b "$MB" "$WT" "$R/$B"
 # run the doctor/prune flow inside $WT (normal gates apply), commit there:
 #   docs: weekly espalier maintenance
-# push directly with push rights, or push a PR branch when the canonical
-# branch is protected (at team scale assume it is) — the maintenance PR IS
-# the lane. Then:
+# then push $MB and open its PR against $B (at team scale assume $B is
+# protected — the maintenance PR IS the lane); with push rights and an
+# unprotected branch: git -C "$WT" push "$R" "$MB:$B". Then:
 git worktree remove "$WT"
 ```
 

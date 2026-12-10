@@ -120,7 +120,7 @@ Append one row to `espalier/.ask-gaps.tsv`:
 
 ```bash
 # date<TAB>question<TAB>answered_from<TAB>suggested_doc — sanitize every field.
-_sanitize() { printf '%s' "$1" | tr -d '\t\n\r'; }
+_sanitize() { printf '%s' "${1}" | tr -d '\t\n\r'; }
 printf '%s\t%s\t%s\t%s\n' \
   "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
   "$(_sanitize "<the question>")" \
@@ -133,12 +133,24 @@ No dedup — the same question asked twice writes two rows, on purpose. Repeat
 count is the demand signal a future `/espalier-prune` integration ranks by.
 
 `espalier/.ask-gaps.tsv` is git-TRACKED (a doc backlog that should travel with
-the repo, unlike the per-clone drift sidecars). A row written mid-pipeline
-dirties the working tree, and pipeline Stage 7 gates on a clean tree — so when
-you write a gap row, surface:
+the repo, unlike the per-clone drift sidecars). This skill never commits it,
+and a row left uncommitted blocks nothing: the push gate checks the diff
+with `espalier/` excluded. But it is an `espalier/` path, so it must NOT be
+committed on a change's code branch — that change's push refuses a code
+branch carrying one — and no change projects it by default. So when you
+write a gap row, surface:
 
-> wiki had no coverage for this — logged to `espalier/.ask-gaps.tsv`; commit it
-> with your next change.
+> wiki had no coverage for this — logged to `espalier/.ask-gaps.tsv` (not
+> committed). It reaches the repo one of two ways: a change in flight carries
+> it on its espalier PR —
+> `espalier/hooks/espalier-pr.sh {type} {slug} project 'docs(espalier): ask gaps' espalier/.ask-gaps.tsv`
+> (it goes out with that change's next push) — or the gardener copies the
+> file into the weekly maintenance worktree. Do not `git add` it on a code
+> branch.
+
+In outside mode (`espalier` is a symlink) the second line of that note is
+instead: `bash espalier/hooks/espalier-outside.sh commit "$(git rev-parse --show-toplevel)" 'docs(espalier): ask gaps' espalier/.ask-gaps.tsv`
+records it in the outside root's repo.
 
 ## What This Skill Does NOT Do
 

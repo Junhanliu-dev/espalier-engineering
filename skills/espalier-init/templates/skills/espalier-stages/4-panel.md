@@ -32,6 +32,20 @@ Agent tool:
     the code in view. Do NOT check abuse-test coverage this round — the
     security contract is being written concurrently; that check runs at
     the contract delta review.
+    SPEC FIRST: run your Spec Compliance Review before any other check —
+    every acceptance criterion in requirements.md and, when the change
+    has one, every task's "Done when:" in
+    espalier/changes/{type}/{slug}/tasks.md, one by one against the diff
+    (met / undone / wrong), then the diff against them (beyond). Write the
+    "### Spec compliance" table and the line
+    `SPEC: {PASS|FAIL} undone={n} wrong={n} beyond={n}` into your record.
+    On SPEC: FAIL do not run the quality checks this round: write
+    "- Quality review: not run — spec compliance failed", verdict FAIL.
+    {When the previous round's review-record.md carried `SPEC: FAIL` add:}
+    QUALITY NOT YET RUN: last round stopped at spec compliance. Once the
+    pass is green, review the WHOLE diff for quality — this line and the
+    spec pass outrank the delta scope of the re-review mode file; its
+    class-sweep check still applies.
     DEVIATIONS: run your Deviation Review — the coding report's
     "### Deviations" block (absent = nothing logged) against the diff, and
     the diff against requirements.md's acceptance criteria; an unlogged or
@@ -101,22 +115,45 @@ Stage 5 by any other path:
    expandable on any suspicion; security runs delta mode when its own prior
    round was clean). Both agents still return fresh current-round sentinels
    and still own the whole-change verdict.
+   The round number `{n}` (the prompts' `ROUND:` line, the `ROUND {n} FAIL`
+   row) is the number of Stage 4 rounds this change has already recorded —
+   its `| 4 | ROUND … FAIL |` and `| 4 | PASSED |` rows — plus one. The fix
+   that follows a failed round {n} is `FIX ROUND {n}`; the round that
+   reviews it is {n+1}.
 2. **Completion check — BOTH files.** After both return, confirm EACH record was
    written THIS round: it exists, differs from its baseline, and its last
    `VERDICT:` line carries `round={n}` for the current round. A record that is
    missing, unchanged, or lacks a current-round sentinel means THAT agent did not
-   complete — re-spawn that agent (once; a second failure → escalate to human).
+   complete — re-spawn that agent (once; a second failure → escalate: the
+   espalier skill → Escalation, reason `{agent} wrote no round-{n} record twice`).
    Never treat a missing or stale record as a pass.
 3. **Gate read (deterministic).** From EACH record:
    `V=$(grep '^VERDICT:' <record> | tail -1)`. Parse the verdict WORD and the counts.
+   From review-record.md also read the spec line:
+   `S=$(grep '^SPEC:' review-record.md | tail -1)` — the first of the
+   reviewer's two steps (harness-reviewer.md → Spec Compliance Review).
+   - No `SPEC:` line → the reviewer skipped its first step: an incomplete
+     review, handled as step 2 handles a missing sentinel (re-spawn the
+     reviewer once; a second miss → escalate — the espalier skill →
+     Escalation).
+   - `SPEC: FAIL` → the round is a FAIL whatever the `VERDICT:` word says:
+     the change did not build what was approved, and its quality was not
+     judged. The coder's fix round carries the `[spec-…]` / `[deviation]`
+     rows; the NEXT reviewer spawn carries `QUALITY NOT YET RUN:` and is
+     a full review, not a delta one.
+   - `SPEC: PASS` → the `VERDICT:` sentinel decides, as below.
+   Put the spec result in the round's Stage History row, before the
+   reviewer's sentinel: `spec: PASS` or `spec: FAIL undone=1 wrong=0 beyond=0`.
    - `ESCALATION_REQUIRED` (either agent, either lane, any stage) → do NOT
      advance and do NOT re-spawn: snapshot the sentinel, then run the escalation
-     protocol (fix lane: the late-escalation prompt; full lane: escalate to the
-     human with the agent's Escalation Reason block). An `ESCALATION_REQUIRED`
+     protocol (fix lane: the late-escalation prompt; full lane: the espalier
+     skill → Escalation, with the agent's Escalation Reason block as the
+     reason — its option 1 runs a fix round on the record's findings as a
+     FAIL round would). An `ESCALATION_REQUIRED`
      with `p0=0` is still an escalation.
-   - Verdict word `FAIL`, or `p0=` > 0, or `p1=` > 0 → re-spawn `harness-coder`
-     with the combined findings and loop (counter + `max-code-rounds` cap
-     unchanged).
+   - Verdict word `FAIL`, or `p0=` > 0, or `p1=` > 0 → step 4: the row, the
+     count, the cap check, and only then the `harness-coder` re-spawn with
+     the combined findings.
    - Advance ONLY when EVERY record's last sentinel has verdict word `PASS` or
      `PASS_WITH_FIXES` AND `p0=0` AND `p1=0` on the current code.
 4. **On a non-PASS round (verdict `FAIL`, or p0/p1 > 0) →** snapshot both
@@ -127,29 +164,44 @@ Stage 5 by any other path:
    One bracket per failing agent, ≤80 chars each — this snapshot is the
    findings digest's only source: both records are overwritten next round,
    so finding text survives nowhere else.
-   Check the cap BEFORE re-spawning: if the counter already equals
+   **The counter — one rule.** In the SAME write as the `ROUND {n} FAIL`
+   row, add one to the `code=` numerator on the `- Review Rounds:` line of
+   pipeline-state.md. That is the only place it moves: the numerator is
+   the number of FAILED code-review rounds — `code=0/3` until a round
+   fails, unchanged by a PASS, not touched at the re-spawn or when the
+   next round starts.
+   Then check the cap, BEFORE re-spawning: if the numerator now equals
    `max-code-rounds` (default 3, read from `espalier/.espalier-config` via
    `grep '^max-code-rounds:' espalier/.espalier-config | grep -oE '[0-9]+'`; fall
-   back to 3 if the file or key is unset), escalate to the human immediately —
-   the coder is NOT re-spawned and no further panel round runs. Before stopping,
-   set `- Status: ESCALATED` and add a Stage History row
-   `| 4 | ESCALATED | {ts} | {reason, round count} |` in pipeline-state.md.
-   Otherwise archive the current report first —
+   back to 3 if the file or key is unset; plus one for each `EXTENDED` row
+   an earlier escalation wrote for `code`), escalate to the human immediately —
+   the coder is NOT re-spawned and no further panel round runs. The
+   espalier skill → Escalation is the procedure: it sets
+   `- Status: ESCALATED`, adds the Stage History row
+   `| 4 | ESCALATED | {ts} | {reason, round count} |` in pipeline-state.md,
+   asks its one question on an interactive run and stops on an unattended
+   one. With the default 3: `code=1/3` after round 1 fails (fix, round 2),
+   `code=2/3` after round 2 fails (fix, round 3), `code=3/3` after round 3
+   fails — escalate; three panel rounds, two fix rounds.
+   Numerator below the cap → archive the current report first —
    `report_archive "espalier/changes/{type}/{slug}" "stage3"` before the
    first fix round, `"round{n-1}-fix"` after — then re-spawn `harness-coder`
    with the combined findings (a Stage 3
-   action — its build/lint/test exit gate applies; code and test findings
-   share this ONE loop, tests looping as ordinary files in the diff), increment the shared
-   round counter, and return to step 1. The re-spawn prompt's first line is
+   action — its build/lint/test exit gate applies, with its own `GATE-RED`
+   cap, target `round{n}`; code and test findings
+   share this ONE loop, tests looping as ordinary files in the diff), and
+   return to step 1 for round {n+1}. The re-spawn prompt's first line is
    `FIX ROUND {n}: read espalier/agents/modes/fix-round.md first, then for
    every P0/P1 below run the Class Sweep — fix every sibling of the defect
    class, not the flagged line; one `### Class Sweep` block per finding in
-   coding-report.md; commit each class as its own commit
+   coding-report.md (written fresh — the report you answer is archived in
+   coding-log/; the blocks go IN the new report, nothing is appended to an
+   old one); commit each class as its own commit
    (`fix({scope}): {class} (review round {n})`) — never amend a commit this
-   panel has seen.` — the panel verifies the sweep next round. After snapshotting a ROUND row, also
-   update the `Review Rounds:` numerators in pipeline-state.md — a resumed
-   session recounts rounds from this line plus the ROUND rows, never from
-   memory.
+   panel has seen.` — the panel verifies the sweep next round. A resumed
+   session reads the count from the `Review Rounds:` line and checks it
+   against the `ROUND {n} FAIL` rows, never from memory; where they
+   disagree the rows win and the line is corrected.
    **Simplification changes (`simplify_from:` in requirements.md) — a
    `[simplify-consumer]` or `[simplify-protected]` P0 is never fixed
    around.** Re-spawn the coder ONCE with the finding; its only legitimate
@@ -169,8 +221,12 @@ Stage 5 by any other path:
    delete.
 5. **Only when both last sentinels are PASS/PASS_WITH_FIXES with p0=0 p1=0 on
    the current code →** snapshot the two sentinel lines into Stage History
-   (`| 4 | PASSED | … |`), write the `Reviewed-Diff` certificate
-   (`certificate_write`, `stages/5-6-contract.md`), **surface the
+   (`| 4 | PASSED | … |`), write the `Reviewed-Diff` certificate —
+   `. espalier/hooks/drift-helpers.sh && certificate_write "espalier/changes/{type}/{slug}"`
+   (it runs `git add -A`, records the fingerprint of the diff since
+   `Base-Ref` in pipeline-state.md and prints the hash; exit 1 = no
+   `- Base-Ref:` line — stop and repair it, `stages/3-coding.md` →
+   Baseline) — **surface the
    deviations** — `. espalier/hooks/drift-helpers.sh && deviations_list
    "espalier/changes/{type}/{slug}"` prints the coding report's
    `### Deviations` entries (nothing when there are none): print them under
@@ -187,7 +243,8 @@ Stage 5 by any other path:
    value, a missing line, or an unattended run → continue. Then the
    Stage 5/6 contract flow. The exit gate requires BOTH
    clean — never one agent's pass alone. A security P0/P1 shares the correctness
-   `max-code-rounds` round counter.
+   `max-code-rounds` round counter (one failed round is one count, whichever
+   agent failed it — or both).
 
 ### Stage 4 Post-Review: Drift & Convention Index
 
@@ -209,7 +266,11 @@ flagged in {type}/{slug} review`) and appends
 `convention_drift: {rule file}` (+ `(coupled_with: …)`) to
 pipeline-state.md; a `MALFORMED` block appends
 `convention_drift_malformed: {rule file} (reviewer bundled blocks — drift NOT
-indexed)` instead. It prints the lines it appended; no record or no python3
+indexed)` instead. A block whose rule file is not a file in the repo marks nothing and
+appends `convention_drift_unresolved: {rule file} (no such file in this
+repo — drift NOT indexed)` — treat it as the `MALFORMED` line is treated.
+Each line is written once (a second run adds nothing), at the end of the
+`## Stage History` section. It prints the lines it appended; no record or no python3
 is a no-op.
 
 A `MALFORMED` line means the reviewer bundled unrelated drifts into one block.

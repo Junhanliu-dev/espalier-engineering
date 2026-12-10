@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Second pass: residency-weighted cost, tail analysis, bash breakdown, main-session composition."""
 import json, os, re, glob, statistics, collections, datetime
-ROOT = os.path.expanduser("~/.claude/projects/-Users-junhanliu-SBM-Projects-portal-quota-com-au")
+from _paths import resolve
+ROOT, REPO = resolve()
+PARENT, BASE = re.escape(os.path.dirname(REPO)), re.escape(os.path.basename(REPO))
 
 def rel(p):
-    p = re.sub(r"^/Users/junhanliu/SBM_Projects/(portal\.quota\.com\.au|\.espalier-worktrees/[^/]+/[^/]+|worktrees/[^/]+/[^/]+)/", "", p)
+    p = re.sub(r"^" + PARENT + r"/(" + BASE + r"|\.espalier-worktrees/[^/]+/[^/]+|worktrees/[^/]+/[^/]+)/", "", p)
     return p
 
 def cat_path(p):
@@ -36,7 +38,7 @@ def cat_path(p):
     if p.startswith("scratchpad/") or "/scratchpad/" in p: return "scratchpad"
     return "other:" + p[:30]
 
-PATH_RE = re.compile(r"((?:/Users/junhanliu/SBM_Projects/[^\s'\"]+?/)?(?:espalier|backend|frontend|mobile|scratchpad)/[\w./@\-\[\]]+)")
+PATH_RE = re.compile(r"((?:" + PARENT + r"/[^\s'\"]+?/)?(?:espalier|backend|frontend|mobile|scratchpad)/[\w./@\-\[\]]+)")
 
 def text_len(c):
     if isinstance(c, str): return len(c)

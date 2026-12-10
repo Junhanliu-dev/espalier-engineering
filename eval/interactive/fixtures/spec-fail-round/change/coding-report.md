@@ -1,0 +1,15 @@
+## Coding Report
+- Task: T1 — done: `npm run build && npm run lint && npm test` all exit 0; new tests in test/orders.test.js show the header and one row per order in id order, an existing file overwritten, and a missing file rejected with nothing written.
+- Files created: none
+- Files modified: src/service/orders.js, src/store/orders-store.js, src/cli/main.js
+- Test files: test/orders.test.js
+- Layers touched: cli, service, store
+- Spec applied: espalier/skills/espalier-coding/specs/service.md § Patterns — the rule lives in the service, the file is written by the store
+- Build status: pass
+- Lint status: pass
+- Docs: none
+- Commits:
+  - __SHA7__ — feat: export orders to a csv file
+- Staleness: none
+- Notes:
+  - `exportOrders` returns the number of orders written; the CLI prints `exported N orders`.

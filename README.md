@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="./CHANGELOG.md"><img src="https://img.shields.io/badge/version-v0.31.0-2ea44f" alt="version v0.31.0"></a>
+  <a href="./CHANGELOG.md"><img src="https://img.shields.io/badge/version-v0.32.0-2ea44f" alt="version v0.32.0"></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
   <img src="https://img.shields.io/badge/works%20with-Claude%20Code%20%C2%B7%20Codex%20%C2%B7%20Copilot-8a63d2" alt="works with Claude Code, Codex, and GitHub Copilot">
 </p>
@@ -55,7 +55,7 @@ espalier/
 | Command | What it does |
 |---|---|
 | `/espalier-init [--outside]` | One-time setup: discover conventions, generate + wire the guardrails. `--outside` keeps every espalier file out of the project repo, in a sibling `espalier-main/<project>/` with its own local git |
-| `/espalier [--simple] <feature>` | Full 10-stage pipeline: grilled requirements → your approval → code → independent review → tests → the full local suite (build, typecheck, lint, every test) → gated push. Waiting on CI and deploying are opt-in. `--simple`: grill → spec → your approval → code → review → tests, then stop with everything uncommitted for your own review — no records kept, no PR |
+| `/espalier [--quick\|--full\|--simple] <feature>` | Triage picks the lane by reach — a small change (≤ 3 files in one layer, no data-model or interface change, nothing security-sensitive, no question needed) runs the quick lane: no spec or approval gate, reviewed once, recorded in `espalier/changes/`, wiki swept, both PRs opened. Everything else runs the full pipeline; `--quick` / `--full` force one. Full 10-stage pipeline: grilled requirements → your approval → code → independent review → tests → the full local suite (build, typecheck, lint, every test) → gated push. Waiting on CI and deploying are opt-in. `--simple`: grill → spec → your approval → code → review → tests, then stop with everything uncommitted for your own review — no records kept, no PR |
 | `/espalier-fix [--simple] <bug>` | Slimmer bug-fix lane that auto-links each fix to the change that caused it; `--simple` as above |
 | `/espalier-ask <question>` | Read-only Q&A — answers from your docs, verified against the code, every claim sourced |
 | `/espalier-audit` | Repo-wide security audit of *existing* code; findings hand off into fix runs |
@@ -118,7 +118,7 @@ Already ran init from Claude Code? Add Codex wiring without redoing discovery:
 ```bash
 bash ~/repos/espalier-engineering/scripts/bootstrap-espalier.sh \
   --wire-only --platforms=codex \
-  --plugin-dir=~/repos/espalier-engineering/skills/espalier-init --yes
+  --plugin-dir="$HOME/repos/espalier-engineering/skills/espalier-init" --yes
 ```
 
 ### GitHub Copilot
@@ -151,6 +151,8 @@ Init is a one-time ~$2–5 on a medium repo (Opus main + Sonnet scouts + cache).
 5. **Every rule has a reason** — an observed pattern, or a known failure mode it prevents.
 
 ## Latest release
+
+**v0.32.0 — triage, the quick lane, the task plan and knowledge.** A plain `/espalier <requirement>` picks its own lane before Stage 0. A small change runs the new quick lane (`- Mode: quick`): no grill, no spec review, no approval gate, no security auditor — the coder makes the change, the read-only reviewer reviews it once, and Stages 7–10 run as written, so the change is recorded in its `espalier/changes/` folder (a brief requirement, files changed, verification), the wiki is swept, and the code PR and the espalier PR open. Everything else runs the full pipeline, which gains two things. A **task plan**: Stage 1 writes `tasks.md` (tasks in dependency order, each with its files, signatures and a done condition), the approval gate shows it, and Stage 3 dispatches it one commit per task. A **knowledge store**: `espalier/knowledge/` holds what past changes taught (one file per entry, keywords + one sentence + detail); Stage 1 recalls the entries whose keywords occur in the request, Stage 10 offers what the run learned and writes only what you keep, and `knowledge-external:` lets the pipeline consult a knowledge MCP server, skill or decision-record directory the project already uses. Triage measures reach, not vagueness — at most 3 source files in one layer, no data-model or public-interface change, no value on a risk axis and no change to what a wiki critical path does, criteria writable without a question — and any doubt is full. One `triage:` line, no question; `--quick` and `--full` force a lane. Unattended runs, resumed runs and FILED-skeleton adoptions are always full. The estimate is checked against the real diff after Stage 3, and a change that outgrew the lane escalates to the full pipeline with the human's consent. `--simple` and `/espalier-fix` are untouched. **This changes behaviour where it is on:** a small flagless `/espalier` writes code with no spec and no approval gate. Fresh installs get `triage: on`; migration #43 writes `triage: off` and `/espalier-migrate` asks. Validation checks 74 and 75 (65 / 70 / 75 by platform set). Eval: `eval/triage/`.
 
 **v0.31.0 — local verification.** The check a human review waits on moves from CI to the machine the pipeline runs on. Stage 7 of `/espalier` and `/espalier-fix`, and the `--simple` Final Gate, now start with `full_gate`: the installed gate's build, typecheck and lint as concurrent jobs, then every test — not the scoped tests the coder's exit gate ran. Red goes back to the coder; no pull request opens on a tree that has not passed it, and the result lands in `verify-result.md` and the delivery brief. Typecheck is a fourth gate command (`run_typecheck`, from a new `ci_checks.typecheck` the scouts discover; a stack whose build already type-checks gets a clean no-op), run by the push hook, `exit_gate` and `full_gate` alike. Stage 8 (CI) and Stage 9 (deploy) become opt-in — `ci-verify: on` / `deploy-verify: on` in `espalier/.espalier-config`; off, the default, records a clean SKIPPED row. **This changes behaviour for existing installs:** after migration #42 a run no longer waits on CI or deploys unless a key is turned on, and `/espalier-migrate` asks. The cost is two full-suite runs per change (the explicit gate, then the push hook's backstop). Validation check 73 (63 / 68 / 73 by platform set).
 

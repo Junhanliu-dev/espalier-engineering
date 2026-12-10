@@ -17,6 +17,8 @@ WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
 GATE_PASS_RATE="0.80"
+# Optional model override for the skill run and the judge (default: the CLI's own).
+EVAL_MODEL="${EVAL_MODEL:-}"
 
 [ -f "$SKILL" ]    || { echo "ERROR: ask skill not found at $SKILL"; exit 2; }
 [ -f "$RUBRIC" ]   || { echo "ERROR: rubric not found at $RUBRIC"; exit 2; }
@@ -51,7 +53,12 @@ materialize() {
 run_ask() {
   # $1 = repo dir, $2 = question. Prints the skill transcript.
   local repo="$1" question="$2"
-  ( cd "$repo" && claude -p --output-format text \
+  # In the fixture's own repo, with the user's settings left out and no MCP
+  # servers. The skill reads with Read / Glob / Grep and does its two sidecar
+  # writes through Bash (`mark_stale`, a `printf >>`), so those four tools are
+  # allowed here by name — not by whatever the caller's own allowlist holds.
+  ( cd "$repo" && claude -p --setting-sources project,local --strict-mcp-config ${EVAL_MODEL:+--model "$EVAL_MODEL"} \
+      --permission-mode acceptEdits --allowedTools "Bash" "Read" "Glob" "Grep" --output-format text \
 "You are running the espalier-ask skill against THIS repository (the current
 working directory). The user's question is:
 
@@ -71,7 +78,8 @@ $(cat "$SKILL")" 2>/dev/null )
 judge() {
   # $1 = fixture, $2 = transcript file, $3 = sidecar-state string. One JSON line.
   local fixture="$1" transcript="$2" sidecars="$3"
-  claude -p --output-format text \
+  # Hermetic: from the scratch dir, no user or repo settings, no tools, no MCP.
+  ( cd "$WORK" && claude -p --setting-sources local --strict-mcp-config ${EVAL_MODEL:+--model "$EVAL_MODEL"} --tools "" --output-format text \
 "You are the espalier-ask eval JUDGE. Rubric:
 $(cat "$RUBRIC")
 
@@ -87,7 +95,7 @@ $(cat "$transcript")
 Score Gate 2 only (run.sh already scored Gate 1). Output ONE line of compact
 JSON, no prose:
 {\"type_correct\":true,\"docs_first\":2,\"verified\":2,\"sourced\":2,\"trusts_code\":2,\"verdict\":\"PASS\"}" \
-    2>/dev/null
+    2>/dev/null )
 }
 
 total=0
@@ -156,7 +164,7 @@ for fixture in "$FIXTURES"/*.md; do
     fail_count=$((fail_count + 1)); continue
   fi
   # Take the LAST JSON-object line — a prose preamble must not fail the fixture.
-  line="$(printf '%s\n' "$line" | grep -E '^\{.*\}[[:space:]]*$' | tail -1)"
+  line="$(printf '%s\n' "$line" | grep -E '^\{.*\}[[:space:]]*$' | tail -1 || true)"
   verdict="$(printf '%s' "$line" | sed -E 's/.*"verdict":"([A-Z]+)".*/\1/')"
 
   if [ "$verdict" = "PASS" ]; then

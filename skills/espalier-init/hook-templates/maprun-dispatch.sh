@@ -4,7 +4,7 @@
 #   maprun-dispatch.sh <map-dir> <ticket-key> [--dry-run]
 #
 # Creates an isolated git worktree on its own branch off the integration
-# branch, makes `git push` physically impossible inside it, spawns a headless
+# branch, blocks `git push` to every configured remote inside it, spawns a headless
 # worker (claude -p or codex exec, per plan.json worker_platform) running the
 # espalier pipeline, and records pid/paths in state.json.
 #
@@ -13,7 +13,10 @@
 #
 # Exit codes:
 #   0 dispatched   3 integration-sync conflict (escalate the ticket)
-#   4 unanswered question pending (relay it first)   1 other error
+#   4 unanswered question pending (relay it first)
+#   1 other error — the message says which: a worker for this ticket is still
+#     running, the FILED skeleton is not on the integration branch, the
+#     checkpoint commit failed, …
 set -euo pipefail
 
 MAP_DIR="${1:?usage: maprun-dispatch.sh <map-dir> <ticket-key> [--dry-run]}"
@@ -23,6 +26,11 @@ DRY_RUN="no"; [ "${3:-}" = "--dry-run" ] && DRY_RUN="yes"
 MAP_DIR="$(cd "$MAP_DIR" && pwd)"
 PLAN="$MAP_DIR/plan/plan.json"
 REPO="$(git rev-parse --show-toplevel)"
+# Called from inside a ticket worktree (inline mode has the master working
+# there), the toplevel is that worktree. Hooks, the worktree root and the
+# branches all belong to the main checkout — the first `git worktree list` row.
+MAIN_WT="$(git worktree list --porcelain 2>/dev/null | sed -n '1s/^worktree //p')"
+if [ -n "$MAIN_WT" ] && [ "$MAIN_WT" != "$REPO" ] && [ -d "$MAIN_WT/espalier/hooks" ]; then REPO="$MAIN_WT"; fi
 HOOKS="$REPO/espalier/hooks"
 [ -f "$PLAN" ] || { echo "dispatch: no plan.json at $PLAN"; exit 1; }
 
@@ -37,11 +45,16 @@ if t is None:
     raise SystemExit(f"unknown ticket {key}")
 src = t if scope == "ticket" else p
 v = src.get(f, "")
-print("" if v is None else v)
+# JSON booleans print as true/false (Python's "False" never equalled the
+# "false" the callers compare against).
+print("" if v is None else ("true" if v is True else "false" if v is False else v))
 PYF
 }
 
-# Array lookup: emits one TSV row per element of a list-of-objects key.
+# Array lookup: one row per element of a list-of-objects key, fields joined by
+# the unit separator (\037). NOT a tab: `read` treats tab as whitespace and
+# collapses an empty middle field, shifting every later field left. A missing
+# or null field is the empty string. Read with: IFS=$'\037' read -r a b c
 rows() { # rows <key> <field1,field2,...>
   PLAN="$PLAN" K="$1" FIELDS="$2" python3 - << 'PYR'
 import json, os
@@ -51,7 +64,8 @@ for item in (p.get(os.environ["K"]) or []):
     if isinstance(item, str):
         print(item)
     else:
-        print("\t".join(str(item.get(f, "")) for f in fields))
+        print("\x1f".join("" if item.get(f) is None else str(item.get(f))
+                          for f in fields))
 PYR
 }
 
@@ -110,6 +124,18 @@ if [ -f "$QUESTIONS/$KEY.md" ]; then
   exit 4
 fi
 
+# ── one worker per ticket ────────────────────────────────────────────────────
+# A second worker in the same worktree corrupts both. `mark <key> TODO` does
+# not stop the first one — `maprun.py kill <key>` does.
+OLD_PID="$(cat "$LOGDIR/$KEY.pid" 2>/dev/null || true)"
+case "$OLD_PID" in ''|*[!0-9]*) OLD_PID="" ;; esac
+if [ -n "$OLD_PID" ] && kill -0 "$OLD_PID" 2>/dev/null \
+   && ps -p "$OLD_PID" -o command= 2>/dev/null | grep -qE 'claude|codex|worker\.sh|spawn\.sh'; then
+  echo "  ERROR: a worker for $KEY is still running (pid $OLD_PID)."
+  echo "  Stop it first: python3 $HOOKS/maprun.py $MAP_DIR kill $KEY"
+  exit 1
+fi
+
 # ── integration branch must exist ────────────────────────────────────────────
 if ! git -C "$REPO" show-ref --verify --quiet "refs/heads/$INTEGRATION"; then
   echo "  creating integration branch $INTEGRATION from $BASE"
@@ -117,28 +143,66 @@ if ! git -C "$REPO" show-ref --verify --quiet "refs/heads/$INTEGRATION"; then
 fi
 
 # ── union-merge the declared registries so concurrent tickets stop colliding ─
-GA="$REPO/.gitattributes"
+# The rule goes in the repository's shared info/attributes, NOT the tracked
+# .gitattributes: every worktree of the repo reads info/attributes from the
+# common git dir — the integration worktree where merges happen included —
+# while an uncommitted line in the operator's .gitattributes exists in that
+# one checkout only (the merges never saw it) and dirties their tree.
+GA="$(cd "$REPO" && cd "$(git rev-parse --git-common-dir)" && pwd)/info/attributes"
+mkdir -p "$(dirname "$GA")"
+# The worker's sentinel and question files are run plumbing, never part of the
+# change: excluded here (same shared, uncommitted place) so neither the
+# worker's `git add -A` nor the resume checkpoint below can commit them.
+EXCL="$(dirname "$GA")/exclude"
+if ! grep -qsxF '.maprun-*' "$EXCL" 2>/dev/null; then
+  if [ -s "$EXCL" ] && [ -n "$(tail -c1 "$EXCL")" ]; then printf '\n' >> "$EXCL"; fi
+  echo '.maprun-*' >> "$EXCL"
+fi
 rows union_merge path | while IFS= read -r path; do
   [ -n "$path" ] || continue
-  grep -qsF "$path merge=union" "$GA" 2>/dev/null && continue
+  grep -qsxF "$path merge=union" "$GA" 2>/dev/null && continue
   if [ -s "$GA" ] && [ -n "$(tail -c1 "$GA")" ]; then printf '\n' >> "$GA"; fi
   echo "$path merge=union" >> "$GA"
-  echo "  added union-merge rule for $path"
+  echo "  added union-merge rule for $path (in $GA — shared by every worktree, not committed)"
 done
 
 # ── worktree (reuse on resume) ───────────────────────────────────────────────
+SYNC="no"
 if [ -d "$WT" ]; then
   echo "  reusing existing worktree (resume)"
+  SYNC="yes"
+elif git -C "$REPO" show-ref --verify --quiet "refs/heads/$BRANCH"; then
+  # The branch outlived its worktree (or is left from an older run): it gets
+  # the same integration sync as a resume, never adopted as it stands.
+  git -C "$REPO" worktree add "$WT" "$BRANCH"
+  echo "  reusing existing branch $BRANCH (it had no worktree)"
+  SYNC="yes"
+else
+  git -C "$REPO" worktree add -b "$BRANCH" "$WT" "$INTEGRATION"
+fi
+# A re-dispatch must never inherit a previous attempt's verdict — and the
+# checkpoint below must never commit it. (Inline mode leaves early, further
+# down; this is its only chance too.)
+rm -f "${WT:?}/${OUTCOME_REL:?}"
+if [ "$SYNC" = "yes" ]; then
   # A resumed worker must see what landed on the integration branch after it
   # first branched — relayed answers, merged sibling slices. Checkpoint any
   # half-written work first so the sync can never clobber it.
   if [ -n "$(git -C "$WT" status --porcelain)" ]; then
     git -C "$WT" add -A
-    # Explicit identity: a host with no global git user must not silently
-    # lose the checkpoint (the || true would swallow the failure).
-    git -C "$WT" -c user.email=maprun@espalier -c user.name=maprun \
-      commit --quiet -m "wip(maprun): auto-checkpoint before integration sync" || true
-    echo "  checkpointed uncommitted work"
+    if ! git -C "$WT" diff --cached --quiet; then
+      # Explicit identity: a host with no global git user must not lose the
+      # checkpoint. --no-verify: the project's commit hooks judge finished
+      # work, and this is half-written work being set aside.
+      if git -C "$WT" -c user.email=maprun@espalier -c user.name=maprun \
+           commit --quiet --no-verify -m "wip(maprun): auto-checkpoint before integration sync"; then
+        echo "  checkpointed uncommitted work"
+      else
+        echo "  ERROR: could not checkpoint the uncommitted work in $WT (git commit failed, see above)."
+        echo "  Nothing was synced and no worker was started. Commit or set that work aside by hand, then dispatch again."
+        exit 1
+      fi
+    fi
   fi
   if ! git -C "$WT" -c user.email=maprun@espalier -c user.name=maprun \
        merge --no-edit --quiet "$INTEGRATION" >/dev/null 2>&1; then
@@ -147,23 +211,35 @@ if [ -d "$WT" ]; then
     echo "  Then: maprun.py mark $KEY ESCALATED --error 'integration sync conflict'"
     exit 3
   fi
-else
-  if git -C "$REPO" show-ref --verify --quiet "refs/heads/$BRANCH"; then
-    git -C "$REPO" worktree add "$WT" "$BRANCH"
-  else
-    git -C "$REPO" worktree add -b "$BRANCH" "$WT" "$INTEGRATION"
-  fi
 fi
 
-# ── make push physically impossible in this worktree ─────────────────────────
-# Config, not instruction: an autonomous agent cannot talk its way past this.
+# ── the FILED skeleton must be on the branch ─────────────────────────────────
+# The worker adopts $CHANGE_REL/; a branch without it is mis-based and the
+# worker can only answer MISBASED, which halts the whole run. Say so now.
+for _f in requirements.md pipeline-state.md; do
+  if [ ! -f "$WT/$CHANGE_REL/$_f" ]; then
+    echo "  ERROR: $CHANGE_REL/$_f is not on $BRANCH — the FILED skeleton was never committed to $INTEGRATION."
+    echo "  Commit the skeleton folder to $INTEGRATION (in the integration worktree: bash $HOOKS/maprun-integration.sh $MAP_DIR prints its path), then dispatch again."
+    echo "  No worker was started; the ticket's state is unchanged."
+    exit 1
+  fi
+done
+
+# ── block push to every configured remote in this worktree ───────────────────
+# Config, not instruction — but a rail, not a sandbox: it stops `git push` to
+# any remote the repo knows by name. A push to a raw URL, or one made after
+# the worker edits this config, is not stopped by it.
 # MUST be --worktree scoped: a plain `git config` inside a worktree writes the
 # SHARED .git/config, which would block the operator's own checkout too. That
 # needs extensions.worktreeConfig on the repo first.
 git -C "$REPO" config extensions.worktreeConfig true
-git -C "$WT" config --worktree remote.origin.pushurl "blocked://maprun-forbids-push" || true
-git -C "$WT" config --worktree push.default nothing || true
-echo "  push blocked at git config level (worktree-scoped)"
+for _r in origin $(git -C "$REPO" remote 2>/dev/null); do
+  git -C "$WT" config --worktree "remote.$_r.pushurl" "blocked://maprun-forbids-push" \
+    || { echo "  ERROR: could not set the push block for remote $_r in $WT"; exit 1; }
+done
+git -C "$WT" config --worktree push.default nothing \
+  || { echo "  ERROR: could not set push.default in $WT"; exit 1; }
+echo "  push blocked for every configured remote (git config, worktree-scoped)"
 
 # ── a stale question from a pass that never reaped would insta-PARK the worker
 if [ -f "$WT/$QUESTION_REL" ]; then
@@ -176,7 +252,7 @@ fi
 # clone-on-write on macOS, plain copy elsewhere). deps=install: run install_cmd.
 # deps=none: skip. Symlinking is deliberately unsupported — bundlers (e.g.
 # Turbopack) reject out-of-root node_modules symlinks.
-rows workspaces dir,deps,deps_dir,install_cmd | while IFS=$'\t' read -r wsdir wsdeps wsddir wscmd; do
+rows workspaces dir,deps,deps_dir,install_cmd | while IFS=$'\037' read -r wsdir wsdeps wsddir wscmd; do
   [ -n "$wsdir" ] || continue
   wsddir="${wsddir:-node_modules}"
   [ -d "$REPO/$wsdir" ] || continue
@@ -241,8 +317,9 @@ HARD RULES — these are not negotiable:
    'SKIPPED | folded' row or a delta-review PASS both count (the espalier
    skill's stage-row rules). Do NOT run
    Stage 7 (push), 8, 9 or 10. Commit your work to the current branch locally.
-2. NEVER run 'git push'. Push is blocked at git config level in this worktree;
-   attempting it wastes a turn and fails.
+2. NEVER run 'git push', to any remote or URL. Push to every configured
+   remote is blocked at git config level in this worktree; attempting it
+   wastes a turn and fails.
 3. SKIP THE STAGE 1 GRILL. Requirements were already grilled during mapping and
    again by the run master; the answers are cited in requirements.md. Treat
    --no-grill as given.
@@ -283,9 +360,6 @@ HARD RULES — these are not negotiable:
 The outcome sentinel is how the master learns what happened. Writing it is the
 last thing you do, and you must always write exactly one.
 EOF
-
-# ── a re-dispatch must never inherit a previous attempt's verdict ────────────
-rm -f "$WT/$OUTCOME_REL"
 
 # ── spawn command builder (platform adapter) ─────────────────────────────────
 # Emits to $LOGDIR/$KEY.spawn.sh a function `run_worker <extra-prompt-file>`
@@ -341,6 +415,9 @@ PYENV
 } > "$SPAWN"
 chmod +x "$SPAWN"
 
+# Keep the previous attempt's log (one generation) — it is the only evidence
+# of why that attempt died.
+if [ -s "$LOG" ]; then mv -f "$LOG" "$LOGDIR/$KEY.log.prev"; fi
 : > "$LOG"
 
 if [ "$WMODE" = "staged" ]; then
@@ -355,6 +432,18 @@ if [ "$WMODE" = "staged" ]; then
 source '$SPAWN'
 OUTCOME='$WT/$OUTCOME_REL'
 STATE='$WT/$CHANGE_REL/pipeline-state.md'
+# The stage the next leg starts from. The pipeline can leave "Current Stage"
+# on the stage it just passed until the next one begins, so the Stage History
+# rows are read too: a leg must never be handed a boundary already behind it
+# (it would do nothing, twice, and the wrapper would escalate a healthy ticket).
+cur_stage() {
+  local s
+  s=\$(grep -m1 '^- Current Stage:' "\$STATE" 2>/dev/null | grep -o '[0-9][0-9]*' | head -1)
+  s=\${s:-0}
+  if [ "\$s" -lt 3 ] && grep -qE '^\| *2 *\| *PASSED' "\$STATE" 2>/dev/null; then s=3; fi
+  if [ "\$s" -ge 3 ] && [ "\$s" -lt 5 ] && grep -qE '^\| *4 *\| *PASSED' "\$STATE" 2>/dev/null; then s=5; fi
+  echo "\$s"
+}
 noprog=0; legs=0
 while :; do
   [ -f "\$OUTCOME" ] && exit 0
@@ -362,9 +451,8 @@ while :; do
   if [ "\$legs" -gt 12 ]; then
     printf 'ESCALATED\nstaged wrapper: exceeded 12 legs without an outcome\n' > "\$OUTCOME"; exit 0
   fi
-  stage=\$(grep -m1 '^- Current Stage:' "\$STATE" 2>/dev/null | grep -o '[0-9][0-9]*' | head -1)
-  stage=\${stage:-0}
-  pre_log=\$(wc -c < '$LOG' 2>/dev/null); pre_log=\${pre_log:-0}
+  stage=\$(cur_stage)
+  pre_log=\$(wc -c < '$LOG' 2>/dev/null); pre_log=\$(( \${pre_log:-0} + 0 ))
   if [ "\$stage" -lt 3 ]; then
     boundary="Stage 2 passes (requirements review clean; unattended auto-approval applies)"
   elif [ "\$stage" -lt 5 ]; then
@@ -373,19 +461,20 @@ while :; do
     boundary="the Stage 6 row is written, SKIPPED-or-PASS (then the findings digest if charted, then the PASSED sentinel per the contract)"
   fi
   legf=\$(mktemp)
-  printf '\nTHIS LEG ONLY: continue the pipeline from the stage recorded in pipeline-state.md. STOP and end your session cleanly once %s. Do NOT write the outcome sentinel except as rules 7-8 direct (PASSED only after Stage 6; PARKED/ESCALATED/MISBASED whenever their conditions occur, any leg). A fresh session continues from pipeline-state.md after you exit.\n' "\$boundary" > "\$legf"
+  printf '\nTHIS LEG ONLY: continue the pipeline from the stage recorded in pipeline-state.md. STOP and end your session cleanly once %s. If pipeline-state.md shows that point is already behind you when you start, do not stop at once: carry on to the end of the following stage group (1-2, 3-4, 5-6). Do NOT write the outcome sentinel except as rules 7-8 direct (PASSED only after Stage 6; PARKED/ESCALATED/MISBASED whenever their conditions occur, any leg). A fresh session continues from pipeline-state.md after you exit.\n' "\$boundary" > "\$legf"
   run_worker "\$legf"
   rm -f "\$legf"
   [ -f "\$OUTCOME" ] && exit 0
   # A usage-limit death must surface as resumable QUOTA, not a wrapper
   # escalation: exit with NO sentinel so reap's log check classifies it.
-  # Only THIS leg's output is scanned — an old quota line must not re-trigger.
-  if tail -c "+\$((pre_log + 1))" '$LOG' 2>/dev/null \
-     | grep -qiE 'usage limit|rate.?limit|quota|"status" *: *429|overloaded|insufficient.*credit|exceeded.*budget'; then
+  # Only THIS leg's output is scanned — an old quota line must not re-trigger —
+  # and only where a CLI error can appear (maprun.py quota-log: the errored
+  # result event and stderr lines, never the files and tool results the
+  # worker read).
+  if python3 '$HOOKS/maprun.py' '$MAP_DIR' quota-log '$LOG' "\$pre_log" >/dev/null 2>&1; then
     exit 0
   fi
-  new_stage=\$(grep -m1 '^- Current Stage:' "\$STATE" 2>/dev/null | grep -o '[0-9][0-9]*' | head -1)
-  new_stage=\${new_stage:-0}
+  new_stage=\$(cur_stage)
   if [ "\$new_stage" -le "\$stage" ]; then noprog=\$((noprog+1)); else noprog=0; fi
   if [ "\$noprog" -ge 2 ]; then
     printf 'ESCALATED\nstaged wrapper: no stage progress across 2 legs (stage %s)\n' "\$new_stage" > "\$OUTCOME"; exit 0
@@ -411,12 +500,10 @@ done
 
 # Heartbeat: driven by the supervisor, not the agent, so it measures process
 # liveness rather than the agent's willingness to report it.
-(
-  while kill -0 "$PID" 2>/dev/null; do
-    date -u +%s > "$HB"
-    sleep 60
-  done
-) >/dev/null 2>&1 &
+# nohup'd like the worker: the loop has to outlive the tool call that ran this
+# script, or every long worker reads as a stale heartbeat.
+nohup bash -c 'while kill -0 "$1" 2>/dev/null; do date -u +%s > "$2"; sleep 60; done' \
+  maprun-heartbeat "$PID" "$HB" >/dev/null 2>&1 </dev/null &
 
 python3 "$HOOKS/maprun.py" "$MAP_DIR" mark "$KEY" DISPATCHED \
   --pid "$PID" --worktree "$WT" --branch "$BRANCH" --log "$LOG" >/dev/null

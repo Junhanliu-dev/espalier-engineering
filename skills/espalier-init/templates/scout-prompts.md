@@ -30,6 +30,54 @@ No budget enforces this: the prune gate shows the rules a refresh would
 remove (Removed rules ledger) and the doctor reports lines that drift from
 the contract; the human decides.
 
+## Running a scout and rendering its output (prune and doctor)
+
+**Each distinct scout runs once per run.** Before spawning anything, list
+the scouts every artifact in scope maps to, and spawn each scout ONCE
+(independent scouts concurrently, in one message). One scout's JSON serves
+every artifact mapped to it: 1.2 serves `rules/engineering-structure.md`,
+`wiki/architecture.md` and the boundary hook; 1.3 serves
+`rules/coding-standards.md` and `rules/production-standards.md`; 1.8 and
+1.10 each serve their wiki page and `rules/production-standards.md`. A scout
+whose JSON for the current commit (`git rev-parse HEAD`) is already in this
+session is reused, not re-spawned — a refresh edits `espalier/` files only,
+which no scout reads, so the gardener's doctor → prune → doctor loop spawns
+each scout once, and the closing doctor run re-diffs the JSON it already
+holds against the refreshed files.
+
+**`tldr` is optional.** Scout 1.2 names `tldr` commands. When
+`tldr tree --help` fails (the tool is missing, or `tldr` on this machine is
+the man-page client of the same name), add one line to that scout's spawn
+prompt: `tldr is not available — use find / Glob for the tree and Read for
+the structure instead.`
+
+**Rendering — from scout JSON to a proposed file.** A scout returns JSON,
+not a document, and it samples (a different run reads different files). The
+proposed file is therefore the CURRENT artifact, edited — never a fresh
+write-up:
+
+1. Start from the current file's text, unchanged.
+2. A fact in the JSON's `structured` block that the file already states, in
+   any wording → leave the file's words alone. One the file contradicts →
+   rewrite that statement only. One the file lacks → add it to the section
+   it belongs to, in the file's own format (a rule file: under the Writing
+   Contract above).
+3. A statement in the file's discovered sections that the JSON does not
+   carry → remove or correct it ONLY when the scout's `summary` or
+   `evidence_files` show it looked there and found it gone or different.
+   A statement the scout simply did not sample stays: absence from a sample
+   is not evidence.
+4. Fixed text — seed text, managed anchors, the universal parts of the
+   mixed files — is never touched.
+
+**Material or not.** A difference is MATERIAL only when a fact changed: a
+layer, path, command, dependency direction, model, field, service, entry
+point or rule that the file states and the code no longer has, or that the
+code has and the file lacks. A different example file, a reworded sentence,
+a reordered list, or another `path:line` for a rule that still holds (the
+cited path still exists) is NOT material: the doctor does not flag on it,
+and prune reports "already current".
+
 ## Scout 1.2 — Architecture
 
 ```
