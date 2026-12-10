@@ -1,5 +1,407 @@
 # Changelog
 
+## 0.32.0 — 2026-12-11
+
+Minor: **triage, the quick lane, the task plan and knowledge.** A plain
+`/espalier <requirement>` now picks its own lane: a new record-only quick
+lane for a small change, the full pipeline for everything else. The full
+pipeline gains a task plan the human approves (`tasks.md`) and a knowledge
+store that is recalled at Stage 1 and grows at Stage 10. The review is two
+steps in every lane — spec compliance first, quality only after it passes.
+Apart from the two-step review, the section walk and the whole-repo review
+fixes listed at the end of this section, every gate, rubric and verdict
+sentinel is as in v0.31.0.
+
+- **The task plan** (`tasks.md`, full pipeline). Stage 1 writes it after
+  the grill, beside `requirements.md`: tasks in dependency order (`After:`),
+  each with its real file paths, the signatures it adds or changes, one
+  checkable `Done when:` and the criteria it serves.
+  - **Reviewed and approved.** Stage 2 reviews it (no done condition, a
+    path that does not exist, an `After:` cycle or an unserved criterion is
+    a P1) and the Requirements Approval Gate shows it, one line per task.
+    The human approves the order of work with the requirement.
+  - **Dispatched as written.** Stage 3 runs one coder per task, in waves:
+    a task starts only when the tasks it comes after are done; tasks in one
+    wave with disjoint files still run in parallel. One commit per task,
+    ticked in `tasks.md` with its sha. The panel still reviews the combined
+    diff once.
+  - A run approved before v0.32 has no `tasks.md` and dispatches as before.
+- **Knowledge** (`espalier/knowledge/`). What a change taught that the code
+  does not show — a pitfall, an implicit rule, why something is the way it
+  is. One file per entry: trigger keywords, one sentence, the detail.
+  - **Recalled** at Stage 1, before the requirement is drafted:
+    `knowledge_match` returns the entries whose keywords occur in the
+    request (whole word or phrase; nothing else is read). Each is a lead to
+    verify against the code; what survives is recorded under
+    `## Known Pitfalls` and listed on the coder's context pack. The quick
+    lane recalls too.
+  - **Offered** at Stage 10: each coder reports `### Pitfalls`;
+    `knowledge_candidates` copies them, the deviations, the blocked
+    criteria and the failed review rounds into `log.md`; the orchestrator
+    drafts entries and the human keeps all, some or none. Nothing is
+    written without that answer (`knowledge_add`), and nothing on an
+    unattended run.
+  - **No stored index.** `knowledge_index` computes the index from the
+    entry files, so two changes that each add an entry never conflict. The
+    entries ride the espalier PR.
+  - **The project's own knowledge tool.** After bootstrap, `/espalier-init`
+    looks for a memory / notes / docs MCP server, a recall skill or a
+    decision-record directory the project already uses and asks whether
+    the pipeline should consult it. `knowledge-external:` in
+    `.espalier-config` (`mcp:<server>` · `skill:<name>` · `dir:<path>`,
+    default `none`) makes Stage 1 query it read-only and Stage 10 offer to
+    store kept entries there.
+
+- **The quick lane** (`stages/quick.md`, `- Mode: quick`). For a change too
+  small to be worth a written spec: make it, prove it, review it once,
+  record it.
+  - **Dropped:** the grill, the Stage 2 spec review, the Requirements
+    Approval Gate, the security auditor and the contract phase (Stages 5 / 6
+    are SKIPPED rows).
+  - **Kept:** the coder with its commits and `exit_gate`; the read-only
+    reviewer with the fixpoint loop and round cap; the review certificate;
+    and Stages 7–10 exactly as the full lane runs them — `full_gate`, the
+    doc sweep of `wiki/` and `rules/`, the code PR and the espalier PR, the
+    delivery brief, the human checkpoint at Stage 10.
+  - **The record** is the ordinary `espalier/changes/{type}/{slug}/` folder:
+    a brief `requirements.md` the orchestrator writes from the request (what,
+    why, one to three criteria, the files), the coding report, the review
+    record, `verify-result.md`, and the delivery brief that assembles them.
+    A quick run is counted by `espalier-stats.sh`, feeds the convention
+    index, and resumes like any change.
+  - It is not `--simple`, which writes a spec, waits for approval, keeps no
+    record and commits nothing. `--simple` is never triage's pick.
+- **Triage measures reach** (`stages/triage.md`). Before Stage 0, with no
+  agent spawn and no file write, a change is `quick` only when all hold:
+  - **Reach** — at most 3 source files (tests not counted), in ONE layer.
+  - **Shape** — no data-model change and no public-interface change (a
+    route, an exported signature other modules call, an event shape, a
+    config key, a CLI flag).
+  - **Sensitive floor** — no value on the five risk axes (money / identity /
+    permission / owner / state) and no change to what a flow in
+    `wiki/critical-paths.md` does (a check, a calculation, a call, what is
+    stored or returned). The rule is about the flow, not the file: a
+    message, label, log line or comment inside a critical-path file is
+    quick. A rule keyed on the file made the quick lane unreachable in a
+    small project, where that page names every source file — found in a
+    live run.
+  - **Fit** — one change, and its acceptance criteria can be written from
+    the request alone. A request that needs a question is full: the quick
+    lane has no grill to ask it and no gate to approve the answer.
+
+  Any doubt is `full`.
+- **One line, no question.** `triage: quick — …` or `triage: full — …` with
+  the reason, then the run proceeds. `--quick` and `--full` force a lane.
+- **Always full:** an unattended run, a resumed run (its state file names
+  its lane), a FILED-skeleton adoption, and any install with `triage:` off
+  or absent.
+- **The estimate is checked against the fact.** After Stage 3 the quick
+  lane reads the real diff and the coding report against the same four
+  questions (the reach check), and its reviewer files a risk-axis finding
+  as `[quick-escalate]`. Either one — or a brief that cannot be written
+  without a question — escalates to the full pipeline, and because the
+  requirement was never approved the human is asked first: continue in full
+  (grill, approval, the two-agent panel, with the committed code reviewed
+  against the approved requirement) or abort.
+- **`/espalier-fix` does not triage.** Its Stage 0 causal link is the point
+  of that lane.
+- **This changes behaviour where it is on.** A flagless `/espalier` on a
+  small change writes code with no spec and no approval gate. The first
+  human decision in a quick run is where to push, at Stage 7. Fresh installs
+  get `triage: on`.
+- **Migration #43** (`scripts/migrate-v0.31.0-to-v0.32.0.sh`). Pure-copy
+  refresh of `pipeline.md`, the espalier router, stages 1–2 / 3 / 7–10, the
+  espalier-requirements SKILL, `drift-helpers.sh` and `espalier-pr.sh`, plus
+  the new `stages/triage.md` and `stages/quick.md`; creates
+  `espalier/knowledge/` and appends `knowledge-external: none`. The task
+  plan and knowledge are on after migration (no key gates them). The config
+  key is appended `triage: off` — an existing install behaves exactly as before,
+  and a re-bootstrap over an existing config does the same — and
+  `/espalier-migrate` then asks whether to turn it on.
+- **Fixed: skill bodies no longer carry positional `$N`.** The harness
+  substitutes a command's arguments for `$0`–`$9` in a skill body, so
+  `/espalier <requirement>` rewrote the convention race guard's awk
+  (`$3==k && $5!="diverges"`) with words of the requirement. Awk fields now
+  read `$(N)` and shell positionals `${N}` in the espalier, espalier-fix,
+  espalier-prune and espalier-ask SKILLs and in `/espalier-migrate`.
+  Predates this release; migration #43 refreshes the four.
+- **The grill runs in the triage step.** A plain `/espalier` now asks its
+  questions first and sizes the answered requirement second. A small
+  request that was only unclear ("make the message friendlier") can take
+  the quick lane once the wording is given; one left with an unanswered
+  question, or one that needed a full-tier grill, takes the full pipeline.
+  The answers are written to the change folder as Stage 1's first act and
+  nobody is asked twice. `--quick` still skips triage and therefore the
+  grill; `--no-grill` skips the questions in both places.
+
+- **The human stays in the loop during coding, not only before and after
+  it.**
+  - **Step-by-step approval.** When the plan has two or more tasks, the
+    approval gate offers `Approve, step by step` beside `Approve, run the
+    whole plan` (`- Task-Pace: step | all`). Under `step` the tasks run
+    one at a time; after each task's green exit gate and commit the human
+    sees its done-condition evidence, gate lines, commit, deviations and
+    pitfalls, and answers Continue / Change something / Run the rest /
+    Stop here. Unattended runs and one-task plans are `all`.
+  - **Section-by-section approval.** At the approval gate the requirement
+    and the task plan are shown one section at a time, in full text, and
+    the human answers each: Looks right / Change something / Show the rest
+    at once / Abort. A changed section is shown again and re-reviewed
+    before the approval question, which is still asked. On by default
+    (`section-approval: on` in `espalier/.espalier-config`, also written on
+    by the migration); `off` restores the one summary. The fix lane
+    uses the same walk; `--simple` keeps its one summary. Never on an
+    unattended run.
+  - **Two-step review.** The reviewer first checks the change against the
+    spec — every acceptance criterion and every task's `Done when:`, one
+    by one (`met` / `undone` / `wrong`), then the diff for anything no
+    line asked for (`beyond`) — and writes a `### Spec compliance` table
+    and `SPEC: PASS|FAIL undone={n} wrong={n} beyond={n}` into
+    review-record.md. Quality (conventions, boundaries, production
+    readiness, minimalism, readability, tests) is judged only on
+    `SPEC: PASS`; a `SPEC: FAIL` round is a FAIL whose quality checks were
+    not run, and the round after it reviews the whole diff. Each
+    not-met row is a P1 (`[spec-undone]`, `[spec-wrong]`, `[spec-beyond]`),
+    so the `VERDICT:` sentinel and the round cap are unchanged. Every lane
+    that spawns the reviewer reads the `SPEC:` line — full, fix, quick and
+    `--simple`. The migration refreshes
+    `stages/4-panel.md` and inserts the section into the installed
+    `harness-reviewer.md` (a customised reviewer is left untouched and
+    recorded). Review eval: three new fixtures (`spec-undone-12`,
+    `spec-beyond-13`, `clean-04-spec-met`).
+  - **The grill recommends when the code gives a reason.** A question
+    whose answer the code, a rule, the wiki or a knowledge entry favours
+    lists that answer first, marked `(Recommended)`, with the reason and
+    its citation. No citation, no recommendation; the requester's choice
+    stands.
+  - **The task checkpoint shows what was settled without asking.** A new
+    line, `Settled by the approved text`, lists each plan line the coder
+    found wrong or silent and built from a criterion or ratified default.
+  - **Shorter slugs.** The derived `{kebab}` is cut at 48 characters, not
+    80 (folder, branch and PR titles). A cut kebab still tail-matches a
+    change started under the longer cap. `--slug` is unchanged.
+  - **A fix corrects the text first.** The fix lane's requirements gain
+    `## Spec correction`: every line in the causing change's criteria, the
+    wiki or the rules that states the buggy behaviour as intended, with
+    its corrected wording — approved at the gate before any code. Wiki and
+    rules files named there are flagged stale on approval and rewritten to
+    the approved wording by the Stage 7 sweep; a closed change's criteria
+    are never edited in place.
+  - **The document is corrected before the code.** Feedback at a task
+    checkpoint, or an answer to a blocked coder, that changes the plan or
+    a criterion is written to `tasks.md` / `requirements.md` first.
+  - **A gap in the plan is asked, not guessed.** When the task block is
+    silent or wrong on something that changes behaviour, the coder stops
+    (`- BLOCKED-ON-REQUIREMENT: plan T{n} — …`) and the human answers.
+    When approved text already settles it (a criterion, a ratified
+    default, a recorded decision), that text wins over the plan line and
+    the coder logs a Deviation instead of stopping.
+  - **The plan file is kept true.** Each task block is re-read before
+    dispatch, and one that contradicts an approved criterion, or no longer
+    reads as approved, is asked about first. After a task, a Deviation that
+    quotes a plan line makes the orchestrator correct `tasks.md` and say
+    so at the checkpoint.
+  - **Stopping confirms nothing.** `Stop here` at a task checkpoint leaves
+    that task unconfirmed; the resumed run shows its checkpoint again and
+    asks before the next task or the review starts.
+  - **Every file a task wrote passes the edit check.** After each task's
+    commit the layer-boundary check runs over the commit's files, so a
+    file written through the shell (which skips the edit hook) is still
+    checked; the coder's prompt also names appends and heredocs as shell
+    edits.
+    Gaps with no behavioural difference stay the coder's, as one
+    Deviations line.
+
+- **Fixed: six procedure gaps found by live runs** (all older than this
+  release).
+  - **History rows inside `## Commits`.** Rows were appended to the state
+    file after `record_commits` had added its table below. Every Stage
+    History row now goes through `stage_row`, which writes into the table
+    wherever it sits.
+  - **No step created the code branch.** `change_branch` does, when the
+    state file is created: `{type}/{slug}` from the canonical branch, the
+    current branch kept otherwise, and a stop-and-ask when that branch
+    already exists. Both `/espalier` and `/espalier-fix` call it.
+  - **The state template had no `- Status:` line**, though Session
+    Resumption reads it. It now starts `IN_PROGRESS`.
+  - **`close` was not safe to re-run.** After it retired the local copies,
+    a second run projected their deletion onto the espalier branch. A
+    change's own records are now additive on that branch.
+  - **The sweep's doc patches stayed modified in the checkout** after
+    `close` and would block the pull once the espalier PR merged. `close`
+    now restores every file the espalier branch carries with identical
+    content.
+  - **The test-count rule did not read `node --test` / TAP output**
+    (`tests N`), so the "more than zero tests" check was skipped. `full_gate`
+    and the push gate now read it.
+  - **The delivery brief called unanswered defaults "ratified by the
+    human"** on an auto-approved or quick run, and dropped a multi-line
+    coder Notes block. Both corrected.
+
+  Migration #43 delivers these: the helpers and `espalier-pr.sh` as pure
+  copies, the push gate and the state template by anchored in-place edits.
+- **Whole-repo review fixes.** A review of every area before release; what
+  an operator will notice:
+  - **The security auditor.** Which actor may perform which state
+    transition is a policy: when no role or transition policy is in the
+    audited files, the missing actor check is the owner / permission
+    defect filed once, and "the owner could still drive their own order
+    through the lifecycle" is P2/P3 with an `unverified:` line, not a
+    second P1. Measured without personal settings, the auditor filed that
+    second P1 on `vuln-08-idor-crossaxis` in 2 of 4 runs before and 0 of
+    4 after. The auditor is written at init, so migration #43 inserts the
+    rule by anchor (a customised file is left alone and recorded).
+  - **The push gate.**
+    - It fires on every spelling of `git push` (`git push; …`, `git -c k=v
+      push`, `bash -c "git push"`, `/usr/bin/git push`).
+    - A `- Base-Ref:` git cannot resolve now blocks; it used to make the
+      review certificate match any code.
+    - A trailing `0 passed` (a Rust doc-test binary) no longer hides earlier
+      counts.
+    - The fallback secret scan no longer blocks ordinary code
+      (`password: hashedPassword,`), names `file:line`, and redacts the value.
+    - The review certificate's diff is pinned to git's stock format, on
+      both sides: a `diff.noprefix`, `color.ui=always`, `core.quotePath`
+      or an external diff driver in one shell no longer changes the hash
+      of the same code. The pinned text equals stock `git diff`, so a
+      certificate written before still matches.
+  - **Stage 3 and the review.**
+    - `- Base-Ref:` is recorded before the first coder spawn.
+    - The per-task reports are combined before the panel, so the review
+      reads every task's deviations, not the last one's.
+    - A planned task is one commit; the boundary check runs over every
+      commit of the task.
+    - A red exit gate is counted per coder target and capped at
+      `max-code-rounds` (`GATE-RED` rows).
+  - **Rounds, rollbacks and escalation.**
+    - One counter rule in every lane: the numerator is the number of failed
+      rounds, raised once with the `ROUND {n} FAIL` row.
+    - The "never roll back more than 3 stages" rule is gone; the named
+      targets (7→3, 8→3, 10→3) are followed and counted against
+      `max-rollbacks`.
+    - A new **Escalation** section in the router defines what every
+      "escalate" means: `ESCALATED`, a row, and one question — one more
+      round (writes an `EXTENDED` row raising that cap by one), take over,
+      or abort. Unattended runs stop.
+  - **Stage 7.** The push target chosen at the approval gate is read before
+    the push; a different remote pauses the run instead of pushing
+    elsewhere.
+  - **`--simple`.** Still no auditor, no commit and one summary. New: the
+    lone reviewer checks abuse-test coverage itself; a task's tick reads
+    `✓ (uncommitted)`; the boundary check runs over the uncommitted files;
+    a red Final Gate is a counted rollback, and nothing is shown while the
+    suite is red. `stage_row` finds a simple run's state file.
+  - **Quick lane.** Escalating to the full pipeline reuses the triage
+    grill record instead of grilling again; the record is saved to
+    `triage-grill.md` so a session that ends first loses nothing.
+  - **Fix lane.**
+    - Resume rules agree with each other; a paraphrased bug text no longer
+      starts a duplicate fix without asking.
+    - Stage 0 is one bash script that runs the same under zsh.
+    - A spec correction reaches the wiki sweep as a required patch.
+    - Late escalation can no longer reach Stage 7 unreviewed.
+    - Outside-mode back-links are committed.
+    - The knowledge recall and offer run as in the full pipeline.
+  - **Audit and simplify** no longer stack later fixes on the first fix's
+    branch or commit `espalier/` on a code branch; the page is recorded
+    once, on a `docs/espalier-…` branch (or in the outside repo). That
+    commit skips the project's git hooks (a pre-commit linter cannot run
+    in the bare temporary worktree and used to stop the page silently).
+  - **`/espalier-map`** no longer commits `espalier/maps` on the branch
+    that is checked out. Each session adds a commit to the map's own
+    branch, `docs/espalier-map-{slug}`, cut from the canonical branch in a
+    temporary worktree, with the filed skeletons after a handoff;
+    `/espalier-maprun` takes that branch as its base, or its pull request
+    is merged first.
+  - **Helpers under zsh.** `drift-helpers.sh` and `lookup-helpers.sh` behave
+    the same sourced from zsh (the Bash tool's shell on macOS) as from
+    bash.
+  - **Helper corrections.**
+    - `record_commits` and the PR rows are inserted inside their own tables.
+    - `drift_index` marks only a rule file that exists
+      (`convention_drift_unresolved:` otherwise) and is idempotent.
+    - `mark_stale` / `clear_stale` take a lock.
+    - `regression_verify` replays only a `true` verdict.
+    - The layer check judges the repo-relative path.
+    - `post-merge-backlink.sh` reads every commit of a pull.
+    - `_fuzzy_scan` and the knowledge index are one pass (110 s → 3 s and
+      3.6 s → 0.1 s on the review fixtures).
+  - **`espalier-pr.sh`.**
+    - `project` builds its commit in a temporary index: no checkout, the
+      project's git hooks do not run, a killed run blocks nothing.
+    - It fetches and fast-forwards a pushed espalier branch that moved.
+    - The PR title comes from the state file's title.
+    - `close` handles non-ASCII file names and warns when no open PR
+      carries the records.
+    - `status` works after `close`.
+  - **`espalier-outside.sh`.**
+    - `repot-out` asks the forge whether the espalier PR is still open
+      instead of refusing on a recorded row; it refuses a COMPLETE change
+      whose PR is open and a state file with no `- Status:` line.
+    - A project path containing a space is handled.
+    - `discover` leaves a copied tree and a live symlink alone.
+  - **`espalier-stats.sh`.** The fix-echo count reads the YAML `caused_by`
+    list; one awk pass replaces the per-change loops (18 s → 0.6 s on 300
+    changes).
+  - **Map run.**
+    - State writes are locked; an unreadable `state.json` is reported and
+      `init --force` reseeds it.
+    - A PASSED ticket with no commits is ESCALATED; merge refuses a ticket
+      that is not PASSED.
+    - Resolving an escalation unblocks its dependents and lifts the halt.
+    - A worker that dies `max_attempts` times (default 3) is escalated;
+      reap flags a silent worker; `maprun.py <map> kill <key>` stops one.
+    - Dispatch refuses a ticket with a live worker or an uncommitted
+      skeleton; `/espalier-map`'s handoff now opens a write window for the
+      skeletons and commits them.
+    - Quota detection reads error events, not any `429` in the log.
+    - The outcome sentinel can no longer be committed.
+    - Push is blocked for every configured remote (a rail, not a sandbox).
+    - Verify fails on a declared file or path that does not exist.
+    - The map guard normalises paths (`..`, symlinked roots, notebooks).
+    - A headless worker still running past `max_worker_seconds` (plan.json,
+      default 6 hours, 0 = no cap) is stopped with its children and
+      ESCALATED: a loop that keeps writing is never "silent".
+    - `maprun-pr.sh final` opens the assembly PR only after a passing
+      `verify-report.md` written for the integration branch's current head.
+  - **Installer.**
+    - `/espalier-init` checks for an existing install first.
+    - `bootstrap --force` keeps a replaced customised file as
+      `<file>.pre-v0.force.bak`.
+    - A first install that cannot merge `.claude/settings.json` is not
+      marked complete, so the same command repairs it.
+    - A `CLAUDE.md` with only the Quick Start heading gets the real section.
+    - `--help` prints the whole header.
+  - **`/espalier-migrate`.**
+    - The plan survives between the skill's bash calls (a scratch file at
+      `.git/espalier-migrate-plan`), and the chain stops at the first step
+      that exits non-zero.
+    - The v0.13.1 and v0.16.0 steps no longer fail against current
+      templates (a chain from v0.13.0 ends 65/65).
+    - A stock reviewer without the spec step is detected.
+  - **Migration #43** refreshes every pure copy named above (one table in
+    the script: template, installed path, marker), ports the gate fixes by
+    anchored edit, and keeps the first `.pre-v0.32.bak` on a second run.
+  - **Evals.**
+    - Gates count planted items from the fixture, not from the judge's
+      reply (`JUDGE-MISCOUNT`); nothing scored is `INCONCLUSIVE` (exit 3),
+      not FAIL.
+    - Judges and prompt-only subjects run with no tools, no user settings
+      and no MCP servers; agents run inside their throwaway project.
+    - The interactive runner has per-turn timeouts and a budget.
+    - Not re-run against the live CLI since these changes.
+  - **Tests.** Skipped groups are counted and listed (`REQUIRE_ALL=1` makes
+    a skip a failure); every shipped script must pass `bash -n`; loop exits
+    inside assertions no longer discard earlier conditions.
+- **Validation:** two new checks — 74 `triage` (both stage files, and the
+  router and pipeline naming them) and 75 `plan-knowledge` (the knowledge
+  helpers, the store, `tasks.md` and the recall / offer calls wired).
+  Totals 65 / 70 / 75.
+- **Eval:** `eval/triage/` — fixtures against a mock project for both the
+  pre-Stage-0 estimate and the post-coding reach check, scored by string
+  compare on the routed lane (no LLM judge). Gates: zero sensitive fixtures
+  routed quick, accuracy ≥ 0.85 overall and on the shadow subset.
+
 ## 0.31.0 — 2026-12-07
 
 Minor: **local verification.** The check a human review waits on moves from

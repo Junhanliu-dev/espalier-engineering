@@ -201,10 +201,61 @@ form of "plan, don't do".
 - **Stale markers:** the guard treats a marker older than 12h as inactive, so
   a crashed session never bricks later work. Still remove it on every exit
   path — including aborts.
-- **Session end:** remove the marker, then commit the map bookkeeping:
-  `git add espalier/maps && git commit -m 'chore(espalier): map {slug} — {charted|ticket NNN resolved|handoff}'`.
-  Claims only coordinate across devs once pushed — on a shared map, push the
-  claim commit before starting long work.
+- **Handoff write window:** the Handoff files change skeletons under
+  `espalier/changes/feat/`, outside the map. That window is the skill's own
+  and needs no question — Handoff step 3 opens it with one `allow:` line.
+- **Session end:** remove the marker, then commit the map bookkeeping. It
+  never commits on the branch that is checked out — `espalier/**` does not
+  ride a code branch (`espalier/rules/development-process.md` → Maintenance
+  Commits). Every session of one map adds a commit to that map's own
+  branch, `docs/espalier-map-{slug}`, cut once from the canonical branch
+  and built in a temporary worktree, so the checkout does not move. After a
+  Handoff, set `SKELETONS` to the filed slice folders so they go into the
+  same commit: an uncommitted skeleton never reaches `/espalier-maprun`'s
+  worktrees (they are cut from a branch, not from your working tree).
+
+  ```bash
+  SLUG='{slug}'
+  MSG='chore(espalier): map {slug} — {charted|ticket NNN resolved|handoff}'
+  SKELETONS=''   # after a Handoff: 'espalier/changes/feat/{slice-a} espalier/changes/feat/{slice-b}'
+  ROOT="$(git rev-parse --show-toplevel)"
+  if [ -L "$ROOT/espalier" ]; then
+    # Outside mode: committed into the outside root's own local repo.
+    bash espalier/hooks/espalier-outside.sh commit "$ROOT" "$MSG" "espalier/maps/$SLUG" $SKELETONS
+  else
+    B="$(grep -m1 '^canonical-branch:' espalier/.espalier-config | awk '{print $(2)}')"; B="${B:-main}"
+    R="$(grep -m1 '^canonical-remote:' espalier/.espalier-config | awk '{print $(2)}')"; R="${R:-origin}"
+    PB="docs/espalier-map-$SLUG"
+    FROM="$R/$B"; git rev-parse -q --verify "$FROM^{commit}" >/dev/null || FROM="$B"
+    WT="$(mktemp -d)"
+    NOHOOKS="-c core.hooksPath=/dev/null"   # the project's hooks are for its code
+    OK=0
+    if git show-ref --verify --quiet "refs/heads/$PB"; then git $NOHOOKS worktree add -q "$WT" "$PB"
+    else git $NOHOOKS worktree add -q -b "$PB" "$WT" "$FROM"; fi && OK=1
+    for P in "espalier/maps/$SLUG" $SKELETONS; do
+      [ "$OK" = 1 ] || break
+      mkdir -p "$WT/$P" && cp -R "$P/." "$WT/$P/" && git -C "$WT" add -A -- "$P" || OK=0
+    done
+    [ "$OK" = 1 ] \
+      && { git -C "$WT" diff --cached --quiet || git -C "$WT" $NOHOOKS commit -q -m "$MSG"; } \
+      && echo "map recorded on branch $PB @ $(git -C "$WT" rev-parse --short HEAD)"
+    git worktree remove --force "$WT" 2>/dev/null
+  fi
+  ```
+
+  Inside mode prints `map recorded on branch {PB} @ {sha}`; no such line →
+  nothing was committed: show git's message and leave the files in the
+  working tree. Tell the user that branch holds the map (and the filed
+  skeletons) and nothing else: `/espalier-maprun` takes it as its base
+  branch, or its pull request is merged into the canonical branch first.
+  Pushing it is theirs. The working-tree copies stay where they are, so the
+  next session reads and edits them; once that pull request is merged,
+  `git pull` stops on these files until the local copies — the same text —
+  are discarded. A file deleted from the map is not deleted on the branch
+  by this snippet; remove it there by hand.
+  Claims only coordinate across devs once pushed — on a shared map, push
+  `docs/espalier-map-{slug}` after the claim commit, before starting long
+  work.
 
 ## Invocation — Chart (new map)
 
@@ -296,7 +347,15 @@ knows how to adopt:
    (create-then-wire, cap check applies), leave `status: IN_PROGRESS`, and
    report which slice was refused and why. The handoff resumes when those
    tickets close.
-3. For each passing slice, create `espalier/changes/feat/{YYYY-MM-DD}-{kebab}/`:
+3. Open the handoff's write window first — the skeletons live outside
+   `espalier/maps/`, and the guard blocks them until the marker allows the
+   prefix (the skill's own window; no user question):
+
+   ```bash
+   printf 'allow: espalier/changes/feat/\n' >> espalier/maps/.active-session
+   ```
+
+   Then, for each passing slice, create `espalier/changes/feat/{YYYY-MM-DD}-{kebab}/`:
    - `requirements.md` — draft: goal line, the acceptance-criteria lines the
      relevant Resolutions already settled (with their citations), scope
      in/out, and frontmatter:
@@ -322,7 +381,10 @@ knows how to adopt:
 5. **Set `status: CLEARED` in map.md — LAST, only when every slice scored
    `skip`/`light` and is filed.** A refusal in step 2 means the map stays
    `IN_PROGRESS`; a "cleared" map must never carry unfiled fog.
-6. Tell the user BOTH run options: one at a time — `/espalier <slice 1
+6. The session's closing commit must carry the skeletons: at "Marker down,
+   commit", set `SKELETONS` in the Session end snippet (above) to every
+   filed slice folder before running it.
+   Tell the user BOTH run options: one at a time — `/espalier <slice 1
    requirement>` … (the pipeline's FILED-skeleton scan adopts each folder,
    and Stage 1 starts from the drafted requirements, already part-grilled by
    the map) — or the whole map at once with `/espalier-maprun <map-slug> plan`
@@ -371,8 +433,9 @@ crash.
 ## Anti-Patterns
 
 - NEVER write product code, tests, or config outside `espalier/maps/` in a map
-  session — the guard blocks it, and an approved `allow:` window is the ONLY
-  exception. If the pull to "just build it" is strong, that is the signal the
+  session — the guard blocks it; an approved `allow:` window, and the
+  Handoff's own `espalier/changes/feat/` window for filing skeletons, are
+  the ONLY exceptions. If the pull to "just build it" is strong, that is the signal the
   map is cleared (or this ticket belongs in the handoff).
 - NEVER resolve more than one non-research ticket in a session.
 - NEVER answer your own grilling/prototype questions — HITL tickets resolve

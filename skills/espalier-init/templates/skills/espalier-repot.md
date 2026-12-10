@@ -53,11 +53,28 @@ was passed (then stop: "already outside — root: {root}"). `mode: none` → sto
 
 ### 2. Refuse while anything is in flight
 
-The script refuses on its own (exit 6) when any
-`espalier/changes/*/*/pipeline-state.md` has a non-terminal `- Status:` or an
-espalier PR recorded but not merged. Run the move in step 4 and, on exit 6,
-surface its list verbatim and stop — finish or abort those changes first
-(`/espalier <requirement>` resumes each). Never move live state.
+Do NOT run the move here — step 3's confirmation comes first, and the
+script has no check-only form. Read the state files instead (read-only):
+
+```bash
+find espalier/changes -mindepth 3 -maxdepth 3 -name pipeline-state.md -not -path '*/_template/*' 2>/dev/null \
+  | while IFS= read -r st; do
+      s="$(grep -m1 -E '^- Status:' "$st" | sed 's/^- Status:[[:space:]]*//' | tr -d '[:space:]')"
+      case "$s" in
+        COMPLETE|ABORTED|ABORTED_LATE|ESCALATED|ESCALATED_LATE|FILED|PARTIAL_FIX|"") ;;
+        *) echo "in flight: $st (Status: $s)" ;;
+      esac
+    done
+```
+
+Any `in flight:` line → surface the list and stop, before asking anything —
+finish or abort those changes first (`/espalier <requirement>` resumes
+each). Never move live state. No output → go on to step 3.
+
+The move in step 4 checks again on its own and refuses with exit 6 — on a
+non-terminal `- Status:` as above, and also on an espalier PR recorded but
+not merged, which this read does not see. On exit 6 there, surface the
+script's list verbatim and stop: nothing was moved.
 
 ### 3. Confirm — ONE `AskUserQuestion`
 
@@ -84,6 +101,8 @@ line — repot is a human act.
 
 ### 4. Move
 
+Only after step 3 answered **Repot**. Run the ONE line for the direction:
+
 ```bash
 R="$(git rev-parse --show-toplevel)"
 # --out  (append --main=<dir> / --name=<n> when given)
@@ -109,7 +128,7 @@ config key, and stages the re-added paths. The outside root is NOT deleted.
 
 Exit 3 = a collision (the target root belongs to another project, or already
 holds a tree): surface the message and stop — `--name=<other>` is the usual
-fix. Exit 6 = in flight (step 2).
+fix. Exit 6 = in flight (step 2): nothing was moved; surface the list and stop.
 
 ### 5. Re-wire
 

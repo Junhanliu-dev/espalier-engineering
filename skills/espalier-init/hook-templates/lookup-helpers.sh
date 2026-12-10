@@ -1,7 +1,7 @@
 #!/bin/bash
 # Reverse-lookup helpers for /espalier-fix Stage 0.
-# Sourced (not executed) by the skill. All functions are pure shell so they
-# can run in any POSIX-compatible environment.
+# Sourced (not executed) by the skill. bash 3.2+ or zsh — the functions use
+# arrays, so this is not POSIX sh.
 #
 # Provides:
 #   _push_entry slug sha role lookup   — accumulate per-frame caused_by entries
@@ -11,6 +11,21 @@
 #   _cache_append sha slug kind        — idempotent write to espalier/.commit-index.tsv
 #   _maybe_warn_slow_scan <start_ns>   — warn (and maybe auto-build cache) if scan exceeded threshold
 #   _prompt_user_for_merge_decision    — fix-time fallback prompt (decision = ask-later)
+
+# zsh (the Claude Code Bash tool on macOS runs the skill's snippets in zsh):
+# re-source this file once under `emulate sh`, so every function below is
+# defined with sh emulation "sticky" — inside them arrays index from 0 and an
+# unmatched glob stays a literal instead of aborting, as under bash. Without
+# it _dedupe_entries_preserve_primary read its arrays one slot off. The
+# caller's own shell options are untouched. bash never enters this block.
+if [ -n "${ZSH_VERSION:-}" ] && [ -z "${_LH_ZSH_SH:-}" ]; then
+  eval '_lh_self=${(%):-%x}'
+  if [ -r "$_lh_self" ]; then
+    _LH_ZSH_SH=1; emulate sh -c '. "$_lh_self"'; _lh_rc=$?
+    unset _LH_ZSH_SH _lh_self
+    return $_lh_rc
+  fi
+fi
 
 # Per-fix accumulators. Caller must reset these before Stage 0.
 ENTRIES_SLUG=()
@@ -82,10 +97,14 @@ _dedupe_entries_preserve_primary() {
 #   FUZZY_TOTAL       file count of the SHA's tree
 # MAX_AGE_DAYS (optional) skips candidates whose state file is older — the
 # post-merge backlink hook passes 30 so ancient changes never steal a match.
+#
+# One grep per changed file over EVERY candidate state file (`grep -l` names
+# the ones that hold the path), not one grep and one sed per (state file ×
+# changed file): 60 changes × a 40-file commit was 7,200 processes.
 _fuzzy_scan() {
   local SHA="$1" MAX_AGE_DAYS="${2:-}"
-  local FILES BEST_STATE="" BEST_COUNT=0 TOTAL THRESHOLD COUNT f state
-  local NOW MTIME AGE_DAYS
+  local FILES BEST_STATE="" BEST_COUNT=0 TOTAL THRESHOLD pat state
+  local NOW MTIME AGE_DAYS CANDS="" HITS="" OS BEST
   FUZZY_SLUG=""
   FUZZY_BEST_STATE=""
   FUZZY_BEST_COUNT=0
@@ -94,13 +113,15 @@ _fuzzy_scan() {
   FILES=$(git diff-tree --no-commit-id --name-only -r "$SHA" 2>/dev/null)
   [ -z "$FILES" ] && return 0
   NOW=$(date +%s)
+  OS=$(uname)
 
+  # The candidates, in glob order (the order that breaks a tie: first wins).
   for state in espalier/changes/*/*/pipeline-state.md; do
     [ -f "$state" ] || continue
     case "$state" in *_template*) continue ;; esac
 
     if [ -n "$MAX_AGE_DAYS" ]; then
-      if [ "$(uname)" = "Darwin" ]; then
+      if [ "$OS" = "Darwin" ]; then
         MTIME=$(stat -f %m "$state" 2>/dev/null)
       else
         MTIME=$(stat -c %Y "$state" 2>/dev/null)
@@ -109,25 +130,36 @@ _fuzzy_scan() {
       AGE_DAYS=$(( (NOW - MTIME) / 86400 ))
       [ "$AGE_DAYS" -gt "$MAX_AGE_DAYS" ] && continue
     fi
+    CANDS="$CANDS$state
+"
+  done
 
-    COUNT=0
+  if [ -n "$CANDS" ]; then
     # while-read (not `for f in $FILES`) so paths with spaces stay whole.
     # Match a whole-path token in a Commits-table cell, not a bare substring —
     # else `a.ts` spuriously matches `a.tsx` / `dir/a.ts.map` and inflates overlap.
     # The sed class escapes EVERY ERE metachar — including ()+?{}| — so a path
     # like app/(dashboard)/page.tsx matches itself, not a regex group.
-    while IFS= read -r f; do
-      [ -z "$f" ] && continue
-      grep -qE "(^|[^[:alnum:]_./-])$(printf '%s' "$f" | sed 's/[.[\*^$()+?{}|/]/\\&/g')([^[:alnum:]_./-]|$)" "$state" 2>/dev/null \
-        && COUNT=$((COUNT + 1))
-    done <<EOF
-$FILES
-EOF
-    if [ "$COUNT" -gt "$BEST_COUNT" ]; then
-      BEST_COUNT=$COUNT
-      BEST_STATE=$state
+    HITS=$(printf '%s\n' "$FILES" | sed 's/[.[\*^$()+?{}|/]/\\&/g' | while IFS= read -r pat; do
+      [ -z "$pat" ] && continue
+      printf '%s' "$CANDS" | tr '\n' '\0' \
+        | xargs -0 grep -lE -e "(^|[^[:alnum:]_./-])${pat}([^[:alnum:]_./-]|\$)" -- /dev/null 2>/dev/null
+    done)
+    # Hits per candidate; the first candidate with the highest count wins.
+    BEST=$( { printf '%s' "$CANDS"; printf '\n%s\n' "$HITS"; } | awk '
+      !split_seen && $0 == "" { split_seen = 1; next }
+      !split_seen { order[++n] = $0; next }
+      { hits[$0]++ }
+      END {
+        best = 0
+        for (i = 1; i <= n; i++) if (hits[order[i]] + 0 > best) { best = hits[order[i]] + 0; state = order[i] }
+        if (best > 0) print best "\t" state
+      }')
+    if [ -n "$BEST" ]; then
+      BEST_COUNT=${BEST%%	*}
+      BEST_STATE=${BEST#*	}
     fi
-  done
+  fi
 
   TOTAL=$(echo "$FILES" | wc -l | tr -d ' ')
   THRESHOLD=$(( (TOTAL + 1) / 2 ))

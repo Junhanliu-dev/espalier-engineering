@@ -74,7 +74,12 @@ rule inverts by design: the master IS the worker, one ticket at a time.
 A cleared map carries decisions, not execution config. `plan` authors it:
 
 1. Read the map's Spawned Changes table and each FILED skeleton's
-   frontmatter (`charted_from:`, `tickets:`).
+   frontmatter (`charted_from:`, `tickets:`). Every skeleton folder must be
+   **committed on the base branch**: the map session's handoff commit puts
+   them on `docs/espalier-map-{slug}` — take that branch as the base, or
+   merge its pull request into the canonical branch first. Workers are cut
+   from the integration branch and see only what is committed there. Dispatch refuses a ticket whose skeleton is missing and
+   step 5 says how to add it.
 2. Propose the ticket list and dependency edges (derive candidates from the
    slices' ordering and their source decision tickets' `blocked_by` graphs).
    Put the edges to the human with `AskUserQuestion` — a wrong edge
@@ -95,7 +100,8 @@ A cleared map carries decisions, not execution config. `plan` authors it:
    run `bash espalier/hooks/maprun-pr.sh <map-dir> setup` after `init` — it
    probes push capability and warns about `pull_request` workflows whose
    `branches:` filter would silently skip CI on slice PRs (that filter fix
-   must land on the base branch before the first slice PR opens).
+   must be committed on the integration branch before the first slice PR
+   opens — a slice PR's merge ref takes the workflow file from there).
 4. Seed `workspaces`, `verify`, `worker_env`, and `union_merge` from what
    init discovered (the same build/lint/test commands the pre-push gate
    runs); show the result for confirmation.
@@ -145,10 +151,17 @@ doing the work is caught here rather than resumed into corruption. Reap also
 collects any in-worktree question file into `plan/questions/`.
 
 Outcomes: `PASSED`, `ESCALATED`, `PARKED`, `QUOTA` (usage limit — resumable),
-or back to `TODO` (died; retry). A worker that reports `MISBASED` (its branch
-lacks the FILED skeleton) or `ABORTED` is classified `ESCALATED` — both mean
-the run's ground truth is wrong and a human must look. A live pid with a
-stale heartbeat is flagged `SUSPECT`, not trusted.
+or back to `TODO` (died; retry). A headless worker that dies with no outcome
+`max_attempts` times (plan.json, default 3) is `ESCALATED` instead of retried
+again. A worker that reports `MISBASED` (its branch lacks the FILED skeleton)
+or `ABORTED` is classified `ESCALATED` — both mean the run's ground truth is
+wrong and a human must look. A live pid is flagged `SUSPECT`, not trusted,
+in two cases: its heartbeat is stale, or it has written nothing to its log
+for `heartbeat_stale_seconds` (alive but probably hung). Reap changes nothing
+for a suspect — see Recovery. A headless worker still running past
+`max_worker_seconds` (default 6 hours; a loop that keeps writing is never
+silent) is stopped by reap, with its children, and `ESCALATED`. Reap also returns `BLOCKED` tickets to `TODO`
+once no ticket is `ESCALATED`.
 
 To see what a still-running worker is actually doing:
 
@@ -177,6 +190,21 @@ context.
 `reap` has already marked the whole downstream subtree `BLOCKED`, so the
 report shows the true blast radius rather than discovering it one ticket at
 a time.
+
+**After the human resolves an escalation** (a later pass, on their word —
+never on your own judgment), mark the ticket for what they did:
+
+- they fixed the cause and the worker should run again →
+  `maprun.py <map-dir> mark <key> TODO` (the worktree and branch are reused;
+  the retry cap starts over);
+- they finished the work on the ticket branch themselves →
+  `mark <key> PASSED`, then step 4 merges it;
+- they merged it into the integration branch by hand → `mark <key> MERGED`.
+
+When that leaves no ticket `ESCALATED`, the same command returns every
+`BLOCKED` ticket to `TODO` and clears the halt (it prints `unblocked: …`);
+the next `reap` does the same if a state was changed another way. Then
+continue the pass from step 3.
 
 ### 3. Relay parked questions
 
@@ -216,16 +244,20 @@ bash espalier/hooks/maprun-merge.sh <map-dir> <key>
 - `open` exit 0 → the slice PR number/url are recorded in state. Exit 5 →
   the forge is unavailable (no gh, no auth, no push permission): **warn and
   continue** — the local merge never blocks on the forge; note in the report
-  that this slice has no PR. Exit 1 → a rejected push; someone else wrote to
-  a maprun branch on the remote — report it and do not force.
+  that this slice has no PR. Exit 1 → the push failed and nothing was forced: read
+  git's message, which the script prints. A rejection means someone else
+  wrote to a maprun branch on the remote; anything else is the network or
+  the credentials. Either way report it, note that this slice has no PR,
+  and continue with the local merge.
 - merge exit 0 → `mark <key> MERGED`, then (pr config)
   `bash espalier/hooks/maprun-pr.sh <map-dir> sync` — the pushed integration
   branch now contains the slice branch, so the forge closes the slice PR as
   **merged** on its own, preserving its diff and CI verdict for review.
   Then `clickup <key>`, then log Harvest (below).
 - merge exit 1 → an operational failure (not a conflict — the script prints
-  what git said). Fix the environment and repeat the step; do not mark
-  anything.
+  what git said), or a refusal: the ticket is not `PASSED` in state.json, or
+  its branch has no commits. Fix what the message names and repeat the
+  step; do not mark anything.
 - merge exit 2 → a real conflict. `mark <key> ESCALATED --error "merge
   conflict: …"` and halt per step 2. Do not attempt to resolve it yourself:
   the declared `union_merge` rules already absorb the expected registry
@@ -265,7 +297,25 @@ bash espalier/hooks/maprun-dispatch.sh <map-dir> <key>
    ticket's existing worktree conflicted — `mark <key> ESCALATED --error
    "integration sync conflict"` and halt per step 2. **4** = an unanswered
    question still exists (master-side or un-reaped in the worktree) — run
-   steps 1+3 for it first.
+   steps 1+3 for it first. **1** = nothing was started and the ticket's
+   state is unchanged; the message says why:
+   - *a worker for the ticket is still running* — never start a second one
+     in the same worktree. Leave it, or stop it with
+     `python3 espalier/hooks/maprun.py <map-dir> kill <key>` and dispatch
+     again.
+   - *the FILED skeleton was never committed* — add it to the integration
+     branch, then dispatch again:
+
+     ```bash
+     IWT="$(bash espalier/hooks/maprun-integration.sh <map-dir>)"
+     mkdir -p "$IWT/espalier/changes/feat"
+     cp -R espalier/changes/feat/<slug> "$IWT/espalier/changes/feat/"
+     git -C "$IWT" add espalier/changes/feat/<slug>
+     git -C "$IWT" commit -m "chore(espalier): file skeleton <slug>"
+     ```
+     If your checkout has no such folder either, the map's handoff never
+     filed it: stop and tell the human to run `/espalier-map <map-slug>`.
+   - *the checkpoint commit failed* — report git's message to the human.
 
 5. `maprun.py <map-dir> clickup <key>` (no-op without ClickUp config).
 
@@ -317,7 +367,9 @@ on the assembled branch. On pass: mark every ticket `DONE`, set the run
 bash espalier/hooks/maprun-pr.sh <map-dir> final
 ```
 
-Its body links every slice PR — the diff is big, but every line of it was
+It refuses (exit 1, nothing pushed or opened) unless `verify-report.md`
+says `VERDICT: PASS` for the integration branch's current head — a fix
+merged after verify means verify again. Its body links every slice PR — the diff is big, but every line of it was
 already reviewed on its slice PR; this one is the CI + sign-off gate, and
 **merging it stays a human act**. Report, then offer (never auto-flip) the
 map's `CLEARED → BUILT` transition. On fail: report the failures from
@@ -346,9 +398,12 @@ embedded in the dispatch prompt; this is the reference.
    (Current Stage, Stage History, the `- Status:` line) through every stage,
    exactly as the normal `/espalier` runner does. Missing skeleton →
    `MISBASED`, stop.
-3. **Never push.** Blocked at git config level in the worktree — `pushurl` is
-   set to an invalid scheme and `push.default` to `nothing`. Config, not
-   instruction: an autonomous agent cannot talk its way past it.
+3. **Never push.** Blocked at git config level in the worktree — the
+   `pushurl` of every configured remote is set to an invalid scheme and
+   `push.default` to `nothing`. Config, not instruction — and a rail, not a
+   sandbox: it stops a push to any remote the repo names; it does not stop a
+   push to a raw URL or one made after editing that config, which is why the
+   rule is also in the worker's prompt.
 4. **No grill.** Requirements were grilled by the map and again by the master.
 5. **Read scope.** Its change folder, `espalier/rules/`, `espalier/wiki/`,
    the map's decision tickets and `findings/` digest under
@@ -402,7 +457,7 @@ sentinels.
 | `MERGED` | on the integration branch | yes |
 | `QUOTA` | usage limit hit; resumable as-is | yes |
 | `ESCALATED` | gave up — **halts the run** | yes |
-| `BLOCKED` | an upstream ticket escalated | — |
+| `BLOCKED` | an upstream ticket escalated; back to `TODO` once no ticket is `ESCALATED` | — |
 | `DONE` | integration-verified at run end | — |
 
 A ticket is dispatchable when it is `TODO` or `QUOTA`, all its dependencies
@@ -442,20 +497,35 @@ The failure you are designed to survive is being killed without warning.
   that dies mid-pass loses at most that pass.
 - **Liveness is measured by the supervisor, not the agent.** The dispatch
   script runs a heartbeat loop around the worker process, so a heartbeat means
-  the process is alive — not that the agent chose to say so.
-- **A stale heartbeat with a "live" pid is a suspect, not a worker.** After a
-  reboot the pid may belong to someone else; `reap` cross-checks process
-  identity and flags `SUSPECT`. Inspect with `tail <key>`; if the worker is
-  truly gone, `mark <key> TODO`.
+  the process exists — not that the agent chose to say so, and not that it is
+  making progress. Progress is read from the log: a live worker that has
+  written nothing for `heartbeat_stale_seconds` is flagged too.
+- **A `SUSPECT` is a suspect, not a worker.** Stale heartbeat: after a
+  reboot the pid may belong to someone else (`reap` cross-checks process
+  identity). Silent log: the worker is probably hung. Inspect with
+  `tail <key>`, and tell the human what you see. If the worker is hung or
+  gone, `maprun.py <map-dir> kill <key>` — it stops the recorded process and
+  its children and returns the ticket to `TODO`. Never `mark <key> TODO` on
+  a ticket whose process may still be alive: the process keeps running in
+  the worktree the next dispatch reuses (dispatch refuses while it lives).
 - **Death is diagnosed, not assumed.** A vanished process with no sentinel is
-  checked against its log for usage-limit signatures (→ `QUOTA`, resumable)
-  and against git for whether the worktree matches its claimed stage (→ retry,
-  with the false stage claim cleared).
+  checked against its log for a usage-limit death — the CLI's own error
+  output and final result event, not the files and tool results the worker
+  read — (→ `QUOTA`, resumable) and against git for whether the worktree
+  matches its claimed stage (→ retry, with the false stage claim cleared).
+  A stop on the plan's `max_budget_usd` cap is a death, not a quota.
+- **Retries are capped.** A headless worker that dies with no outcome
+  `max_attempts` times (default 3) is `ESCALATED` with the count — a human
+  looks, instead of one more full run every pass. Quota resumes do not count.
+  Each attempt's log is kept one generation back as
+  `plan/logs/<key>.log.prev`.
 - **Worktrees are reused on resume.** Re-dispatching a `QUOTA` or `TODO`
   ticket picks up its existing worktree and branch; espalier resumes from the
   stage in its own `pipeline-state.md`. Dispatch first checkpoints any
   uncommitted work and merges the integration branch in, so relayed answers
-  and merged sibling slices are visible to the resumed worker.
+  and merged sibling slices are visible to the resumed worker. The outcome
+  sentinel and the question file are never committed (`.maprun-*` is in the
+  repository's shared `info/exclude`).
 - **Quota exhaustion is expected, not exceptional.** Report which tickets are
   `QUOTA` and that the next pass will resume them; do not treat it as an
   error.
@@ -507,9 +577,12 @@ and the pass continues — external sync must never block the build.
 
 These are structural, not advisory:
 
-- **Push is impossible from any worktree** (git config, worktree-scoped, both
-  the ticket worktrees and the integration worktree — never the shared
-  config, which would block the operator's own checkout).
+- **Push to every configured remote is blocked in every worktree** (git
+  config, worktree-scoped, both the ticket worktrees and the integration
+  worktree — never the shared config, which would block the operator's own
+  checkout). It is a rail against an accidental or habitual `git push`, not
+  a sandbox: a worker that pushes to a raw URL, or edits its worktree
+  config, gets past it.
 - **Your working checkout is never touched.** All merges and edits happen in
   the integration worktree.
 - **Without a `pr` config, nothing is ever pushed.** Getting work to the
@@ -524,7 +597,10 @@ These are structural, not advisory:
   worth a human's time.
 - Workers run with a permissive permission mode (`permission_mode` in
   `plan.json`) because a headless session that prompts is a hung session. The
-  blast radius is one throwaway worktree that cannot reach a remote.
+  blast radius is one throwaway worktree with push to the repo's remotes
+  blocked — a worker with a permissive mode still has the machine's network
+  and credentials, so run it only on work you would let an agent do
+  unattended.
 - Optional `worker_setting_sources` (e.g. `project,local`) strips user-level
   settings/hooks/memory injections from workers — keeps host-machine config
   from polluting long-horizon runs.
@@ -534,7 +610,7 @@ These are structural, not advisory:
 ```jsonc
 {
   "map": "<map-slug>",
-  "integration_branch": "feat/…",     // assembled here; never pushed
+  "integration_branch": "feat/…",     // assembled here; pushed only with a `pr` config
   "base_branch": "main",              // integration branch is cut from this
   "concurrency": 3,                   // max workers in flight
   "worktree_root": "../.espalier-worktrees",   // relative to repo root, or absolute
@@ -550,13 +626,15 @@ These are structural, not advisory:
   "auto_dashboard": true,             // dispatch pops a read-only watch TUI window
                                       // (deduped per map; skipped headless/CI/
                                       //  MAPRUN_NO_DASHBOARD=1; false = never)
-  "heartbeat_stale_seconds": 1800,
+  "heartbeat_stale_seconds": 1800,    // a heartbeat, or a worker log, older than this = SUSPECT
+  "max_attempts": 3,                  // worker deaths (no outcome) before the ticket is ESCALATED; 0 = no cap
+  "max_worker_seconds": 21600,        // wall clock for one headless worker: past it, reap stops it → ESCALATED; 0 = no cap
   "workspaces": [                     // dependency setup per workspace dir
     { "dir": "backend", "deps": "clone",   // clone | install | none
       "deps_dir": "node_modules",
       "install_cmd": "npm install --no-audit --no-fund" }
   ],
-  "union_merge": ["backend/schemas/index.ts"],   // .gitattributes merge=union
+  "union_merge": ["backend/schemas/index.ts"],   // merge=union, written to the repo's shared info/attributes (every worktree reads it; nothing is committed)
   "worker_env": { "CI": "1" },        // build-time seeds; placeholders only
   "verify": {                         // integration verification (see maprun-verify.sh)
     "commands": [{ "name": "backend build", "dir": "backend", "run": "npm run build" }],

@@ -50,7 +50,15 @@ while IFS= read -r FILE_PATH; do
     *)  ABS="$ROOT/$FILE_PATH" ;;
   esac
   [ -f "$ABS" ] || continue
-  bash "$ROOT/espalier/hooks/check-layer-boundaries.sh" "$ABS" || RC=2
+  # Hand the check a path RELATIVE to the repo root (`./src/services/x.ts`),
+  # from the repo root: its `*/services/*` patterns then see the project's
+  # own directories only — never a parent of the checkout that happens to be
+  # named like a layer (/app/…, ~/services/…). A file outside the root goes
+  # through as before.
+  case "$ABS" in
+    "$ROOT"/*) ( cd "$ROOT" && bash espalier/hooks/check-layer-boundaries.sh "./${ABS#"$ROOT"/}" ) || RC=2 ;;
+    *)         bash "$ROOT/espalier/hooks/check-layer-boundaries.sh" "$ABS" || RC=2 ;;
+  esac
 done << EOF
 $FILE_PATHS
 EOF

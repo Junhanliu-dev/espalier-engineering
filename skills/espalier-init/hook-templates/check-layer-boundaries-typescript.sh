@@ -4,10 +4,20 @@
 # PostToolUse contract: violations exit 2 with the message on stderr; exit 0 otherwise.
 FILE="$1"
 
+# Match the layer on the REPO-RELATIVE path. The hook hands over an absolute
+# path, and a checkout that itself sits under a directory named like a layer
+# (Docker's /app, ~/services/…) would put every file in that layer.
+# `--show-prefix` is the file's directory relative to the repo root; outside
+# a git repo the path is used as given.
+REL="$FILE"
+if _PFX=$(git -C "$(dirname "$FILE")" rev-parse --show-prefix 2>/dev/null); then
+  REL="/$_PFX$(basename "$FILE")"
+fi
+
 # Determine which layer this file belongs to
 # (Based on directory structure detected in Phase 1)
 LAYER=""
-case "$FILE" in
+case "$REL" in
   */routes/*|*/pages/*|*/app/*)   LAYER="route" ;;
   */services/*)                    LAYER="service" ;;
   */models/*|*/entities/*)         LAYER="model" ;;

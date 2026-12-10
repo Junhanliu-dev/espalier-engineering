@@ -27,7 +27,7 @@
 #     brief are all still being written after Stage 7. Checking out the espalier
 #     branch would take those files out of the tree and the push gate would find
 #     no in-flight change at all. So the espalier branch is a PROJECTION, built
-#     in a temporary worktree and synced one-way from this checkout.
+#     in a temporary index (no checkout at all) and synced one-way from here.
 #
 #  2. BOTH BRANCHES ARE PUSHED BY REFSPEC, FROM THE CODE BRANCH. pre-push-gate.sh
 #     fingerprints `git diff <Base-Ref> -- . ':(exclude)espalier/'` against the
@@ -91,7 +91,7 @@ if [ -L "$REPO/espalier" ]; then
   [ -f "$(dirname "$_lt")/.espalier-origin" ] && OUTSIDE_ROOT="$(cd "$(dirname "$_lt")" && pwd -P)"
 fi
 if [ -z "$OUTSIDE_ROOT" ]; then
-  OUTSIDE_ROOT="$(grep -m1 '^outside-root:' "$REPO/espalier/.espalier-config" 2>/dev/null | awk '{print $2}' || true)"
+  OUTSIDE_ROOT="$(grep -m1 '^outside-root:' "$REPO/espalier/.espalier-config" 2>/dev/null | sed -e 's/^outside-root:[[:space:]]*//' -e 's/[[:space:]]*$//' || true)"
   [ -n "$OUTSIDE_ROOT" ] && [ ! -d "$OUTSIDE_ROOT" ] && OUTSIDE_ROOT=""
 fi
 OUTSIDE_SH="$REPO/espalier/hooks/espalier-outside.sh"
@@ -165,7 +165,49 @@ push_branch() {  # fast-forward push, from THIS checkout, by refspec (invariant 
   else
     echo "  ERROR: push of $1 was rejected. Git said:"
     printf '%s\n' "$out" | sed 's/^/    /' | head -6
+    if [ "$1" = "$ESP_BRANCH" ]; then
+      echo "  If $REMOTE/$1 moved (someone updated the branch on the forge), re-run:"
+      echo "    espalier/hooks/espalier-pr.sh $TYPE $SLUG sync"
+      echo "  — sync fetches it and builds on top. Never force-push, never check the branch out."
+    fi
     return 1
+  fi
+}
+
+# The espalier branch is only ever written here, but the remote copy can move
+# without us: "Update branch" on the forge merges the canonical branch into it.
+# Fetch it (only once it has been pushed — before that nobody can have moved
+# it) and build on top: fast-forward when this checkout has nothing the remote
+# lacks, a checkout-free merge when both moved. Offline is not an error.
+esp_commit_tree() {  # esp_commit_tree <tree> <msg> <parent>... → the new commit
+  local tree="$1" msg="$2" sign=""; shift 2
+  set -- $(printf ' -p %s' "$@")
+  # commit-tree ignores commit.gpgsign; a repo that signs keeps signing.
+  [ "$(git -C "$REPO" config --bool commit.gpgsign 2>/dev/null || true)" = true ] && sign="-S"
+  printf '%s\n' "$msg" | git -C "$REPO" stripspace | git -C "$REPO" commit-tree $sign "$tree" "$@"
+}
+esp_catch_up() {
+  local l r t m
+  git -C "$REPO" show-ref --verify --quiet "refs/remotes/$REMOTE/$ESP_BRANCH" || return 0
+  git -C "$REPO" fetch --quiet "$REMOTE" "+refs/heads/$ESP_BRANCH:refs/remotes/$REMOTE/$ESP_BRANCH" 2>/dev/null || return 0
+  l="$(git -C "$REPO" rev-parse --verify --quiet "refs/heads/$ESP_BRANCH^{commit}" || true)"
+  r="$(git -C "$REPO" rev-parse --verify --quiet "refs/remotes/$REMOTE/$ESP_BRANCH^{commit}" || true)"
+  [ -n "$l" ] && [ -n "$r" ] && [ "$l" != "$r" ] || return 0
+  git -C "$REPO" merge-base --is-ancestor "$r" "$l" 2>/dev/null && return 0   # only ahead: the push will fast-forward
+  if git -C "$REPO" merge-base --is-ancestor "$l" "$r" 2>/dev/null; then
+    git -C "$REPO" update-ref -m "espalier-pr: fast-forward to $REMOTE" "refs/heads/$ESP_BRANCH" "$r" "$l"
+    echo "pr: $REMOTE/$ESP_BRANCH had moved — $ESP_BRANCH fast-forwarded to ${r:0:8}"
+    return 0
+  fi
+  if t="$(git -C "$REPO" merge-tree --write-tree "$l" "$r" 2>/dev/null)" \
+     && t="$(printf '%s\n' "$t" | head -1)" && [ -n "$t" ] \
+     && m="$(esp_commit_tree "$t" "Merge $REMOTE/$ESP_BRANCH into $ESP_BRANCH" "$l" "$r")" && [ -n "$m" ]; then
+    git -C "$REPO" update-ref -m "espalier-pr: merge $REMOTE" "refs/heads/$ESP_BRANCH" "$m" "$l"
+    echo "pr: $REMOTE/$ESP_BRANCH had moved — merged into $ESP_BRANCH (${m:0:8})"
+  else
+    echo "pr: WARNING — $ESP_BRANCH and $REMOTE/$ESP_BRANCH have diverged and do not merge cleanly;"
+    echo "  the push of $ESP_BRANCH will be rejected. Merge them by hand in a separate worktree"
+    echo "  (never in this checkout): git worktree add <dir> $ESP_BRANCH && git -C <dir> merge $REMOTE/$ESP_BRANCH"
   fi
 }
 
@@ -220,12 +262,53 @@ find_pr() {  # find_pr <head> <base> → "number<TAB>url", or nothing
      2>/dev/null || true
 }
 
-record_pr() {  # record_pr <role> <branch> <number> <url>
-  [ -f "$STATE" ] || return 0
+# A PR row goes INSIDE the `## Pull Requests` table, after its last row — never
+# at end of file: on a Stage 7 re-entry another section (or rows another helper
+# appended) can sit below the table, and a row written there is in the wrong
+# table for every reader.
+pr_row_add() {  # pr_row_add <row>
+  local tmp
   grep -q '^## Pull Requests' "$STATE" \
     || printf '\n## Pull Requests\n| Role | Branch | PR | URL |\n|------|--------|----|----|\n' >> "$STATE"
+  tmp="$(mktemp "${TMPDIR:-/tmp}/espalier-pr-state-XXXXXX")" || return 1
+  if PR_ROW="$1" awk '
+       function flush() { if (insec && !done) { print ENVIRON["PR_ROW"]; done = 1 } }
+       /^## Pull Requests/ { insec = 1; print; next }
+       insec && !done && (/^\| (Role|code|espalier) \|/ || /^\|-/) { print; next }
+       { flush(); print }
+       END { flush() }
+     ' "$STATE" > "$tmp"; then cat "$tmp" > "$STATE"; fi
+  rm -f "$tmp"
+}
+
+record_pr() {  # record_pr <role> <branch> <number> <url>
+  [ -f "$STATE" ] || return 0
   grep -qF "| $1 | $2 | #$3 |" "$STATE" && return 0
-  printf '| %s | %s | #%s | %s |\n' "$1" "$2" "$3" "$4" >> "$STATE"
+  pr_row_add "$(printf '| %s | %s | #%s | %s |' "$1" "$2" "$3" "$4")"
+}
+
+# The table as `status` shows it. A `| 7 | <sha> | … |` commit row that an
+# end-of-file append left under the table is not a PR row and is not shown.
+pr_table() {  # stdin: a state file
+  sed -n '/^## Pull Requests/,/^$/p' | grep -vE '^\| *[0-9]+ *\|' || true
+}
+
+# The code PR's title: the requirement title the state file opens with. A
+# requirements.md has no document heading of its own (its sections are `###`),
+# so "the first `# ` line" there was a shell comment in a fenced block as often
+# as a title; it is read only as a fallback, outside frontmatter and fences.
+pr_title() {
+  local t=""
+  [ -f "$STATE" ] && t="$(sed -n 's/^# Pipeline State:[[:space:]]*//p' "$STATE" | head -1 | sed 's/[[:space:]]*$//' || true)"
+  case "$t" in *"{"*"}"*) t="" ;; esac   # an unfilled template placeholder
+  [ -n "$t" ] || t="$(awk '
+      NR == 1 && /^---[[:space:]]*$/ { fm = 1; next }
+      fm { if (/^---[[:space:]]*$/) fm = 0; next }
+      /^(```|~~~)/ { fence = !fence; next }
+      !fence && /^# / { sub(/^# +/, ""); sub(/[[:space:]]+$/, ""); print; exit }
+    ' "$REPO/espalier/changes/$TYPE/$SLUG/requirements.md" 2>/dev/null || true)"
+  [ -n "$t" ] || t="$TYPE: $SLUG"
+  printf '%s' "$t"
 }
 
 pr_url() {  # pr_url <gh output> → the first pull URL in it, or nothing
@@ -244,6 +327,7 @@ case "$CMD" in
       if [ "$#" -eq 0 ]; then
         set -- "espalier/changes/$TYPE/$SLUG"
         [ -d "$REPO/espalier/conventions" ] && set -- "$@" espalier/conventions
+        [ -d "$REPO/espalier/knowledge" ] && set -- "$@" espalier/knowledge
       fi
       for rel in "$@"; do
         case "$rel" in espalier/*) ;; *) echo "pr: ERROR — '$rel' is outside espalier/; the outside repo carries espalier/** only."; exit 1 ;; esac
@@ -267,10 +351,12 @@ case "$CMD" in
     # A whole-tree copy sweeps in other in-flight changes' records, migration
     # .bak backups, and any unrelated local edit — all of which would land in
     # THIS change's pull request. Default: this change's own records, plus the
-    # convention index when the run wrote there. The sweep passes its own paths.
+    # convention index and the knowledge store (v0.32) when the install has
+    # them. The sweep passes its own paths.
     if [ "$#" -eq 0 ]; then
       set -- "espalier/changes/$TYPE/$SLUG"
       [ -d "$REPO/espalier/conventions" ] && set -- "$@" espalier/conventions
+      [ -d "$REPO/espalier/knowledge" ] && set -- "$@" espalier/knowledge
     fi
     # The espalier branch carries espalier/** and nothing else — that is the
     # whole contract of the split. A caller path outside it is a bug upstream.
@@ -284,46 +370,60 @@ case "$CMD" in
       esac
     done
 
-    WT="$(mktemp -d "${TMPDIR:-/tmp}/espalier-pr-XXXXXX")"
-    cleanup() { git -C "$REPO" worktree remove --force "$WT" >/dev/null 2>&1 || true; }
-    trap cleanup EXIT
-    git -C "$REPO" worktree add --quiet "$WT" "$ESP_BRANCH"
+    esp_catch_up
 
-    # Only existing paths are staged by name, because `git add -- <path>` exits
-    # 128 on a pathspec that matches nothing and would abort the run under
-    # `set -e`. A named path absent here but tracked on the espalier branch was
-    # deleted in this checkout, so the deletion is projected; one absent from
-    # both is reported, not fatal — the sweep may name a class an install lacks.
+    # The commit is built in a temporary INDEX, never in a checkout: read the
+    # espalier branch's tree into it, stage the named paths straight from this
+    # working tree, write the tree, commit it with plumbing and move the ref.
+    # No worktree is created, so (a) the project's own pre-commit / commit-msg /
+    # post-checkout hooks never run against a tree that has no dependencies
+    # installed, (b) a killed run leaves nothing that holds the branch and
+    # blocks the next projection, and (c) nothing outside the named paths is
+    # ever written to disk, however large the repository is.
+    ESP_TIP="$(git -C "$REPO" rev-parse --verify "refs/heads/$ESP_BRANCH^{commit}")"
+    IDX="$(git -C "$REPO" rev-parse --git-path "espalier-pr-index.$$")"
+    case "$IDX" in /*) ;; *) IDX="$REPO/$IDX" ;; esac
+    cleanup() { rm -f "$IDX" "$IDX.lock"; }
+    trap cleanup EXIT
+    gi() { GIT_INDEX_FILE="$IDX" git -C "$REPO" "$@"; }
+    gi read-tree "$ESP_TIP"
+
+    # A named path absent here but tracked on the espalier branch was deleted
+    # in this checkout, so the deletion is projected; one absent from both is
+    # reported, not fatal — the sweep may name a class an install lacks.
+    # This change's OWN records are additive: nothing in the pipeline deletes a
+    # record, and `close` retires the local copies once they are pushed — so a
+    # record missing from this checkout was retired, not removed, and a second
+    # `close` (or a `sync` after one) must never project that as a deletion.
+    OWN="espalier/changes/$TYPE/$SLUG"
     N_ADD=0
     MISSING=""
     for rel in "$@"; do
+      own=no; case "$rel" in "$OWN"|"$OWN"/*) own=yes ;; esac
       if [ ! -e "$REPO/$rel" ]; then
-        if git -C "$WT" ls-files --error-unmatch -- "$rel" >/dev/null 2>&1; then
-          git -C "$WT" rm -r --quiet -- "$rel"
+        if [ "$own" = yes ]; then
+          echo "pr: $rel is not in this checkout (retired by close) — its copy on $ESP_BRANCH is kept"
+          continue
+        fi
+        if gi ls-files --error-unmatch -- "$rel" >/dev/null 2>&1; then
+          # --cached: the temporary index only, this working tree is not touched.
+          gi rm -r -f --cached --quiet -- "$rel"
           N_ADD=$((N_ADD + 1))
         else
           MISSING="$MISSING $rel"
         fi
         continue
       fi
-      if [ -d "$REPO/$rel" ]; then
-        mkdir -p "$WT/$rel"
-        # --delete retires files removed from this checkout, scoped to this path.
-        if command -v rsync >/dev/null 2>&1; then
-          rsync -a --delete "$REPO/$rel/" "$WT/$rel/"
-        else
-          cp -R "$REPO/$rel/." "$WT/$rel/"
-          echo "  NOTE: rsync not found — copied $rel without --delete, so a file"
-          echo "        removed from it still exists on $ESP_BRANCH."
-        fi
+      # Scoped to the paths named above — `-A espalier/` would stage anything
+      # else that differs under espalier/, which is the whole-tree behaviour
+      # this subcommand exists to avoid. `-A` also stages the files removed
+      # from this checkout under that path; for the change's own records
+      # (see OWN above) removals are left alone.
+      if [ "$own" = yes ] && [ -d "$REPO/$rel" ]; then
+        gi add --ignore-removal -- "$rel"
       else
-        mkdir -p "$WT/$(dirname "$rel")"
-        cp "$REPO/$rel" "$WT/$rel"
+        gi add -A -- "$rel"
       fi
-      # Scoped to the paths named above. `-A espalier/` would stage anything else
-      # that differs under espalier/, which is the whole-tree behaviour this
-      # subcommand exists to avoid.
-      git -C "$WT" add -A -- "$rel"
       N_ADD=$((N_ADD + 1))
     done
 
@@ -341,8 +441,8 @@ case "$CMD" in
     # ESPALIER_DOC_SHRINK_OK=1 is for a human who has read the diff, never for
     # the pipeline to set on its own.
     if [ "${ESPALIER_DOC_SHRINK_OK:-}" != 1 ]; then
-      SHRUNK="$( { git -C "$WT" diff --cached --diff-filter=D --name-only -- espalier/wiki espalier/rules | sed 's/$/ (deleted)/'
-                   git -C "$WT" diff --cached --numstat -- espalier/wiki espalier/rules \
+      SHRUNK="$( { gi diff --cached --diff-filter=D --name-only "$ESP_TIP" -- espalier/wiki espalier/rules | sed 's/$/ (deleted)/'
+                   gi diff --cached --numstat "$ESP_TIP" -- espalier/wiki espalier/rules \
                      | awk -F'\t' '$1 != "-" && $2 > $1 { printf "%s (+%s -%s)\n", $3, $1, $2 }'
                  } | sort -u || true)"
       if [ -n "$SHRUNK" ]; then
@@ -355,12 +455,16 @@ case "$CMD" in
       fi
     fi
 
-    if git -C "$WT" diff --cached --quiet; then
+    if gi diff --cached --quiet "$ESP_TIP"; then
       echo "pr: nothing to project onto $ESP_BRANCH"
     else
-      git -C "$WT" commit --quiet -m "${MSG:-chore(espalier): $SLUG — pipeline records}"
-      echo "pr: projected onto $ESP_BRANCH — $(git -C "$WT" log -1 --pretty=%s)"
-      git -C "$WT" diff-tree --no-commit-id --name-only -r HEAD | sed 's/^/    /'
+      NEW_TREE="$(gi write-tree)"
+      NEW_TIP="$(esp_commit_tree "$NEW_TREE" "${MSG:-chore(espalier): $SLUG — pipeline records}" "$ESP_TIP")"
+      [ -n "$NEW_TIP" ] || { echo "pr: ERROR — could not commit the projection onto $ESP_BRANCH."; exit 1; }
+      # The old tip is named: if the branch moved under this run, fail, do not overwrite.
+      git -C "$REPO" update-ref -m "espalier-pr: project" "refs/heads/$ESP_BRANCH" "$NEW_TIP" "$ESP_TIP"
+      echo "pr: projected onto $ESP_BRANCH — $(git -C "$REPO" log -1 --pretty=%s "$NEW_TIP")"
+      git -C "$REPO" diff-tree --no-commit-id --name-only -r "$NEW_TIP" | sed 's/^/    /'
     fi
     ;;
 
@@ -426,6 +530,7 @@ case "$CMD" in
     if [ "$#" -eq 0 ]; then
       set -- "espalier/changes/$TYPE/$SLUG"
       [ -d "$REPO/espalier/conventions" ] && set -- "$@" espalier/conventions
+      [ -d "$REPO/espalier/knowledge" ] && set -- "$@" espalier/knowledge
     fi
     git -C "$REPO" fetch --quiet "$REMOTE" "$ESP_BRANCH" 2>/dev/null || true
     LOCAL_TIP="$(git -C "$REPO" rev-parse --verify --quiet "refs/heads/$ESP_BRANCH" || true)"
@@ -435,12 +540,37 @@ case "$CMD" in
       echo "  Re-run once the push succeeds: espalier/hooks/espalier-pr.sh $TYPE $SLUG close"
       exit 1
     fi
+    # The espalier PR may have been merged (and its branch deleted) before
+    # Completion; the push above then re-created the branch and no pull request
+    # carries the close commit. Say so — best effort, only when gh can answer.
+    if git -C "$REPO" show "$ESP_BRANCH:espalier/changes/$TYPE/$SLUG/pipeline-state.md" 2>/dev/null | grep -qE '^\| espalier \| ' \
+       && command -v gh >/dev/null 2>&1 && gh auth token >/dev/null 2>&1; then
+      if N_OPEN="$(gh pr list --head "$ESP_BRANCH" --base "$BASE_BRANCH" --state open --json number --jq length 2>/dev/null)" \
+         && [ "$N_OPEN" = 0 ]; then
+        echo "pr: WARNING — no open pull request carries $ESP_BRANCH (the recorded one was merged or closed)."
+        echo "  The close commit is on $REMOTE/$ESP_BRANCH and reaches $BASE_BRANCH only through a new one:"
+        echo "    gh pr create --head $ESP_BRANCH --base $BASE_BRANCH --title 'chore(espalier): $SLUG — close records' --body 'Close records for $TYPE/$SLUG.'"
+      fi
+    fi
+    # Everything the espalier branch changed is a candidate, not only the paths
+    # named here: the Stage 7 sweep projected wiki / rules patches by their own
+    # paths, and those edits would otherwise sit modified in this checkout and
+    # block the pull once the espalier PR merges. The loop below still retires a
+    # file only when the pushed branch holds exactly its content.
+    MB="$(git -C "$REPO" merge-base "$ESP_BRANCH" HEAD 2>/dev/null || true)"
+    SWEPT=""
+    [ -n "$MB" ] && SWEPT="$(git -C "$REPO" -c core.quotePath=false diff --name-only "$MB" "$ESP_BRANCH" -- espalier/ 2>/dev/null || true)"
     N_RET=0; KEPT=""
     while IFS= read -r f; do
       [ -n "$f" ] || continue
+      [ -e "$REPO/$f" ] || continue
       want="$(git -C "$REPO" rev-parse --verify --quiet "$ESP_BRANCH:$f" 2>/dev/null || true)"
       have="$(git -C "$REPO" hash-object -- "$f" 2>/dev/null || true)"
       if [ -z "$want" ] || [ "$want" != "$have" ]; then
+        # Already at its committed content (retired by an earlier close): clean,
+        # nothing to retire and nothing to report.
+        head_blob="$(git -C "$REPO" rev-parse --verify --quiet "HEAD:$f" 2>/dev/null || true)"
+        [ -n "$head_blob" ] && [ "$head_blob" = "$have" ] && continue
         KEPT="$KEPT $f"; continue
       fi
       if git -C "$REPO" cat-file -e "HEAD:$f" 2>/dev/null; then
@@ -453,7 +583,7 @@ case "$CMD" in
       fi
       N_RET=$((N_RET + 1))
     done << EOF_RET
-$(cd "$REPO" && git ls-files --cached --others --exclude-standard -- "$@" | sort -u)
+$( { cd "$REPO" && git -c core.quotePath=false ls-files --cached --others --exclude-standard -- "$@"; printf '%s\n' "$SWEPT"; } | sort -u)
 EOF_RET
     echo "pr: retired $N_RET local cop$( [ "$N_RET" -eq 1 ] && echo y || echo ies) — each is on $REMOTE/$ESP_BRANCH as-is"
     [ -z "$KEPT" ] || echo "  kept (differs from the pushed branch, or not on it):$KEPT"
@@ -491,8 +621,7 @@ EOF_RET
       echo "pr: open ($CODE_BRANCH → $BASE_BRANCH; outside mode — code PR only)"
       assert_no_leak
       push_branch "$CODE_BRANCH"
-      TITLE="$(grep -m1 '^# ' "$REPO/espalier/changes/$TYPE/$SLUG/requirements.md" 2>/dev/null | sed 's/^# //' || true)"
-      [ -n "$TITLE" ] || TITLE="$TYPE: $SLUG"
+      TITLE="$(pr_title)"
       EX="$(find_pr "$CODE_BRANCH" "$BASE_BRANCH")"
       if [ -n "$EX" ]; then
         CODE_NUM="${EX%%$'\t'*}"; CODE_URL="${EX#*$'\t'}"
@@ -513,10 +642,8 @@ commits) are kept in a local repository beside the project, not in this one."
       # The espalier side: a local commit, recorded in the same table so the
       # delivery brief and `status` have a row to show.
       if [ -f "$STATE" ]; then
-        grep -q '^## Pull Requests' "$STATE" \
-          || printf '\n## Pull Requests\n| Role | Branch | PR | URL |\n|------|--------|----|----|\n' >> "$STATE"
         grep -qE '^\| espalier \| local \|' "$STATE" \
-          || printf '| espalier | local | — | local: %s @ %s |\n' "$OUTSIDE_ROOT" "$(outside_sha)" >> "$STATE"
+          || pr_row_add "$(printf '| espalier | local | — | local: %s @ %s |' "$OUTSIDE_ROOT" "$(outside_sha)")"
       fi
       "$0" "$TYPE" "$SLUG" sync "chore(espalier): $SLUG — pull request links" \
         || { echo "  ERROR: the PR table was recorded locally but not committed — re-run:"
@@ -531,8 +658,7 @@ commits) are kept in a local repository beside the project, not in this one."
       push_branch "$ESP_BRANCH"
     fi
 
-    TITLE="$(grep -m1 '^# ' "$REPO/espalier/changes/$TYPE/$SLUG/requirements.md" 2>/dev/null | sed 's/^# //' || true)"
-    [ -n "$TITLE" ] || TITLE="$TYPE: $SLUG"
+    TITLE="$(pr_title)"
 
     # ── the code PR ──
     EX="$(find_pr "$CODE_BRANCH" "$BASE_BRANCH")"
@@ -615,10 +741,19 @@ has not merged yet — \`/espalier-doctor\` flags the mismatch on its next scan.
 
   # ──────────────────────────────────────────────────────────────── status ──
   status)
+    # `close` retires this checkout's copy of the state file once the espalier
+    # branch holds it, and Completion prints the PR links AFTER close — so a
+    # missing local file is read from the branch (local first, then the remote's).
     if [ -f "$STATE" ] && grep -q '^## Pull Requests' "$STATE"; then
-      sed -n '/^## Pull Requests/,/^$/p' "$STATE"
+      pr_table < "$STATE"
     else
-      echo "pr: no PRs recorded for $TYPE/$SLUG"
+      ST_REL="espalier/changes/$TYPE/$SLUG/pipeline-state.md"
+      ST_TXT="$(git -C "$REPO" show "$ESP_BRANCH:$ST_REL" 2>/dev/null || git -C "$REPO" show "$REMOTE/$ESP_BRANCH:$ST_REL" 2>/dev/null || true)"
+      if printf '%s\n' "$ST_TXT" | grep -q '^## Pull Requests'; then
+        printf '%s\n' "$ST_TXT" | pr_table
+      else
+        echo "pr: no PRs recorded for $TYPE/$SLUG"
+      fi
     fi
     ;;
 

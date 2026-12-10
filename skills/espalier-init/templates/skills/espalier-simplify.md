@@ -241,10 +241,21 @@ is COMPLETE (the surface is gone) or IN_PROGRESS. A later run PRESERVES
 decision was removed, a consumer disappeared) — say what changed when you
 flip one.
 
-After writing the page, commit it immediately (`git add
-espalier/wiki/simplify-survey.md && git commit -m 'docs(espalier):
-simplification survey {date}'`) — a filed change requires a clean tree at
-Stage 7 and must never sweep this page into its own commit.
+A row's `#` is its identity, not its rank: `simplify_from: …#{n}` in a filed
+change and in a map points at it, and the pipeline's abort path rewrites
+the row it names. A later run therefore KEEPS the number of every row whose
+`Status` is not `OPEN` and of every row a map cites, and gives a new
+candidate the next number above the highest one the previous page used —
+never renumber, never reuse a number, even when the page is re-ranked
+(order the rows by evidence; the numbers need not be consecutive).
+
+Do NOT commit the page here, and never with `git add` / `git commit` on the
+checked-out branch: a change ships its code and its `espalier/` records as
+two pull requests, and a code branch carrying an `espalier/` path is refused
+at that change's push. A filed change does not need the page committed — the
+push gate checks the diff with `espalier/` excluded, and a change projects its
+own folder by name, so it cannot sweep this page in. The page is recorded
+once, after step 5 (Record the page, below).
 
 ### 5. Offer the handoff (interactive only) — file cuts as refactor skeletons
 
@@ -259,12 +270,15 @@ interactivity_mode        # -> "interactive" | "unattended"
 If there are `HIGH` candidates AND the run is interactive, ask ONE
 `AskUserQuestion` (multiSelect) listing each `HIGH` row — label
 `#{n} {cut boundary, ≤60 chars} — {consequence, ≤40 chars}` — plus the
-implied "none for now" via selecting nothing. For EACH selected candidate,
+implied "none for now" via selecting nothing. A question takes at most four
+options: with more than four `HIGH` rows, offer the first four in page order
+and say in the question text that the rest can be named by their `#` in the
+free-text answer (`Other`); every `#` named there is selected too. For EACH selected candidate,
 file a change skeleton exactly as a cleared `/espalier-map` does (the
 pipeline's FILED-skeleton scan adopts it; `refactor/` is scanned like `feat/`):
 
 1. Derive the requirement title `refactor: retire {cut boundary, short}` and
-   its `{kebab}` by the pipeline's rule (kebab-case, max 80 chars, slashes
+   its `{kebab}` by the pipeline's rule (kebab-case, max 48 chars, slashes
    stripped) → `espalier/changes/refactor/{YYYY-MM-DD}-{kebab}/`. Draft the
    requirement text (step 2) and score it with `espalier-grill` in
    `mode=score` — the map lane's crispness gate: `skip` / `light` → file
@@ -314,10 +328,57 @@ pipeline's FILED-skeleton scan adopts it; `refactor/` is scanned like `feat/`):
 3. `pipeline-state.md` from `espalier/changes/_template/pipeline-state.md`
    with `- Status: FILED` added under `## Status` (a non-active status: the
    push gate ignores it and nothing resumes it until adopted).
-4. Rewrite the page row's `Status` cell to `refactor/{slug}`; commit page +
-   skeletons together: `git add espalier/wiki/simplify-survey.md
-   espalier/changes/refactor && git commit -m 'docs(espalier): file
-   simplification cuts {date}'`.
+4. Rewrite the page row's `Status` cell to `refactor/{slug}`. Commit
+   neither the page nor the skeleton here. A skeleton is never committed by
+   this skill at all: it stays in the working tree for the FILED-skeleton
+   scan, and when its change runs, that change's own espalier PR carries
+   the folder (in outside mode, its `project` call commits it into the
+   outside root) — a second commit of the same folder elsewhere would
+   collide with it. The page is recorded below.
+
+**Record the page (last step of every run — after the handoff, after a
+declined handoff, and on an unattended run).** It never commits on the
+branch that is checked out:
+
+```bash
+ROOT="$(git rev-parse --show-toplevel)"
+PAGE=espalier/wiki/simplify-survey.md
+MSG="docs(espalier): simplification survey $(date -u +%Y-%m-%d)"
+if [ -L "$ROOT/espalier" ]; then
+  # Outside mode: espalier/ is a symlink the project repo ignores; the page
+  # is committed into the outside root's own local repo.
+  bash espalier/hooks/espalier-outside.sh commit "$ROOT" "$MSG" "$PAGE"
+else
+  # Inside mode: one commit on a maintenance branch cut from the canonical
+  # branch, built in a temporary worktree — the checkout does not move.
+  B="$(grep -m1 '^canonical-branch:' espalier/.espalier-config | awk '{print $(2)}')"; B="${B:-main}"
+  R="$(grep -m1 '^canonical-remote:' espalier/.espalier-config | awk '{print $(2)}')"; R="${R:-origin}"
+  PB="docs/espalier-simplify-survey-$(date -u +%Y-%m-%d)"
+  FROM="$R/$B"; git rev-parse -q --verify "$FROM^{commit}" >/dev/null || FROM="$B"
+  WT="$(mktemp -d)"
+  # The project's git hooks (a pre-commit linter, a post-checkout install)
+  # are for its code, and a bare temporary worktree cannot run them: one
+  # page commit skips them, as the PR script's commits do.
+  NOHOOKS="-c core.hooksPath=/dev/null"
+  if git show-ref --verify --quiet "refs/heads/$PB"; then git $NOHOOKS worktree add -q "$WT" "$PB"
+  else git $NOHOOKS worktree add -q -b "$PB" "$WT" "$FROM"; fi \
+    && mkdir -p "$WT/espalier/wiki" && cp "$PAGE" "$WT/$PAGE" \
+    && git -C "$WT" add -- "$PAGE" \
+    && { git -C "$WT" diff --cached --quiet || git -C "$WT" $NOHOOKS commit -q -m "$MSG" -- "$PAGE"; } \
+    && echo "page recorded on branch $PB @ $(git -C "$WT" rev-parse --short HEAD)"
+  git worktree remove --force "$WT" 2>/dev/null
+fi
+```
+
+Inside mode prints `page recorded on branch {PB} @ {sha}`: tell the user
+that branch holds the page and nothing else, and that pushing it and opening
+its pull request against the canonical branch is theirs (the maintenance
+lane — `espalier/rules/development-process.md` → Maintenance Commits); this
+skill does not push it. The working-tree copy stays, so the next survey and
+`/espalier-ask` still read it; say too that once that pull request is
+merged, `git pull` will stop on this file until the local copy — the same
+text — is discarded. No `page recorded` line → the commit did not happen:
+show git's message and leave the page in the working tree.
 
 Then tell the user how to run them — one per fresh session is the default (a
 deletion is a product decision; the approval gate and the panel deserve a
@@ -330,7 +391,7 @@ the drafted requirements — the grill covers only what the record leaves open
 Only an EXPLICITLY unattended run (`CI` / `ESPALIER_UNATTENDED` /
 `ESPALIER_LOOP` / `ESPALIER_HEADLESS` → `interactivity_mode` returns
 `unattended`) skips the handoff: write the page, print its path and the
-HIGH / LEAD counts, file nothing. If you (the orchestrator) can call
+HIGH / LEAD counts, file nothing, record the page (above). If you (the orchestrator) can call
 `AskUserQuestion`, you ARE interactive and MUST offer it.
 
 ### 6. After a cut lands — docs, prune, doctor
@@ -473,5 +534,8 @@ like any change.
   an explicitly requested change whose requirement says so.
 - Never appends history — the page is OVERWRITTEN per run (Status cells and
   JUSTIFIED decisions carried forward as described); git holds prior surveys.
+- Never commits on the checked-out branch and never pushes — the page is
+  recorded on its own maintenance branch (outside mode: in the outside
+  root's repo); a filed skeleton rides its own change's espalier PR.
 - Does not replace `/espalier-doctor` (a systematic drift scan) — it points
   at `--since {SURVEY_SHA}` once a batch of cuts has landed.

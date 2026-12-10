@@ -52,7 +52,7 @@ via `espalier/hooks/espalier-outside.sh discover`; `exit 4` is "no install".
 2. Check for existing state per Session Resumption (below): a tail-matching
    `IN_PROGRESS` change is resumed; otherwise start from Stage 1 — an
    unrelated in-flight change is surfaced, never silently resumed
-3. **Simple mode** (`SIMPLE_MODE=yes`): read
+3. **Simple mode** (`SIMPLE_MODE=yes` after Flag Parsing — `--full` clears it): read
    `espalier/skills/espalier/stages/simple.md` NOW — before Stage 0 — run
    its pre-checks (unattended → refuse; dirty tree outside `espalier/` →
    refuse; dirty `espalier/` → one line), and keep it resident for the run:
@@ -61,6 +61,27 @@ via `espalier/hooks/espalier-outside.sh discover`; `exit 4` is "no install".
    asks one question, the coder never runs git, Stage 4 is the reviewer
    alone, Stages 7–10 are its Final Gate). Everything it does not mention
    runs as written.
+4. **Triage** (no lane flag — none of `--quick`, `--simple`, `--full`):
+   read `espalier/skills/espalier/stages/triage.md` NOW — before Stage 0. It
+   GRILLS the requirement first (the `espalier-grill` questions, asked once
+   here whichever lane follows; `--no-grill` skips them), then picks the
+   lane for the requirement as grilled, by REACH (at most 3 source files in
+   one layer, no data-model or public-interface change, nothing on a risk
+   axis, no change to what a wiki critical path does, nothing the grill
+   left open → quick; anything else, or any doubt → full), prints one
+   `triage:` line and proceeds without a lane question. It does not run on a resumed run, an unattended run,
+   a FILED-skeleton adoption, or with `triage:` off in
+   `espalier/.espalier-config` — all of those are full.
+5. **Quick lane** (triage said `quick`, or `QUICK_MODE=yes` after Flag Parsing — `--full` and `--simple` clear it): read
+   `espalier/skills/espalier/stages/quick.md` NOW and keep it resident. The
+   folder is the ordinary `espalier/changes/{type}/{slug}/` with
+   `- Mode: quick`; Stage 1 is a brief you write from the triage step's
+   grill record (`--quick`: no grill ran), Stage 2 and the
+   approval gate do not run, Stage 4 is the reviewer alone, Stages 5 / 6 are
+   SKIPPED rows, and Stages 7–10 run as written — the change is recorded,
+   the wiki swept, both pull requests opened. A diff that outgrew the lane,
+   or a `[quick-escalate]` review finding, escalates to the full pipeline
+   with the human's consent.
 
 ### Flag Parsing
 
@@ -71,9 +92,11 @@ requirement itself is never mistaken for a flag).
 
 | Flag | Effect |
 |------|--------|
-| `--no-grill` | Set `GRILL_DISABLED=yes` — Stage 1 skips the requirement grill. |
+| `--no-grill` | Set `GRILL_DISABLED=yes` — the requirement grill is skipped, in the triage step and at Stage 1. |
 | `--resume` | Recognized no-op. Resumption is already automatic (see Session Resumption); accept and drop the token. |
 | `--simple` | Set `SIMPLE_MODE=yes` — the human-review lane: grill → spec → approval → code → review → tests, then STOP with the code uncommitted for a human to commit by hand. Records live in `espalier/.simple/{slug}/` (gitignored) and Approve deletes them; no pre-flight, no security auditor, no commit, no push, no PR, no write under `espalier/` beyond that folder. Composes with `--no-grill`. Procedure: `stages/simple.md`. |
+| `--full` | Set `FULL_MODE=yes` — the full pipeline, no triage. Wins over `--quick` and `--simple` when given together: clear `QUICK_MODE` and `SIMPLE_MODE` (they are no longer `yes` anywhere below — Before Starting steps 3 and 5 do not run) and warn once per dropped flag (`--quick ignored: --full given` / `--simple ignored: --full given`). |
+| `--quick` | Set `QUICK_MODE=yes` — the quick lane without triage (`stages/quick.md`): no grill, no spec review, no approval gate, no security auditor; reviewed once, recorded in `espalier/changes/`, delivered as two pull requests. With `--simple` too, `--simple` wins (it is the more conservative lane): clear `QUICK_MODE` and warn `--quick ignored: --simple given`. |
 
 An unrecognized leading `--token` is NOT absorbed into the requirement — warn the
 user (`unrecognized flag: --token; ignoring`) and drop it.
@@ -196,18 +219,18 @@ teammate may have already decided this key on the canonical branch:
 
 ```bash
 . espalier/hooks/drift-helpers.sh   # for conv_slug
-R=$(grep '^canonical-remote:' espalier/.espalier-config | awk '{print $2}')
-B=$(grep '^canonical-branch:' espalier/.espalier-config | awk '{print $2}')
+R=$(grep '^canonical-remote:' espalier/.espalier-config | awk '{print $(2)}')
+B=$(grep '^canonical-branch:' espalier/.espalier-config | awk '{print $(2)}')
 if git fetch --quiet "$R" "$B" 2>/dev/null; then
   DECIDED=no
   # Per-key file first — a single-file read via the same conv_slug the
   # writer uses; the legacy scan is only the pre-conversion fallback.
   git show "FETCH_HEAD:espalier/conventions/k-$(conv_slug "$KEY").tsv" 2>/dev/null \
-    | awk -F'\t' -v k="$KEY" '(NF==5||NF==6) && $3==k && $5!="diverges" {found=1} END{exit !found}' \
+    | awk -F'\t' -v k="$KEY" '(NF==5||NF==6) && $(3)==k && $(5)!="diverges" {found=1} END{exit !found}' \
     && DECIDED=yes
   if [ "$DECIDED" = no ]; then
     git show "FETCH_HEAD:espalier/.conventions.tsv" 2>/dev/null \
-      | awk -F'\t' -v k="$KEY" '(NF==5||NF==6) && $3==k && $5!="diverges" {found=1} END{exit !found}' \
+      | awk -F'\t' -v k="$KEY" '(NF==5||NF==6) && $(3)==k && $(5)!="diverges" {found=1} END{exit !found}' \
       && DECIDED=yes
   fi
   [ "$DECIDED" = yes ] && SKIP_PROMPT=yes   # surface the existing canon decision instead of prompting
@@ -219,7 +242,7 @@ fi
 (FETCH_HEAD, not `$R/$B` — a source-only fetch doesn't update the tracking
 ref, and a fetch failure must SKIP the check rather than consult stale state.
 The width guard keeps a malformed row from vacuously satisfying
-`$5!="diverges"`.) The guard is a courtesy — the git conflict described
+`$(5)!="diverges"`.) The guard is a courtesy — the git conflict described
 above remains the structural race detection.
 
 ### Session Resumption
@@ -233,7 +256,8 @@ find espalier/.simple  -mindepth 2 -maxdepth 2 -name pipeline-state.md 2>/dev/nu
 (The second line finds simple-mode runs — `stages/simple.md`; their state
 files carry `- Mode: simple`. A simple run resumes only under `--simple`,
 and `--simple` resumes only simple runs: the two never adopt each other's
-folders.)
+folders. A quick run — `- Mode: quick` — is an ordinary change folder and
+resumes like one, `stages/quick.md` re-read at resume.)
 
 Resumption is scoped to THIS invocation's requirement — never hijack an
 unrelated in-flight change into the new request:
@@ -245,7 +269,14 @@ unrelated in-flight change into the new request:
    `- Status:` is `IN_PROGRESS`, at whatever stage its `Current Stage:`
    records — including a crash mid-Stage-7/8/9/10. Statuses `COMPLETE`,
    `ABORTED`, `ABORTED_LATE`, `ESCALATED`, `ESCALATED_LATE` are terminal —
-   never resumed. `PARTIAL_FIX` keeps its existing prompt ('Resume / extend'
+   never resumed. One exception, interactive runs only: a tail-matching
+   `ESCALATED` change is never picked up silently and never started over
+   in a second folder — show its last `ESCALATED` row and ask the
+   Escalation question again (Escalation step 3, below). Its option 1
+   writes the `EXTENDED` row, sets `- Status: IN_PROGRESS`, appends the
+   `RESUMED` row and continues at the recorded `Current Stage:`; any other
+   answer leaves the change as that option says and stops. An unattended
+   run never asks and never resumes it. `PARTIAL_FIX` keeps its existing prompt ('Resume / extend'
    offer — see the fix lane's collision table). `FILED` skeletons are not
    resumed here; they are adopted by the FILED-skeleton scan (step 5 below).
    On a tail-matching `IN_PROGRESS` state file: read stage + history, announce
@@ -303,11 +334,13 @@ For each stage:
 
    | Stage | Procedure: read `espalier/skills/espalier/stages/{file}` now, then run it |
    |-------|------------------------------------------------------------------------|
-   | 1–2 | `stages/1-2-requirements.md` — Stage 1/2 loads, the Requirements Approval Gate (BLOCKING) with the push / deploy pre-authorization and the session-boundary preference |
-   | 3 | `stages/3-coding.md` — Stage 3 Entry: Context Pack, sub-task sizing and parallel dispatch, the coder spawn, the Stage 3 exit gate (the `- HANDOFF: true` sentinel → archive → `exit_gate` → continuation; the `- BLOCKED-ON-REQUIREMENT:` sentinel → the human resolves the criterion, `open_question_append`, continuation with `RESOLUTION:`), the `test-mode` read |
+   | 1–2 | `stages/1-2-requirements.md` — knowledge recall (`knowledge_match`, `knowledge_external`), Stage 1/2 loads incl. the task plan (`tasks.md`), the Requirements Approval Gate (BLOCKING) with the push / deploy pre-authorization and the session-boundary preference |
+   | 3 | `stages/3-coding.md` — Stage 3 Entry: Context Pack, dispatch of `tasks.md` in dependency order (parallel within a wave), the coder spawn, the Stage 3 exit gate (the `- HANDOFF: true` sentinel → archive → `exit_gate` → continuation; the `- BLOCKED-ON-REQUIREMENT:` sentinel → the human resolves the criterion, `open_question_append`, continuation with `RESOLUTION:`), the `test-mode` read |
    | 4 | `stages/4-panel.md` — the two-agent panel prompts and procedure (round ≥ 2 prompts carry `CHANGED SINCE LAST REVIEW:`; gate read: Advance ONLY when EVERY record's last sentinel is PASS/PASS_WITH_FIXES with p0=0 p1=0), the `FIX ROUND {n}:` re-spawn, the PASS write + certificate (`certificate_write`) + the deviations surfaced (`deviations_list`) + the boundary read, post-review drift (`drift_index`) and convention index |
    | 5–6 | `stages/5-6-contract.md` — Stage 5/6 (folded): contract coverage first (`contract_gaps` — a coder only for the gaps) and the delta review / test writing and test review (serial), the certificate, crash recovery |
-   | 7–10 | `stages/7-10-delivery.md` — the full suite before anything is pushed (`full_gate` — build, typecheck, lint, every test), the code PR / espalier PR split (`espalier-pr.sh`), the doc sweep (`WIKI SWEEP:`), commit recording (`record_commits`), the PARTIAL_FIX reverse-link, the opt-in read for Stages 8 and 9 (`stage_opt ci-verify` / `deploy-verify` — off by default, a SKIPPED row each), the Stage 8.5 doc-drift check (`stage85_drift`), the Stage 10 delivery brief (`delivery_brief`) and quiz offer |
+   | 7–10 | `stages/7-10-delivery.md` — the full suite before anything is pushed (`full_gate` — build, typecheck, lint, every test), the code PR / espalier PR split (`espalier-pr.sh`), the doc sweep (`WIKI SWEEP:`), commit recording (`record_commits`), the PARTIAL_FIX reverse-link, the opt-in read for Stages 8 and 9 (`stage_opt ci-verify` / `deploy-verify` — off by default, a SKIPPED row each), the Stage 8.5 doc-drift check (`stage85_drift`), the Stage 10 delivery brief (`delivery_brief`), the knowledge offer (`knowledge_candidates` → `knowledge_add`) and quiz offer |
+   | triage | `stages/triage.md` — read at Before Starting step 4 on a plain invocation: the reach estimate and the one `triage:` line |
+   | quick | `stages/quick.md` — read at Before Starting step 5 and kept resident: the brief in place of the grill, no Stage 2 or approval gate, the reach check after Stage 3, the reviewer-only Stage 4 (`QUICK MODE:`), SKIPPED rows for 5 / 6, escalation to the full pipeline; Stages 7–10 as `7-10-delivery.md` writes them |
    | `--simple` | `stages/simple.md` — read at Before Starting step 3 and kept resident; its path rule rewrites every `espalier/changes/{type}/{slug}` above to `espalier/.simple/{slug}`, and its Final Gate replaces 7–10 (no `7-10-delivery.md` read on a simple run) |
 
    This file ROUTES; the stage files carry the procedure verbatim and
@@ -317,7 +350,12 @@ For each stage:
    never re-Read one already in your context.
 4. **Execute:** Perform work or delegate to sub-agent
 5. **Verify gate:** Check the quality gate
-6. **Record:** Append result to pipeline-state.md
+6. **Record:** add the result row to the state file's Stage History with
+   `stage_row` — never `>>`: once `## Commits` / `## Pull Requests` exist
+   below the table, an appended row lands inside one of them.
+   ```bash
+   . espalier/hooks/drift-helpers.sh && stage_row "$TYPE" "$SLUG" {N} {STATUS} "{notes}"
+   ```
 7. **Decision:**
    - PASS → advance to next stage (EXCEPT the Stage 2 → Stage 3 transition: the
      **Requirements Approval Gate** (`stages/1-2-requirements.md`) must pass
@@ -350,9 +388,15 @@ lane then runs one at a time). Say so in one line and suggest the map lane
 before proceeding. The split is session count, not project size: whatever
 fits one session stays here.
 
-Then derive `{kebab}` from the remainder of the requirement (kebab-case, max 80
-chars — same truncation rule as the fix lane, so collision tail-matching agrees
-across lanes; strip slashes).
+Then derive `{kebab}` from the remainder of the requirement (kebab-case, max 48
+chars, cut at the last hyphen at or before 48 — same truncation rule as the fix
+lane, so collision tail-matching agrees across lanes; strip slashes). The
+folder name, the branch and both PR titles carry it, so it stays short enough
+to read; the full requirement lives in requirements.md. A kebab that WAS cut
+also matches an existing folder whose tail is LONGER than 48 characters and
+begins with it — only a change started before v0.32.0 (cut at 80) has such a
+tail. That match is never resumed silently: ask, ONE `AskUserQuestion`, whether
+this is that change (resume it) or a new one.
 
 **Date-prefix the slug** so change folders sort chronologically in a directory
 listing:
@@ -368,12 +412,18 @@ chronological sort. Session Resumption (above) globs `pipeline-state.md` by path
 and reads Status, so the date prefix never breaks resume. Reverse-lookup derives
 its slug from the folder basename, so the dated slug flows through unchanged.
 
+A folder the triage step already made for this kebab — it holds
+`triage-grill.md` (the saved grill record, `stages/triage.md` → The grill)
+and no `pipeline-state.md` — IS this change's folder: keep its `{slug}`,
+date included, and create the state file in it.
+
 Create `espalier/changes/{type}/{slug}/pipeline-state.md`:
 
 ```markdown
 # Pipeline State: {requirement title}
 
 ## Status
+- Status: IN_PROGRESS
 - Current Stage: {N}
 - Started: {ISO timestamp}
 - Last Updated: {ISO timestamp}
@@ -394,26 +444,134 @@ denominators (`{max-req-rounds}`, `{max-code-rounds}`, `{max-test-rounds}`) from
 `grep '^max-code-rounds:' espalier/.espalier-config | grep -oE '[0-9]+'` (fall
 back to 3 per key if the file or key is missing) — alongside the `{requirement}`
 / `{timestamp}` substitution. The denominators are the escalation limits as displayed.
+`- Status: IN_PROGRESS` is what Session Resumption reads; it becomes
+`COMPLETE` / `ABORTED` / `ESCALATED` only where a stage file or the
+Escalation section below says so.
+
+**The code branch — in the same bash that creates the state file**, before
+`- Base-Ref:` is recorded and before any commit:
+
+```bash
+. espalier/hooks/drift-helpers.sh && change_branch "$TYPE" "$SLUG"
+```
+
+On the canonical branch it creates and switches to `{type}/{slug}`; on any
+other branch (a worktree, a maprun worker, a branch the human made) it stays
+put. `espalier-pr.sh` refuses to run on the canonical branch, so a change
+that never left it cannot be delivered. Exit 1 means `{type}/{slug}` already
+exists and may hold commits: STOP and ask the human (`AskUserQuestion`:
+resume that branch / delete it and start over / abort) — never delete or
+reuse it unasked. Not on a `--simple` run, which commits nothing.
 
 ### Rollback Protocol
 
 When a gate fails:
 1. Identify failure type from gate output
-2. Look up rollback target in pipeline.md
-3. Update pipeline-state.md (increment rollback counter, record failure)
+2. Look up rollback target in pipeline.md — the stage its rule names. A red
+   Stage 7 full suite, a Stage 8 failure and a Stage 10 Request Changes all
+   name Stage 3: that is the prescribed path, however many stages back it
+   is. A failure no rule names a target for is not rolled back — escalate
+   (Escalation, below).
+3. Update pipeline-state.md: `- Total Rollbacks:` + 1, and the row
+   `stage_row "$TYPE" "$SLUG" {N} ROLLBACK "→ Stage {target}: {failure}"`
 4. If total rollbacks > `max-rollbacks` (default 3, read from
    `espalier/.espalier-config` via
    `grep '^max-rollbacks:' espalier/.espalier-config | grep -oE '[0-9]+'`; fall
-   back to 3 if unset): STOP and ask human
-5. Otherwise: announce rollback target and re-execute from that stage
+   back to 3 if unset; plus one per `EXTENDED` row naming `rollbacks`):
+   escalate (Escalation, below — counter `rollbacks`), do not re-execute
+5. Otherwise: announce rollback target and re-execute from that stage. A
+   rollback to Stage 3 is a `FIX ROUND` coder spawn carrying the failure
+   (the failing job's log path, or the human's note), then the stages from
+   there in order — the review, Stages 5/6, Stage 7 from its step 0.
+
+### Escalation (a limit reached — the one protocol every stage file means)
+
+"Escalate", "the escalation protocol" and "human takeover" in
+`espalier/pipeline.md` and in every stage file mean this procedure and
+nothing else (the fix lane's late-escalation prompt is its own —
+`/espalier-fix`). It is reached when a counter meets its cap, when an agent
+twice fails to write its record, or when an agent in this lane returns
+`ESCALATION_REQUIRED`.
+
+**The counters and their caps.** Each cap is an existing key of
+`espalier/.espalier-config` (default 3 when the file or the key is
+missing), plus one for every `EXTENDED` row this run's Stage History holds
+for that counter:
+
+| Counter | Counts | Config key | Escalates when |
+|---------|--------|------------|----------------|
+| `req` | failed Stage 2 review rounds | `max-req-rounds` | count = cap |
+| `code` | failed code-review rounds (`ROUND {n} FAIL` rows; in `--simple` also `CHANGES REQUESTED` rows) | `max-code-rounds` | count = cap |
+| `test` | failed Stage 6 rounds | `max-test-rounds` | count = cap |
+| `gate {target}` | red gates in a row for one coder target (`GATE-RED` rows — `stages/3-coding.md`) | `max-code-rounds` | count = cap |
+| `rollbacks` | `- Total Rollbacks:` | `max-rollbacks` | count > cap |
+
+```bash
+# the cap of one counter — KEY and CTR from the table (CTR="gate T2" for a gate target)
+STATE="espalier/changes/$TYPE/$SLUG/pipeline-state.md"; KEY=max-code-rounds; CTR=code
+CAP=$(grep "^$KEY:" espalier/.espalier-config 2>/dev/null | grep -oE '[0-9]+' | head -1); CAP=${CAP:-3}
+EXT=$(grep -cE "^\| *[0-9]+ *\| *EXTENDED *\|[^|]*\| *$CTR \+1" "$STATE")
+echo "cap: $((CAP + EXT))"
+```
+
+**The procedure.**
+
+1. Record it before anything is asked: set `- Status: ESCALATED`, leave
+   `- Current Stage:` where it is, and add the row
+   `stage_row "$TYPE" "$SLUG" {N} ESCALATED "{counter} {count}/{cap} — {reason: the open findings, or the agent's Escalation Reason block, in one line}"`.
+   Nothing is re-spawned, reverted, pushed or closed.
+2. **Unattended** (`interactivity_mode` = unattended): no question. Print
+   `escalated at Stage {N}: {counter} {count}/{cap} — {reason}; run
+   /espalier {requirement} in an interactive session to decide` and end
+   the run (a maprun worker reports `ESCALATED`). The default is to stop:
+   an unattended run never raises its own limit.
+3. **Interactive:** ONE `AskUserQuestion`:
+
+   ```
+   Stage {N} stopped at its limit — {counter} {count}/{cap}.
+   {the open findings or the failing job, one line each}
+     1. One more round — raise this run's limit by one and continue
+     2. I take over — stop here; the branch, the code and the records
+        stay exactly as they are
+     3. Abort — Status: ABORTED; nothing is reverted
+   ```
+
+   - **1** → `stage_row "$TYPE" "$SLUG" {N} EXTENDED "{counter} +1, by user"`,
+     set `- Status: IN_PROGRESS` (and, for `req` / `code` / `test`, raise
+     that denominator on the `- Review Rounds:` line by one), then do the
+     step the cap refused — the coder re-spawn, the agent re-spawn, the
+     rollback. The limit is raised by ONE: the next failure asks again.
+   - **2** → stop. `- Status: ESCALATED` stays; `/espalier {the same
+     requirement}` in a later interactive session asks this question
+     again (Session Resumption step 2).
+   - **3** → `- Status: ABORTED`,
+     `stage_row "$TYPE" "$SLUG" {N} ABORTED "by user at escalation"`, stop.
 
 ### Human Checkpoints
 
 At stages marked with human checkpoint in pipeline.md:
 - Present a concise summary of what was done
-- Use AskUserQuestion tool with options: Approve / Request Changes / Skip
-- "Skip" only allowed for stages 9-10
-- "Request Changes" triggers rollback with human's feedback as context
+- Use AskUserQuestion tool with options: Approve / Request Changes — and,
+  at Stage 9 only, Skip (`| 9 | SKIPPED | {ts} | by user |`, advance).
+  Stage 10 has no Skip: it is the acceptance, and its two options are the
+  ones `pipeline.md` and `stages/7-10-delivery.md` give
+- "Request Changes" triggers a rollback with the human's feedback as
+  context (Rollback Protocol — at Stage 10 the target is Stage 3: a `FIX
+  ROUND` coder carrying the note, the review again, Stages 5/6, Stage 7
+  from its step 0 with the new commits going onto the two open pull
+  requests, then this checkpoint again)
+
+Where the human decides in a full run, and nowhere else is it decided for
+them: the approach and every default (the grill, then the approval gate);
+each section of the requirement and the plan, one at a time
+(`section-approval: on`, the default — `stages/1-2-requirements.md` step
+1a); whether any code is written, and at what pace (`- Task-Pace:`, the gate);
+each task's result under `step` pace (`stages/3-coding.md` → Task pace);
+anything the plan or a criterion left open (the coder stops, the human
+answers — never a guess); the push target; what is worth remembering
+(Stage 10's knowledge offer); and acceptance (Stage 10). An unattended run
+answers none of these — it takes the recorded default, and the delivery
+brief says a human ratified nothing.
 
 Stage boundaries — after Stage 2 approval and after the Stage 4 PASS
 (serial mode: after the Stage 6 PASS) — are decided ONCE, at the
@@ -476,14 +634,22 @@ When Stage 10 passes:
   carrying `espalier/` paths). A charted change names its map dir in the SAME
   call, so the digest + Spawned-Changes update ride with it:
   `espalier/hooks/espalier-pr.sh {type} {slug} close 'chore(espalier): close {slug}'`
-  (+ ` espalier/changes/{type}/{slug} espalier/conventions espalier/maps/{map-slug}`
-  when charted). `close` projects and pushes — everything Stages 8–10 wrote
+  (+ ` espalier/changes/{type}/{slug} espalier/conventions espalier/knowledge espalier/maps/{map-slug}`
+  when charted — drop a path that does not exist). With no paths, `close`
+  projects the change folder, `espalier/conventions` and `espalier/knowledge`. `close` projects and pushes — everything Stages 8–10 wrote
   (CI and deploy results when those stages ran, the Stage 8.5 table, the brief, `COMPLETE`) reaches
   the espalier PR here and nowhere else — then retires this checkout's copies
   that the pushed branch now holds byte-for-byte. They cannot stay: once the
   espalier PR merges, `git pull` refuses to write over an untracked file even
   when it is identical. A file `close` keeps (it differs from the pushed
   branch) is named in its output; resolve it before the next pull.
+  **Read before you close:** the summary below comes from
+  `delivery-brief.md` and the round / rollback counts from
+  `pipeline-state.md`, and `close` retires both — read them BEFORE this
+  call. (Afterwards they are on the espalier branch:
+  `git show {type}/{slug}-espalier:espalier/changes/{type}/{slug}/delivery-brief.md`
+  — the branch name is in `close`'s output. `espalier-pr.sh … status`
+  reads the branch itself when the local file is gone.)
   **Outside mode:** the same `close` call commits the bookkeeping into the
   outside root's local repo and prints `records are in <root> @ <sha>`; there
   is no espalier PR and no local copies to retire. Present the code PR link

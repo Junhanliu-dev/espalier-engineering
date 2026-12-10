@@ -38,7 +38,7 @@ round costs a full 2-agent panel. Close the class in ONE round:
    fix has its own test (folded mode) — a fix round is the most likely place
    for a new defect to enter.
 
-Append to your coding report, one block per P0/P1 finding:
+Include in your coding report (written fresh — never appended to the archived one), one block per P0/P1 finding:
 
 ```
 ### Class Sweep

@@ -153,7 +153,10 @@ In one message, issue these 11 tool calls concurrently:
 ### Call 1 — Bash batch (1.1 + 1.5 fast detection)
 
 ```bash
+# `tldr` is optional: without it the three tldr lines print nothing and the
+# find line below gives the scouts the tree instead.
 tldr tree --depth 2 . 2>/dev/null
+command -v tldr >/dev/null 2>&1 || find . -maxdepth 3 -not -path './.git/*' -not -path '*/node_modules/*' 2>/dev/null | head -300
 echo '---'
 tldr arch . 2>/dev/null
 echo '---'

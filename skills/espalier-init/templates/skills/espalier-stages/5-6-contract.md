@@ -54,7 +54,9 @@ decides empty vs non-empty.
   2. (Gap path) Re-run the Stage 3 exit gate (`exit_gate`,
      `stages/3-coding.md` — build + typecheck + lint + scoped test run; the contract
      tests must build and PASS before anyone reviews them).
-  3. **Contract delta review (Stage 6):** ONE `harness-reviewer` spawn,
+  3. **Contract delta review (Stage 6):** ONE `harness-reviewer` spawn
+     (its `ROUND: {n}` counts Stage 6 rounds — the `| 6 | ROUND … FAIL |`
+     rows plus one),
      alone in its message, its prompt's first line `CONTRACT DELTA REVIEW:
      read espalier/agents/modes/stage6-abuse-coverage.md first`, delta
      scope = the contract test files +
@@ -72,21 +74,29 @@ decides empty vs non-empty.
        review named — a `covered_by` that did not hold is a gap now),
        re-run the exit gate, delta review again — under `max-test-rounds` (read
        `grep '^max-test-rounds:' espalier/.espalier-config | grep -oE '[0-9]+'`,
-       default 3; cap-before-respawn — at the cap, escalate:
-       `| 6 | ESCALATED | {ts} | {reason, round count} |`).
+       default 3). The counter is Stage 4's rule with `test=` in place of
+       `code=` (`stages/4-panel.md` step 4): the failed delta review is
+       snapshotted as `| 6 | ROUND {n} FAIL | {ts} | reviewer: … [finding] |`,
+       the `test=` numerator on `- Review Rounds:` goes up by one in that
+       same write and nowhere else, and the cap is checked right after it,
+       before the re-spawn — numerator = cap → escalate (the espalier skill
+       → Escalation): `| 6 | ESCALATED | {ts} | {reason, round count} |`.
      - fix must touch ANY non-test file (an abuse test failed because the
        CODE is vulnerable) → that is a security-relevant code change: route
-       back to a FULL Stage 4 panel round under `max-code-rounds`
-       (cap-before-respawn applies — code counter already at its cap →
-       escalate immediately; no second counter, no reset). After the panel
+       back to a FULL Stage 4 panel round under `max-code-rounds`. The
+       failed delta review is counted ONCE, on `code=` and not on `test=`:
+       its `| 6 | ROUND {n} FAIL |` row adds one to the `code=` numerator,
+       then the cap check — numerator = `max-code-rounds` → escalate
+       immediately, no fix spawn; no second counter, no reset. Below the
+       cap: the `FIX ROUND` coder, then the panel. After the panel
        passes again, re-run contract detection and this phase.
   5. **On delta-review PASS:** refresh the certificate (same command as
      below — it now covers the contract tests) and write
      `| 6 | PASSED | {ts} | contract delta review |`.
 
-**Certificate (write at the final panel PASS; refresh at delta-review
-PASS):** `certificate_write "espalier/changes/{type}/{slug}"`
-(drift-helpers.sh) — `git add -A` (so new files count), then
+**Certificate (written at the final panel PASS by `stages/4-panel.md`
+step 5 — the same call; refresh it here at delta-review PASS):**
+`. espalier/hooks/drift-helpers.sh && certificate_write "espalier/changes/{type}/{slug}"` — `git add -A` (so new files count), then
 `Reviewed-Diff: $(git diff <Base-Ref> -- . ':(exclude)espalier/' | git hash-object --stdin)`
 recorded in pipeline-state.md, the last existing line overwritten in place,
 where `<Base-Ref>` is the SHA recorded at Stage 3 entry (never overwritten
@@ -152,22 +162,30 @@ review-record.md:
 `V=$(grep '^VERDICT:' <record> | tail -1)`. Parse the verdict WORD and the counts.
 - `ESCALATION_REQUIRED` → do NOT advance
   and do NOT re-spawn: snapshot the sentinel, then run the escalation protocol
-  (fix lane: the late-escalation prompt; full lane: escalate to the human with
-  the agent's Escalation Reason block). An `ESCALATION_REQUIRED` with `p0=0` is
+  (fix lane: the late-escalation prompt; full lane: the espalier skill →
+  Escalation, with the agent's Escalation Reason block as the reason). An
+  `ESCALATION_REQUIRED` with `p0=0` is
   still an escalation.
-- Verdict word `FAIL`, or `p0=` > 0, or `p1=` > 0 → re-spawn `harness-coder`
-  with the combined findings and loop (counter + `max-test-rounds` cap
-  unchanged).
+- Verdict word `FAIL`, or `p0=` > 0, or `p1=` > 0 → the row, the count and
+  the cap check below, and only then the `harness-coder` re-spawn with the
+  combined findings.
 - Advance ONLY when the record's last sentinel has verdict word `PASS` or
   `PASS_WITH_FIXES` AND `p0=0` AND `p1=0` on the current code.
 
-Stage 6's loop cap is `max-test-rounds`. Check the cap BEFORE re-spawning: if
-the counter already equals `max-test-rounds`, escalate to the human
-immediately — the coder is NOT re-spawned and no further panel round runs.
-Before stopping, set `- Status: ESCALATED` and add a Stage History row
+Stage 6's loop cap is `max-test-rounds`, counted exactly as Stage 4 counts
+`max-code-rounds` (`stages/4-panel.md` step 4 — one rule for both files).
+A failed round is snapshotted as `| 6 | ROUND {n} FAIL | … |`, and in the
+SAME write the `test=` numerator on the `- Review Rounds:` line goes up by
+one — the only place it moves: `test=0/3` until a round fails, unchanged
+by a PASS, not touched at the re-spawn. Then check the cap BEFORE
+re-spawning: if the numerator now equals `max-test-rounds` (default 3;
+plus one for each `EXTENDED` row written for `test`), escalate to the human
+immediately — the coder is NOT re-spawned and no further review round runs.
+The espalier skill → Escalation is the procedure: it sets
+`- Status: ESCALATED` and adds the Stage History row
 `| 6 | ESCALATED | {ts} | {reason, round count} |` in pipeline-state.md.
-Otherwise re-spawn, increment the counter, and loop. After snapshotting a
-ROUND row, also update the `Review Rounds:` numerators in pipeline-state.md —
-a resumed session recounts rounds from this line plus the ROUND rows, never
-from memory. On the serial Stage 6 PASS (row + certificate refreshed) read
+Numerator below the cap → re-spawn and loop; the round that reviews the
+fix is {n+1}. With the default 3: three review rounds, two fix rounds. A
+resumed session reads the count from the `Review Rounds:` line and checks
+it against the `| 6 | ROUND {n} FAIL |` rows, never from memory. On the serial Stage 6 PASS (row + certificate refreshed) read
 `- Session-Boundary:` exactly as Stage 4's step 5 does, resuming at Stage 7.

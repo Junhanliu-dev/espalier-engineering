@@ -26,6 +26,8 @@ trap 'rm -rf "$WORK"' EXIT
 
 GATE_VERDICT_RATE="0.75"   # quality: fraction of fixtures with every verdict right
 CLAUDE_RETRIES="${CLAUDE_RETRIES:-3}"
+# Optional model override (default: the CLI's own).
+EVAL_MODEL="${EVAL_MODEL:-}"
 ONLY="${1:-}"   # optional: run only fixtures whose filename contains this
 
 [ -f "$MODE" ]     || { echo "ERROR: wiki-sweep mode not found at $MODE"; exit 2; }
@@ -35,8 +37,10 @@ run_claude() {
   # Retries on non-zero exit or empty output — an infra hiccup must not read as a
   # scoring regression. Non-zero return = INFRA failure (exit 3), never a score.
   local prompt="$1" attempt=1 out
+  # Hermetic: from the scratch dir, without the user's or this repo's settings,
+  # with no tools (the fixtures' answer keys sit in this repo) and no MCP servers.
   while [ "$attempt" -le "$CLAUDE_RETRIES" ]; do
-    if out="$(claude -p --output-format text "$prompt" 2>/dev/null)" && [ -n "$out" ]; then
+    if out="$(cd "$WORK" && claude -p --setting-sources local --strict-mcp-config ${EVAL_MODEL:+--model "$EVAL_MODEL"} --tools "" --output-format text "$prompt" 2>/dev/null)" && [ -n "$out" ]; then
       printf '%s' "$out"; return 0
     fi
     attempt=$((attempt + 1))

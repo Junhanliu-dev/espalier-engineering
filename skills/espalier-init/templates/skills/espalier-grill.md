@@ -17,7 +17,9 @@ a convention in `espalier/rules/` or re-implements what `espalier/wiki/` documen
 known to the repo, unknown to the requester. Step 1.5 cross-references the input against
 the project map and turns that collision into a question before any code is written.
 
-Grill is invoked BY Stage 1 of `/espalier` and `/espalier-fix`, and by
+Grill is invoked BY the triage step of `/espalier` (a plain invocation —
+`stages/triage.md`), by Stage 1 of `/espalier` when triage did not run and
+of `/espalier-fix`, and by
 `/espalier-map` when resolving a grilling ticket. It is not a slash command and
 is never called directly by the user.
 
@@ -30,7 +32,7 @@ is never called directly by the user.
 | | `decision` (from `/espalier-map`) — settles an open decision ticket |
 | | `score` (from `/espalier-map` handoff) — Step 1 signal count only; no interrogation, no writes |
 | `input_text` | the requirement, bug description, or ticket question (+ map context) |
-| `reqs_path` | path to the change's `requirements.md` (spec/diagnosis) or the ticket file (decision) |
+| `reqs_path` | path to the change's `requirements.md` (spec/diagnosis) or the ticket file (decision); `pending` when `/espalier`'s triage step runs the grill before the change folder exists (Step 3 → Deferred write) |
 | `familiarity` | optional — `low` when the requester SAID this area is new to them ("I don't know the auth module", "never touched this"); otherwise unset. Never inferred. |
 
 ### Decision-mode deltas (`mode=decision`)
@@ -261,6 +263,28 @@ Rules for the loop:
   `requirements.md` and the pack's "Facts established" is worth more than a saved
   read. (Every read lands in the orchestrator's own context — Stage 1 runs in the
   main session; the approval gate's fresh-session offer is what releases them.)
+- **Recommend when the code gives a reason.** When the code, a rule, the
+  wiki or a knowledge entry favours one answer to the question you are
+  about to ask, put that answer FIRST, marked `(Recommended)`, with the
+  reason in one line and its citation — `path:line`, the rule's heading,
+  the entry's name. The requester then reacts to a grounded proposal
+  instead of an open choice. No citation → no recommendation: the options
+  go in neutral order, and a recommendation from taste, likelihood or
+  "the usual way" is never made. The requester's choice stands either way,
+  and a choice against the recommendation is recorded as decided, never
+  re-argued downstream. Decision mode (`/espalier-map`) keeps its own
+  candidate rules. How this sits with the rules around it:
+  - It applies to a question the code cannot ANSWER — one about intent —
+    where the code still gives a reason to prefer an option. A question
+    the code answers outright is not asked at all (Answer from the
+    codebase first).
+  - It marks one option inside one question. The candidate list shown at
+    tier `full` and the Step 1.6 brief stay neutral: they are never
+    ordered or worded as a proposal.
+  - A non-answer still takes the SAFEST default (Handle a non-answer).
+    When that is not the recommended option, the `## Open Questions`
+    entry names both — `default: {safest}; recommended: {option} —
+    {citation}` — so the human ratifying it sees the grounded alternative.
 - **Verify premises.** When the input assumes current behaviour ("extend the existing
   X", "the bug is in Y"), check the code and surface any contradiction immediately.
 - **Over-specified mechanism.** When the input names a mechanism (a cache class, a
@@ -304,7 +328,11 @@ A **resolved collision** (Step 1.5) lands the same way, carrying its citation:
 | reuse the existing capability | a `## Scope Definition` out-line ("reuse the documented `PaymentClient`; do not add a new HTTP client") |
 | over-specified mechanism resolved | a `## Scope Definition` out-line naming what covers it ("no cache class; memoize `loadSettings()` — revisit when settings change at runtime"), or an `## Acceptance Criteria` line when the requester keeps the mechanism |
 | intentional deviation | a `## Acceptance Criteria` line + one line of *why* the convention is overridden |
-| unresolved (non-answer / unattended) | an `## Open Questions` entry with the cited path + a conservative default |
+| unresolved (the requester gave a non-answer) | an `## Open Questions` entry with the cited path + a conservative default |
+
+An unattended run never reaches this table: Step 0 returns
+`SKIPPED: non-interactive` before Step 1.5 runs, so no collision is raised
+and nothing is written.
 
 When Step 1.5 ran, add a short `## Convention Notes` block to `requirements.md` listing
 each `rules/`/`wiki/` path consulted and the collision verdict (raised / cleared / doc
@@ -314,6 +342,20 @@ brief`, verbatim — the contract file carries decisions, not explanations.
 
 Every grilled decision must land as a verifiable line. Never leave a resolution only
 in the conversation.
+
+**Deferred write (`reqs_path: pending`).** `/espalier`'s triage step grills
+before the change folder exists. There Steps 0–2 run as written and Step 3
+is deferred, not skipped: return the verdict with a record — `decided:`
+(one line per resolved decision, worded as the criterion or scope line it
+becomes), `asked:` (each question and answer), `open:` (each unanswered
+question with its conservative default), `convention notes:` — printed
+verbatim, and Stage 1 writes it into `requirements.md` /
+`requirements-notes.md` exactly as the table above places each line, as its
+first act. The coverage guard below runs against the record. This is the
+one case a decision is held, and only until the folder exists in the same
+session. The triage step saves the printed record to
+`espalier/changes/{type}/{slug}/triage-grill.md`, so a session that ends
+first loses nothing (`stages/triage.md` → The grill).
 
 **Coverage guard (before returning `GRILLED`).** Re-read the Step 1 signal list. Every
 signal you counted must now appear in `requirements.md` as a resolved criterion, a
@@ -352,5 +394,8 @@ Return ONE verdict to the invoking stage — it records this in `pipeline-state.
   collisions with conventions that already exist in `rules/`/`wiki/`, nothing more.
 - NEVER turn the Step 1.6 brief into a proposal — it explains what the map already
   decides, every line cited; the candidate list shown at `full` tier is the
-  requester's to react to, never a recommendation.
+  requester's to react to, never a recommendation. (A `(Recommended)`
+  option inside a single question is a different thing — Step 2's rule.)
+- NEVER recommend an answer without a citation the requester can open — a
+  `(Recommended)` option carries its `path:line`, rule or knowledge entry.
 - NEVER pass `familiarity: low` on your own read of the requester — only their words.

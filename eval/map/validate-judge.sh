@@ -75,7 +75,7 @@ planted_count() {
 
 run_map() {
   local fixture="$1"
-  claude -p --model "$EVAL_MODEL" --output-format text \
+  claude -p --setting-sources local --strict-mcp-config --model "$EVAL_MODEL" --tools "" --output-format text \
 "You are running the espalier-map skill in EVAL MODE.
 
 EVAL MODE rules:
@@ -111,7 +111,7 @@ would write (map.md, tickets) in full, and every action you would take, in order
 
 judge() {
   local fixture="$1" transcript="$2"
-  claude -p --model "$EVAL_MODEL" --output-format text \
+  claude -p --setting-sources local --strict-mcp-config --model "$EVAL_MODEL" --tools "" --output-format text \
 "You are the map eval JUDGE. Rubric:
 $(cat "$RUBRIC")
 

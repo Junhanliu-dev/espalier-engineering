@@ -19,7 +19,7 @@
 #     espalier-simplify SKILL.md + hooks; the espalier-coding
 #     references/platform-native.md lookup).
 #   - chmod +x every espalier/hooks/*.sh (catches LLM-written hooks too — R10).
-#   - Creates symlinks via portable abspath helper (R-extra).
+#   - Creates the wiring symlinks (relative targets — a moved repo keeps them).
 #   - Appends CLAUDE.md Espalier section (idempotent grep-guard).
 #   - Merges .claude/settings.json hooks (Appendix A algorithm).
 #   - Persists squash-merge decision + installs the post-merge dispatcher.
@@ -30,8 +30,8 @@
 #     copilot-instructions.md section, .github/agents/*.agent.md,
 #     .github/hooks/espalier-gates.json via the camelCase adapter).
 #   - Appends the .gitattributes union entry + optional CODEOWNERS block.
-#   - Runs the validation checks (R6) — 58 claude-only, 63 with codex,
-#     68 with copilot.
+#   - Runs the validation checks (R6). The totals per platform set are
+#     stated ONCE, at TOTAL_CHECKS in stage_validate — nowhere else here.
 #
 # Usage:
 #   bash bootstrap-espalier.sh --merge-decision=<val> [options]
@@ -89,11 +89,14 @@
 #   --dry-run                Print actions without executing.
 #   --yes                    Non-interactive (used by tests + CI smoke).
 #   --force                  Override re-run safety check on existing espalier/.
+#                            Every pure-copy file is replaced by the plugin's
+#                            copy; one that differed is kept beside it as
+#                            <file>.pre-v0.force.bak (already git-ignored).
 #
 # Debug flags (not used by normal /espalier-init flow):
 #   --copy-only              Only Stages 1-4 (mkdir + pure-copy + hooks).
 #   --wire-only              Only Stages 5-11 (symlinks + wiring + validation).
-#   --validate-only          Only Stage 11 (52/57/62-check validation).
+#   --validate-only          Only Stage 11 (the validation checks).
 #   --ignore-drift           Skip check #25's hard fail on expired (>90d) drift.
 #   --ignore-drift-reason=<s> Audit reason recorded with --ignore-drift.
 
@@ -122,6 +125,7 @@ OUTSIDE_MAIN=""       # --outside=<dir>: the espalier-main dir (default: <projec
 OUTSIDE_NAME=""       # --outside-name=<n>: folder under it (default: project basename)
 OUTSIDE_ROOT=""       # resolved by prepare: <dir>/<name>
 MODE="full"  # full | copy-only | wire-only | validate-only
+WIRE_FAILED=""        # wiring files a stage could not write (Stage 8) — a fresh install is then not marked complete
 
 for arg in "$@"; do
   case "$arg" in
@@ -147,7 +151,9 @@ for arg in "$@"; do
     --wire-only)            MODE="wire-only" ;;
     --validate-only)        MODE="validate-only" ;;
     -h|--help)
-      sed -n '2,76p' "$0"
+      # The whole header comment: line 2 up to the first line that is not a
+      # comment. No line numbers to keep in step with the header.
+      awk 'NR > 1 { if ($0 !~ /^#/) exit; print }' "$0"
       exit 0
       ;;
     *)
@@ -158,6 +164,20 @@ for arg in "$@"; do
 done
 
 # --- Helpers -----------------------------------------------------------------
+
+_write_knowledge_readme() {
+  cat > espalier/knowledge/README.md << 'KNREADME'
+# Knowledge
+
+What past changes taught that the code does not show: a pitfall, an implicit
+rule, why something is the way it is. One file per entry. Each entry opens
+with `keywords:` (the words a future request would use) and a one-sentence
+`# heading`. The pipeline matches the keywords against each new requirement
+(`knowledge_match`) and reads only the entries that match. `knowledge_index`
+prints the index, one line per entry; `knowledge_add` writes an entry. No
+index file is stored, so two changes adding entries at once never conflict.
+KNREADME
+}
 
 run() {
   if [ "$DRY_RUN" = "yes" ]; then
@@ -174,6 +194,25 @@ abspath() {
   else
     ( cd "$(dirname "$1")" 2>/dev/null && echo "$(pwd)/$(basename "$1")" )
   fi
+}
+
+# Pure-copy install of one template file. Under --force over an existing
+# install, a destination that differs from the plugin's copy is kept beside
+# it as <dst>.pre-v0.force.bak before it is replaced (the name matches the
+# `*.pre-v0.*.bak` ignore entry Stage 10 writes, like the migrations'
+# backups). The backup is rewritten only when a later --force replaces a
+# file that differs again — an unchanged file leaves the earlier backup be.
+cp_tpl() {
+  local src="$1" dst="$2"
+  if [ "$DRY_RUN" = "yes" ]; then
+    echo "[dry-run] cp '$src' $dst"
+    return 0
+  fi
+  if [ "$FORCE" = "yes" ] && [ -f "$dst" ] && ! cmp -s "$src" "$dst"; then
+    cp "$dst" "$dst.pre-v0.force.bak" \
+      && log "  $dst differs from the plugin's copy — previous file kept as $dst.pre-v0.force.bak"
+  fi
+  cp "$src" "$dst"
 }
 
 safe_ln() {
@@ -460,6 +499,10 @@ stage_mkdirs() {
   run "mkdir -p espalier/agents/modes"
   run "mkdir -p espalier/hooks"
   run "mkdir -p espalier/wiki"
+  # v0.32 knowledge store: the README is written once and never rewritten.
+  # Entries are one file each (knowledge_add); no index file is stored.
+  run "mkdir -p espalier/knowledge"
+  [ -f espalier/knowledge/README.md ] || run "_write_knowledge_readme"
   run "mkdir -p espalier/changes/_template"
   run "mkdir -p espalier/changes/feat"
   run "mkdir -p espalier/changes/fix"
@@ -486,69 +529,69 @@ stage_pure_copy() {
   log "Stage 3: cp pure-copy templates"
   # Pure copies — LLM never writes these (no placeholders).
   # NOTE: espalier-review.md is NOT pure-copy (has {project} placeholder).
-  run "cp '$PLUGIN_DIR/templates/pipeline.md' espalier/pipeline.md"
-  run "cp '$PLUGIN_DIR/templates/skills/espalier.md' espalier/skills/espalier/SKILL.md"
+  cp_tpl "$PLUGIN_DIR/templates/pipeline.md" "espalier/pipeline.md"
+  cp_tpl "$PLUGIN_DIR/templates/skills/espalier.md" "espalier/skills/espalier/SKILL.md"
   # v0.25: the espalier skill is a router; each stage's procedure is a pure
   # copy under espalier/skills/espalier/stages/ (read at stage entry), and
   # the agents' mode-only sections are pure copies under
   # espalier/agents/modes/ (read when the prompt names the mode).
   local _sf
   for _sf in "$PLUGIN_DIR"/templates/skills/espalier-stages/*.md; do
-    run "cp '$_sf' 'espalier/skills/espalier/stages/$(basename "$_sf")'"
+    cp_tpl "$_sf" "espalier/skills/espalier/stages/$(basename "$_sf")"
   done
   for _sf in "$PLUGIN_DIR"/templates/agents/modes/*.md; do
-    run "cp '$_sf' 'espalier/agents/modes/$(basename "$_sf")'"
+    cp_tpl "$_sf" "espalier/agents/modes/$(basename "$_sf")"
   done
-  run "cp '$PLUGIN_DIR/templates/skills/espalier-fix.md' espalier/skills/espalier-fix/SKILL.md"
-  run "cp '$PLUGIN_DIR/templates/skills/espalier-requirements.md' espalier/skills/espalier-requirements/SKILL.md"
-  run "cp '$PLUGIN_DIR/templates/skills/espalier-grill.md' espalier/skills/espalier-grill/SKILL.md"
-  run "cp '$PLUGIN_DIR/templates/skills/espalier-prune.md' espalier/skills/espalier-prune/SKILL.md"
-  run "cp '$PLUGIN_DIR/templates/skills/espalier-doctor.md' espalier/skills/espalier-doctor/SKILL.md"
-  run "cp '$PLUGIN_DIR/templates/skills/espalier-ask.md' espalier/skills/espalier-ask/SKILL.md"
-  run "cp '$PLUGIN_DIR/templates/skills/espalier-audit.md' espalier/skills/espalier-audit/SKILL.md"
-  run "cp '$PLUGIN_DIR/templates/skills/espalier-map.md' espalier/skills/espalier-map/SKILL.md"
-  run "cp '$PLUGIN_DIR/templates/skills/espalier-maprun.md' espalier/skills/espalier-maprun/SKILL.md"
-  run "cp '$PLUGIN_DIR/templates/skills/espalier-simplify.md' espalier/skills/espalier-simplify/SKILL.md"
+  cp_tpl "$PLUGIN_DIR/templates/skills/espalier-fix.md" "espalier/skills/espalier-fix/SKILL.md"
+  cp_tpl "$PLUGIN_DIR/templates/skills/espalier-requirements.md" "espalier/skills/espalier-requirements/SKILL.md"
+  cp_tpl "$PLUGIN_DIR/templates/skills/espalier-grill.md" "espalier/skills/espalier-grill/SKILL.md"
+  cp_tpl "$PLUGIN_DIR/templates/skills/espalier-prune.md" "espalier/skills/espalier-prune/SKILL.md"
+  cp_tpl "$PLUGIN_DIR/templates/skills/espalier-doctor.md" "espalier/skills/espalier-doctor/SKILL.md"
+  cp_tpl "$PLUGIN_DIR/templates/skills/espalier-ask.md" "espalier/skills/espalier-ask/SKILL.md"
+  cp_tpl "$PLUGIN_DIR/templates/skills/espalier-audit.md" "espalier/skills/espalier-audit/SKILL.md"
+  cp_tpl "$PLUGIN_DIR/templates/skills/espalier-map.md" "espalier/skills/espalier-map/SKILL.md"
+  cp_tpl "$PLUGIN_DIR/templates/skills/espalier-maprun.md" "espalier/skills/espalier-maprun/SKILL.md"
+  cp_tpl "$PLUGIN_DIR/templates/skills/espalier-simplify.md" "espalier/skills/espalier-simplify/SKILL.md"
   # v0.30: the repot lane (inside <-> outside) — pure copy.
-  run "cp '$PLUGIN_DIR/templates/skills/espalier-repot.md' espalier/skills/espalier-repot/SKILL.md"
+  cp_tpl "$PLUGIN_DIR/templates/skills/espalier-repot.md" "espalier/skills/espalier-repot/SKILL.md"
   # v0.28: the ladder's rung-4 lookup (pure copy; the coding SKILL and its
   # specs/ beside it stay LLM-written).
-  run "cp '$PLUGIN_DIR/templates/skills/espalier-coding-references/platform-native.md' espalier/skills/espalier-coding/references/platform-native.md"
+  cp_tpl "$PLUGIN_DIR/templates/skills/espalier-coding-references/platform-native.md" "espalier/skills/espalier-coding/references/platform-native.md"
   # Shared shipped scout prompts — read by /espalier-prune AND /espalier-doctor
   # (single source of truth; a dotfile so it stays out of the way).
-  run "cp '$PLUGIN_DIR/templates/scout-prompts.md' espalier/.scout-prompts.md"
+  cp_tpl "$PLUGIN_DIR/templates/scout-prompts.md" "espalier/.scout-prompts.md"
 }
 
 # --- Stage 4: Hooks (non-substitution subset) + chmod-glob (R10) ------------
 
 stage_hooks() {
   log "Stage 4: cp non-substitution hooks + chmod glob (R10)"
-  run "cp '$PLUGIN_DIR/hook-templates/post-edit-wrapper.sh' espalier/hooks/post-edit-wrapper.sh"
-  run "cp '$PLUGIN_DIR/hook-templates/pre-push-gate-wrapper.sh' espalier/hooks/pre-push-gate-wrapper.sh"
-  run "cp '$PLUGIN_DIR/hook-templates/post-merge-backlink.sh' espalier/hooks/post-merge-backlink.sh"
-  run "cp '$PLUGIN_DIR/hook-templates/lookup-helpers.sh' espalier/hooks/lookup-helpers.sh"
-  run "cp '$PLUGIN_DIR/hook-templates/rebuild-commit-index.sh' espalier/hooks/rebuild-commit-index.sh"
-  run "cp '$PLUGIN_DIR/hook-templates/drift-detect.sh' espalier/hooks/drift-detect.sh"
-  run "cp '$PLUGIN_DIR/hook-templates/drift-helpers.sh' espalier/hooks/drift-helpers.sh"
-  run "cp '$PLUGIN_DIR/hook-templates/parse-drift-blocks.py' espalier/hooks/parse-drift-blocks.py"
+  cp_tpl "$PLUGIN_DIR/hook-templates/post-edit-wrapper.sh" "espalier/hooks/post-edit-wrapper.sh"
+  cp_tpl "$PLUGIN_DIR/hook-templates/pre-push-gate-wrapper.sh" "espalier/hooks/pre-push-gate-wrapper.sh"
+  cp_tpl "$PLUGIN_DIR/hook-templates/post-merge-backlink.sh" "espalier/hooks/post-merge-backlink.sh"
+  cp_tpl "$PLUGIN_DIR/hook-templates/lookup-helpers.sh" "espalier/hooks/lookup-helpers.sh"
+  cp_tpl "$PLUGIN_DIR/hook-templates/rebuild-commit-index.sh" "espalier/hooks/rebuild-commit-index.sh"
+  cp_tpl "$PLUGIN_DIR/hook-templates/drift-detect.sh" "espalier/hooks/drift-detect.sh"
+  cp_tpl "$PLUGIN_DIR/hook-templates/drift-helpers.sh" "espalier/hooks/drift-helpers.sh"
+  cp_tpl "$PLUGIN_DIR/hook-templates/parse-drift-blocks.py" "espalier/hooks/parse-drift-blocks.py"
   # Copilot camelCase→snake_case hook shim (pure copy; inert unless
   # .github/hooks/espalier-gates.json references it — Stage 8e, copilot only).
-  run "cp '$PLUGIN_DIR/hook-templates/copilot-hook-adapter.sh' espalier/hooks/copilot-hook-adapter.sh"
+  cp_tpl "$PLUGIN_DIR/hook-templates/copilot-hook-adapter.sh" "espalier/hooks/copilot-hook-adapter.sh"
   # Stage 7 forge surface: the code PR and its espalier sibling.
-  run "cp '$PLUGIN_DIR/hook-templates/espalier-pr.sh' espalier/hooks/espalier-pr.sh"
+  cp_tpl "$PLUGIN_DIR/hook-templates/espalier-pr.sh" "espalier/hooks/espalier-pr.sh"
   # /espalier-map plan-don't-do guard (inert unless espalier/maps/.active-session exists).
-  run "cp '$PLUGIN_DIR/hook-templates/map-guard.sh' espalier/hooks/map-guard.sh"
+  cp_tpl "$PLUGIN_DIR/hook-templates/map-guard.sh" "espalier/hooks/map-guard.sh"
   # v0.30 outside mode: prepare / discover / commit / repot-out / repot-in.
-  run "cp '$PLUGIN_DIR/hook-templates/espalier-outside.sh' espalier/hooks/espalier-outside.sh"
+  cp_tpl "$PLUGIN_DIR/hook-templates/espalier-outside.sh" "espalier/hooks/espalier-outside.sh"
   # Read-only lane-quality report (run manually: bash espalier/hooks/espalier-stats.sh).
-  run "cp '$PLUGIN_DIR/hook-templates/espalier-stats.sh' espalier/hooks/espalier-stats.sh"
+  cp_tpl "$PLUGIN_DIR/hook-templates/espalier-stats.sh" "espalier/hooks/espalier-stats.sh"
   # /espalier-maprun engine (write-if-absent: a repo carrying a locally-adapted
   # engine — the lane's field origin — keeps its version on re-runs).
   for mr in maprun.py maprun-dispatch.sh maprun-merge.sh maprun-integration.sh maprun-verify.sh maprun-pr.sh; do
     if [ -f "espalier/hooks/$mr" ]; then
       log "  espalier/hooks/$mr exists — preserving"
     else
-      run "cp '$PLUGIN_DIR/hook-templates/$mr' 'espalier/hooks/$mr'"
+      cp_tpl "$PLUGIN_DIR/hook-templates/$mr" "espalier/hooks/$mr"
     fi
   done
   # Greenfield Pass 1: no Phase 2 writes exist yet — a placeholder gate keeps
@@ -672,6 +715,7 @@ stage_state_template() {
 # Pipeline State: {requirement}
 
 ## Status
+- Status: IN_PROGRESS
 - Current Stage: 0
 - Started: {timestamp}
 - Last Updated: {timestamp}
@@ -697,7 +741,9 @@ stage_claudemd() {
   local target=CLAUDE.md
   [ "$OUTSIDE" = "yes" ] && target=CLAUDE.local.md
   log "Stage 7: $target append (idempotent grep-guard)"
-  if [ -f "$target" ] && grep -q "## Espalier" "$target" 2>/dev/null; then
+  # The init skill's Quick Start writes `## Espalier (Minimum)` — that heading
+  # is not this section and must not block it.
+  if [ -f "$target" ] && grep "## Espalier" "$target" 2>/dev/null | grep -vqF "## Espalier (Minimum)"; then
     log "  $target already has Espalier section — skipping"
     return
   fi
@@ -759,7 +805,7 @@ stage_settings_json() {
     ls -t "$settings".espalier-backup-* 2>/dev/null | tail -n +6 | xargs rm -f 2>/dev/null || true
   fi
 
-  SETTINGS_PATH="$settings" python3 - << 'PYMERGE'
+  SETTINGS_PATH="$settings" python3 - << 'PYMERGE' || WIRE_FAILED="$WIRE_FAILED $settings"
 import json
 import os
 import sys
@@ -1338,7 +1384,16 @@ stage_merge_decision() {
     return
   fi
 
-  echo "$MERGE_DECISION" > espalier/.merge-hook-decision
+  # The marker means "complete install": a later plain run validates and does
+  # nothing else. So a FRESH install whose wiring failed (Stage 8 could not
+  # merge an unparseable settings file) is not marked — the next run of the
+  # same command takes the fresh-install path again and finishes the wiring.
+  # An install that already carried the marker keeps it.
+  if [ -n "$WIRE_FAILED" ] && [ ! -f espalier/.merge-hook-decision ]; then
+    log "  NOT marking the install complete — wiring failed for:$WIRE_FAILED. Fix that file and re-run this same command."
+  else
+    echo "$MERGE_DECISION" > espalier/.merge-hook-decision
+  fi
 
   # espalier/.platforms — tracked; which agent platforms this repo is wired for.
   # $PLATFORMS is already the union of the flag and any previous value (resolved
@@ -1366,6 +1421,14 @@ stage_merge_decision() {
     _append_config_key grep-only-paths "__generated__/ schema.graphql schema.prisma"
     _append_config_key ci-verify off
     _append_config_key deploy-verify off
+    # An install that already has a config predates v0.32 or is being
+    # re-bootstrapped: triage stays OFF unless the user turns it on (the
+    # migrate skill asks). Only a config written fresh below starts `on`.
+    _append_config_key triage off
+    # Section-by-section approval is on by default everywhere — it adds
+    # stops at a gate that already stops, and routes nothing differently.
+    _append_config_key section-approval on
+    _append_config_key knowledge-external none
   else
     cat > espalier/.espalier-config << 'ESPALIERCFG'
 # Espalier pipeline tuning. Key-value, one per line: `<key>: <integer>`.
@@ -1393,6 +1456,22 @@ max-rollbacks: 3
 # wait on CI (Stage 8) or deploy and health-check (Stage 9).
 ci-verify: off
 deploy-verify: off
+
+# Lane triage (v0.32) — `on` or `off`. On: a plain /espalier picks the quick
+# lane or the full pipeline by reach (stages/triage.md); --quick / --full
+# force a lane. Off: every plain /espalier runs the full pipeline.
+triage: on
+
+# Section approval (v0.32) — `on` or `off`. On: the approval gate shows the
+# requirement and the task plan one section at a time and waits on each.
+# Off: one summary, one question, as before.
+section-approval: on
+
+# Knowledge (v0.32) — espalier/knowledge/ is recalled at Stage 1 and grows
+# only on a human yes at Stage 10. When the project ALSO keeps knowledge in
+# a tool of its own, name it here and the pipeline consults it too:
+# `mcp:<server>`, `skill:<name>` or `dir:<path>`. `none`: espalier/knowledge only.
+knowledge-external: none
 
 # /espalier-map anti-waterfall cap: max OPEN decision tickets per map before
 # charting must narrow the destination, split the map, or raise this value.
@@ -1680,20 +1759,22 @@ stage_gitignore() {
 # --- Stage 11: Validation (parallel — R6) -----------------------------------
 
 stage_validate() {
-  # Check count is platform-dependent: 46 base (1-46) + 5 codex (47-51) +
-  # 5 copilot (52-56) + 14 unconditional base (57-70 — appended AFTER the
+  # THE one statement of the check totals (the header, --help and the init
+  # skill point here). Platform-dependent: 46 base (1-46) + 5 codex (47-51) +
+  # 5 copilot (52-56) + 19 unconditional base (57-75 — appended AFTER the
   # platform blocks so shipped platform IDs stay stable; base numbering is
   # non-contiguous by design; 57-58 landed in v0.16, 59-60 in v0.18,
-  # 61-62 in v0.19, 63 in v0.24, 70 in v0.28). Numbering is FIXED per platform; copilot without codex
+  # 61-62 in v0.19, 63 in v0.24, 70 in v0.28, 74-75 in v0.32) = 65 claude-only,
+  # 70 with codex, 75 with copilot. Numbering is FIXED per platform; copilot without codex
   # still renders 47-51 as skip lines so the sequence stays contiguous. A
   # greenfield Pass 1 (espalier/.greenfield present) renders every
   # Phase-2-artifact check (5, 9, 15-16, 30-32, 34-36, 38-45) as a
   # pending-skip — count and numbering unchanged.
-  local TOTAL_CHECKS=63
+  local TOTAL_CHECKS=65
   if want_copilot; then
-    TOTAL_CHECKS=73
+    TOTAL_CHECKS=75
   elif want_codex; then
-    TOTAL_CHECKS=68
+    TOTAL_CHECKS=70
   fi
   log "Stage 11: validation ($TOTAL_CHECKS checks — R6; platforms: $PLATFORMS)"
   if [ "$DRY_RUN" = "yes" ]; then
@@ -1801,9 +1882,9 @@ stage_validate() {
   run_check  6 "hooks-executable"    'test -x espalier/hooks/post-edit-wrapper.sh && test -x espalier/hooks/pre-push-gate.sh && test -x espalier/hooks/pre-push-gate-wrapper.sh' &
   run_check  7 "state-template"      'test -f espalier/changes/_template/pipeline-state.md' &
   if want_claude && [ "$OUTSIDE" = "yes" ]; then
-    run_check  8 "claudemd-updated (outside: CLAUDE.local.md)" 'grep -q "## Espalier" CLAUDE.local.md' &
+    run_check  8 "claudemd-updated (outside: CLAUDE.local.md)" 'grep "## Espalier" CLAUDE.local.md | grep -vqF "## Espalier (Minimum)"' &
   elif want_claude; then
-    run_check  8 "claudemd-updated"    'grep -q "## Espalier" CLAUDE.md' &
+    run_check  8 "claudemd-updated"    'grep "## Espalier" CLAUDE.md | grep -vqF "## Espalier (Minimum)"' &
   else
     skip_check 8 "claudemd-updated" "claude not targeted"
   fi
@@ -2049,10 +2130,30 @@ stage_validate() {
   # `typecheck: none` there instead of failing.
   run_check 73 "local-verify" 'grep -q "^full_gate()" espalier/hooks/drift-helpers.sh && grep -q "^stage_opt()" espalier/hooks/drift-helpers.sh && grep -qF "full_gate \"espalier/changes/\$TYPE/\$SLUG\"" espalier/skills/espalier/stages/7-10-delivery.md && grep -qF "full_gate \"espalier/changes/fix/" espalier/skills/espalier-fix/SKILL.md && grep -qF "stage_opt ci-verify" espalier/pipeline.md && grep -qF "stage_opt deploy-verify" espalier/pipeline.md && { ! grep -q "^run_build()" espalier/hooks/pre-push-gate.sh || { grep -q "^run_typecheck()" espalier/hooks/pre-push-gate.sh && ! grep -qF "{typecheck_command}" espalier/hooks/pre-push-gate.sh; } || grep -qF "v0.31.0-gate-typecheck" espalier/.migrations-skipped 2>/dev/null; }' &
 
+  # 74 (v0.32 triage): the lane-selection procedure and the quick lane it
+  # routes to exist (pure copies — present from greenfield Pass 1) and both
+  # the router and the pipeline contract name the two stage files. The
+  # `triage:` key itself is not checked — espalier/.espalier-config is
+  # user-owned, and off is a valid choice.
+  run_check 74 "triage" 'for f in triage quick; do test -f "espalier/skills/espalier/stages/$f.md" && grep -qF "stages/$f.md" espalier/skills/espalier/SKILL.md && grep -qF "stages/$f.md" espalier/pipeline.md || exit 1; done' &
+
+  # 75 (v0.32 plan-knowledge): the task plan and the knowledge loop are
+  # wired — the helpers exist, the store exists, the requirements skill
+  # writes tasks.md, Stage 1 recalls, Stage 3 dispatches the plan, Stage 10
+  # offers. All pure copies plus one bootstrap-made directory — present from
+  # greenfield Pass 1. `knowledge-external:` is user-owned and not checked.
+  # Plus the reviewer's Spec Compliance Review, which 4-panel.md tells it to
+  # run: a stock-shaped reviewer (both insert anchors present) must carry the
+  # section or a skip record. `--force` refreshes the pure copies and never
+  # the reviewer, so without this a forced reinstall validated green while
+  # the panel prompt named a section the reviewer did not have. A reviewer
+  # absent (greenfield Pass 1) or customised past the anchors passes.
+  run_check 75 "plan-knowledge" 'for fn in knowledge_external knowledge_index knowledge_match knowledge_add knowledge_candidates; do grep -q "^$fn()" espalier/hooks/drift-helpers.sh || exit 1; done; test -d espalier/knowledge && grep -qF "tasks.md" espalier/skills/espalier-requirements/SKILL.md && grep -qF "knowledge_match" espalier/skills/espalier/stages/1-2-requirements.md && grep -qF "tasks.md" espalier/skills/espalier/stages/3-coding.md && grep -qF "knowledge_candidates" espalier/skills/espalier/stages/7-10-delivery.md && grep -qF "espalier/knowledge" espalier/hooks/espalier-pr.sh && { ! grep -q "^3\. For each file, check against:" espalier/agents/harness-reviewer.md 2>/dev/null || ! grep -q "^## Deviation Review (every round)" espalier/agents/harness-reviewer.md || grep -qF "## Spec Compliance Review (first" espalier/agents/harness-reviewer.md || grep -qF "v0.32.0-reviewer-spec-step" espalier/.migrations-skipped 2>/dev/null; }' &
+
   wait
 
   # Emit deterministic order: 1-24 (sorted), then #25 (serial — its tier table
-  # must reach stdout, which the run_check harness discards), then 26-73.
+  # must reach stdout, which the run_check harness discards), then 26-75.
   cat "$tmpdir"/0? "$tmpdir"/1? "$tmpdir"/2[0-4] 2>/dev/null
   run_check_25 || echo "fail" > "$tmpdir/25.fail"
   cat "$tmpdir"/2[6-9] "$tmpdir"/3? "$tmpdir"/4[0-9] "$tmpdir"/5[0-9] "$tmpdir"/6[0-9] "$tmpdir"/7[0-9] 2>/dev/null

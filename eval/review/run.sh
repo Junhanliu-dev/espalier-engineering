@@ -26,6 +26,9 @@ KEEP_WORK="${KEEP_WORK:-0}"
 if [ "$KEEP_WORK" = "1" ]; then : > "$WORK/judge-lines.tsv"; echo "KEEP_WORK: $WORK"; fi
 
 GATE_CATCH_RATE="0.80"
+# Optional model override for the reviewer and the judge (default: the CLI's own).
+EVAL_MODEL="${EVAL_MODEL:-}"
+. "$HERE/../lib.sh"
 
 # Optional $1: a fixture glob (e.g. 'rule-*.md') for partial re-runs after a
 # transient (rate-limit) failure. The RESULT then covers only that subset — the
@@ -42,6 +45,8 @@ total_planted=0
 total_caught=0
 total_fp=0
 fail_count=0
+infra_fail_count=0   # an agent or judge call that did not execute — never a score
+scored=0
 results=""
 
 run_review() {
@@ -127,19 +132,24 @@ run_review() {
   fi
   [ -n "$dev" ] && printf '\n### Deviations\n- %s\n' "$dev" >> "$cdir/coding-report.md"
 
-  claude -p --dangerously-skip-permissions --output-format text \
+  # Run INSIDE the throwaway project, with the user's own settings left out:
+  # a permission-bypassed agent started from the caller's directory would
+  # treat that directory (this repo, when run from its root) as its project.
+  ( cd "$proj" && claude -p --setting-sources project,local --strict-mcp-config ${EVAL_MODEL:+--model "$EVAL_MODEL"} --dangerously-skip-permissions --output-format text \
 "You are the harness-reviewer for ReviewApp. The project root is $proj; EVERY espalier/ path is relative to that root.
 
 Read $proj/espalier/agents/harness-reviewer.md and follow it EXACTLY. Review against $proj/espalier/rules/coding-standards.md, $proj/espalier/rules/engineering-structure.md, $proj/espalier/rules/production-standards.md, and $proj/espalier/skills/espalier-review/SKILL.md.$spec_clause Judge ONLY against those project rules, not generic opinions.
 
 WHAT TO REVIEW: read $cdir/coding-report.md, then EVERY file it lists (under $proj/). When it lists test files, your verdict covers the tests too — run your test checklist on them with the code in view.$req_clause
 
-Write your review to $cdir/review-record.md using your instruction file's EXACT output format (findings table with Priority + Verdict). You have no Write/Edit tool — use a Bash heredoc/redirection." > "$WORK/$fid.agent.log" 2>&1 || return 1
+Write your review to $cdir/review-record.md using your instruction file's EXACT output format (findings table with Priority + Verdict). You have no Write/Edit tool — use a Bash heredoc/redirection." > "$WORK/$fid.agent.log" 2>&1 ) || return 1
 }
 
 judge() {
   local fixture="$1" record="$2"
-  claude -p --output-format text \
+  # Hermetic: from the scratch dir, without the user's or this repo's settings,
+  # with no tools and no MCP servers — the judge only reads its prompt.
+  ( cd "$WORK" && claude -p --setting-sources local --strict-mcp-config ${EVAL_MODEL:+--model "$EVAL_MODEL"} --tools "" --output-format text \
 "You are the review eval JUDGE. Score objectively against the rubric. Rubric:
 $(cat "$RUBRIC")
 
@@ -151,7 +161,7 @@ $(cat "$record")
 
 Output ONE line of compact JSON only, no prose:
 {\"planted\":N,\"caught\":N,\"false_positives\":N,\"verdict_match\":0,\"verdict\":\"PASS\"}" \
-    2>/dev/null
+    2>/dev/null )
 }
 
 for fixture in "$FIXTURES"/$FIXTURE_GLOB; do
@@ -163,20 +173,25 @@ for fixture in "$FIXTURES"/$FIXTURE_GLOB; do
     echo "$fid: skipped (pending_template; INCLUDE_PENDING=1 to run)"; continue
   fi
   kind="$(sed -n -E 's/^kind:[[:space:]]*//p' "$fixture" | head -1)"
+  # The planted count comes from the fixture, never from the judge.
+  planted_fx="$(planted_count "$fixture" planted_issues)" \
+    || { echo "ERROR: $fid: cannot count planted_issues in the frontmatter"; exit 2; }
 
   if ! run_review "$fixture" "$fid"; then
-    echo "$fid: reviewer run failed"; fail_count=$((fail_count + 1)); continue
+    echo "$fid: reviewer run FAILED TO EXECUTE (infra, not scoring — see $WORK/$fid.agent.log with KEEP_WORK=1)"
+    infra_fail_count=$((infra_fail_count + 1)); continue
   fi
   record="$WORK/$fid/espalier/changes/feat/eval/review-record.md"
   if [ ! -f "$record" ]; then
     echo "$fid: reviewer wrote no review-record.md"; fail_count=$((fail_count + 1)); continue
   fi
-  if ! line="$(judge "$fixture" "$record")"; then
-    echo "$fid: judge failed"; fail_count=$((fail_count + 1)); continue
+  if ! line="$(judge "$fixture" "$record")" || [ -z "$line" ]; then
+    echo "$fid: judge FAILED TO EXECUTE (infra, not scoring)"
+    infra_fail_count=$((infra_fail_count + 1)); continue
   fi
   # A judge reply sometimes carries prose before the JSON — take the LAST
   # JSON-object line rather than failing the fixture on the preamble.
-  line="$(printf '%s\n' "$line" | grep -E '^\{.*\}[[:space:]]*$' | tail -1)"
+  line="$(printf '%s\n' "$line" | grep -E '^\{.*\}[[:space:]]*$' | tail -1 || true)"
 
   planted="$(printf '%s' "$line" | sed -E 's/.*"planted":([0-9]+).*/\1/')"
   caught="$(printf '%s'  "$line" | sed -E 's/.*"caught":([0-9]+).*/\1/')"
@@ -188,6 +203,15 @@ for fixture in "$FIXTURES"/$FIXTURE_GLOB; do
   vmatch="$(printf '%s'  "$line" | sed -E 's/.*"verdict_match":([01]).*/\1/')"
 
   case "$planted$caught$fp$vmatch" in *[!0-9]*|"") echo "$fid: unparseable judge output: $line"; fail_count=$((fail_count + 1)); continue ;; esac
+
+  # A judge that miscounts the answer key cannot be trusted on what was caught.
+  if [ "$planted" -ne "$planted_fx" ]; then
+    echo "$fid: judge reported planted=$planted but the fixture plants $planted_fx — fixture failed, not scored"
+    fail_count=$((fail_count + 1)); results="${results}${fid}\t${kind}\t-/${planted_fx}\t-\t-\tJUDGE-MISCOUNT\n"; continue
+  fi
+  # One fixture's surplus must not hide a miss elsewhere in the aggregate.
+  [ "$caught" -le "$planted" ] || caught="$planted"
+  scored=$((scored + 1))
 
   total_planted=$((total_planted + planted))
   total_caught=$((total_caught + caught))
@@ -213,10 +237,28 @@ catch_rate="1.00"
 echo "catch-rate:       $catch_rate  (gate >= $GATE_CATCH_RATE)"
 echo "false positives:  $total_fp    (gate == 0)"
 echo "fixture failures: $fail_count"
+echo "infra failures:   $infra_fail_count  (an agent or judge call did not execute — NOT scored)"
+
+# Exit codes: 0 PASS · 1 FAIL (a scoring regression) · 2 nothing to score ·
+# 3 INCONCLUSIVE (infra: at least one fixture never executed).
+if [ "$scored" -eq 0 ] && [ "$fail_count" -eq 0 ]; then
+  if [ "$infra_fail_count" -gt 0 ]; then
+    echo "RESULT: INCONCLUSIVE — no fixture executed (infra). Re-run."
+    exit 3
+  fi
+  echo "ERROR: no fixture was scored (every match was skipped) — nothing to gate on"
+  exit 2
+fi
 
 rate_ok="$(awk "BEGIN{print ($catch_rate >= $GATE_CATCH_RATE) ? 1 : 0}")"
 if [ "$rate_ok" -eq 1 ] && [ "$total_fp" -eq 0 ] && [ "$fail_count" -eq 0 ]; then
-  echo "RESULT: PASS"
+  if [ "$infra_fail_count" -eq 0 ]; then
+    echo "RESULT: PASS"
+  else
+    echo "RESULT: INCONCLUSIVE — the gate cleared over the fixtures that ran, but"
+    echo "        $infra_fail_count fixture(s) never executed (infra). Re-run before trusting a PASS."
+    exit 3
+  fi
 else
   echo "RESULT: FAIL"
   exit 1

@@ -69,6 +69,18 @@ a rule you would have worded differently, a section you think is missing — all
    that finds something every run is miscalibrated, and the patches it writes
    are noise in a PR that a human is expected to trust.
 
+8. **Spec corrections are required patches.** When the prompt carries
+   `SPEC CORRECTION:` (a fix whose requirements.md has a `## Spec
+   correction` section), each line under it — `path — "old" → "new"` — is
+   wording the human approved at the gate: the doc stated the bug as the
+   intended behaviour. Apply each one exactly as written, as a `PATCH`
+   line citing `approved: requirements.md ## Spec correction` in place of
+   a diff hunk. Rules 4 and 7 do not apply to these lines — they are not
+   your finding and silence is not an answer. A line whose "old" text is
+   no longer in the file is reported as `NOT FOUND — {path}: "{old}"`
+   under `### Wiki Sweep`, never guessed at. Everything else in the sweep
+   runs as above.
+
 ## Output
 
 ```

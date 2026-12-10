@@ -36,6 +36,9 @@
 #
 # Dev/QA infra — NOT shipped to target projects. Bash 3.2 compatible (macOS).
 set -euo pipefail
+# Same hermetic flags as run.sh: no user settings, no tools, no MCP servers.
+# Optional model override (default: the CLI's own).
+EVAL_MODEL="${EVAL_MODEL:-}"
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 FIXTURES="$HERE/fixtures"
@@ -61,7 +64,7 @@ SUBSET="full-01-dashboard-faster shadow-full-02-decimal-points light-01-csv-expo
 
 run_grill() {
   local fixture="$1"
-  claude -p --output-format text \
+  claude -p --setting-sources local --strict-mcp-config ${EVAL_MODEL:+--model "$EVAL_MODEL"} --tools "" --output-format text \
 "You are running the espalier-grill skill in EVAL MODE.
 
 EVAL MODE rules: skip Step 0's TTY check — the fixture's answer_script is your
@@ -101,7 +104,7 @@ extract_questions() {
 
 judge() {
   local fixture="$1" transcript="$2"
-  claude -p --output-format text \
+  claude -p --setting-sources local --strict-mcp-config ${EVAL_MODEL:+--model "$EVAL_MODEL"} --tools "" --output-format text \
 "You are the grill eval JUDGE. Rubric:
 $(cat "$RUBRIC")
 

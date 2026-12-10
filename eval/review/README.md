@@ -32,6 +32,18 @@ the review skill/agent), runs `harness-reviewer` headless, scores the produced
 `review-record.md` with an LLM judge against `rubric.md`, aggregates. Gates on
 catch-rate ≥ 0.80, zero false positives, and verdict accuracy.
 
+The planted count is read from the fixture's `planted_issues` by the runner
+(`eval/lib.sh`), not taken from the judge: a judge reply whose `planted`
+differs fails the fixture (`JUDGE-MISCOUNT`), and `caught` is capped at the
+planted count. Every `claude` call leaves the caller's own settings, hooks and MCP servers
+out (`--setting-sources`, `--strict-mcp-config`); the judge runs from the
+scratch dir with no tools. `EVAL_MODEL=<model>` overrides the model of both
+calls.
+
+Exit codes: `0` PASS · `1` FAIL (a scoring regression) · `2` bad setup or
+nothing to score · `3` INCONCLUSIVE (an agent or judge call did not execute —
+infra, not scoring; re-run).
+
 ## v0.25 disclosure fixtures (opt-in keys)
 
 `spec: services` copies `project/specs/services.md` into the throwaway project's

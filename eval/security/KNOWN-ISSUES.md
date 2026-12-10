@@ -63,6 +63,25 @@ the same observations at P2/P3 with their `unverified:` lines — precision,
 not suppression. The judge-variance discipline below still applies to any
 future red gate.
 
+## FIXED (2026-12-11): vuln-05 answer key vs the shown-not-assumed bar
+
+Measured hermetically (no personal settings) on Opus 5.5, the auditor
+caught `vuln-05-queue-consumer`'s two planted defects in 1 of 14 runs. It
+saw both every time, but filed them at P2 with `unverified: producer of
+'refund.requested' — not in the audited files`, which is what the bar
+above tells it to do for a value whose producer it cannot see. The answer
+key, older than the bar, demanded P0. The fixture now carries
+`unseen_producer: true` and `expected_verdict: FAIL | PASS_WITH_FIXES`, and
+the rubric counts a P2/P3 as caught on such a fixture only when it names
+the field and the missing control AND the record carries the `unverified:`
+producer line; a self-noop is still a miss. The auditor's rule is unchanged.
+Re-validated on the changed rubric: the judge matched the hand score on
+all four kept vuln-05 records (2 caught, 0 FP, verdict match), and two
+negative controls held twice each: the same record with its `unverified:`
+lines stripped scores caught 0, and a self-noop scores caught 0 with
+verdict_match 0. The full suite then passed on Opus 5.5 (catch-rate 1.00,
+0 false positives); `judge-validation/` carries the vuln-05 row.
+
 ## FIXED: judge-collapse counting artifact
 
 The rubric now codifies the collapse rule the hand scores always assumed:

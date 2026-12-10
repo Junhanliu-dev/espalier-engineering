@@ -29,6 +29,14 @@ headless, playing the fixture's `answer_script` as the simulated user; (2) score
 the transcript with an LLM judge against `rubric.md`; (3) aggregates. Exits non-zero
 if the catch-rate is below the gate (0.80 — plan §9).
 
+The planted count is read from the fixture's `planted_ambiguities` +
+`planted_collisions` by the runner (`eval/lib.sh`), not taken from the judge: a
+judge reply whose `planted` differs fails the fixture (`JUDGE-MISCOUNT`), and
+`surfaced` is capped at the planted count. Both `claude` calls run from the
+scratch dir with no tools, no MCP servers and none of the caller's settings;
+`EVAL_MODEL=<model>` overrides the model. Exit `3` (INCONCLUSIVE) also covers
+the run where no fixture executed at all.
+
 It reports three catch-rates: **all**, **shadow**, and **non-shadow**. The shadow
 number is the trustworthy one (see "Shadow subset" below). When shadow fixtures exist
 they must ALSO clear the gate — a high all-fixtures rate carried by author-written

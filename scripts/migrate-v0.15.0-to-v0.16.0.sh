@@ -200,7 +200,7 @@ bash "$PLUGIN_DIR/scripts/bootstrap-espalier.sh" \
   --merge-decision="$DECISION" \
   --yes \
   $CO_FLAGS \
-  || die "wire-only bootstrap failed — see output above"
+  || log "WARN: bootstrap --wire-only exited non-zero. Mid-chain that is its closing validation counting checks for releases later steps have not applied yet; this step's own verification below decides."
 
 # --- Verification --------------------------------------------------------------
 pass=0; fail=0
