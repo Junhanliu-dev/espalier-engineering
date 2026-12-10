@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.32.0 — 2026-12-07
+## 0.32.0 — 2026-12-11
 
 Minor: **triage, the quick lane, the task plan and knowledge.** A plain
 `/espalier <requirement>` now picks its own lane: a new record-only quick
