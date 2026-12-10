@@ -143,24 +143,57 @@ SECT_MARK='- Section-Approval:'
 PANEL_MARK='SPEC FIRST: run your Spec Compliance Review'
 REV_MARK='## Spec Compliance Review (first'
 SIMPLE_MARK="with the record's \`SPEC:\` line read first"
+WRAP_MARK='PUSH_RE='
+SWEEP_MARK='Spec corrections are required patches'
 REV_STEP_MARK='2a. Run the **Spec Compliance Review**'
 REV_STEP_ANCHOR='3. For each file, check against:'
 REV_SEC_ANCHOR='## Deviation Review (every round)'
 REV=espalier/agents/harness-reviewer.md
+# The auditor is written at init too: one bullet under "Shown, not assumed",
+# inserted before the stock line that follows it.
+SECAUD=espalier/agents/harness-security.md
+SECAUD_MARK='- Which actor may perform which state transition is a policy.'
+SECAUD_ANCHOR='- Severity by exploit, not by field name:'
 SKIPFILE=espalier/.migrations-skipped
 GATE_OLD="  TEST_COUNT=\$(echo \"\$TEST_OUTPUT\" | grep -oE '[0-9]+ (passed|passing|tests|examples|specs)' | grep -oE '[0-9]+' | tail -1)"
 GATE_NEW='# node --test / TAP: "tests N"'
+GATE_ZERO='# cargo: the LAST test binary'
 GATE=espalier/hooks/pre-push-gate.sh
 STATE_TPL=espalier/changes/_template/pipeline-state.md
 # Pending while any count line lacks its fallback: an older migration splices
 # one gate section in from the current template, so a gate can already carry
 # the fallback at one of its two sites.
+# A count line is `TEST_COUNT=$(… | tail -1)` at any indent — the same test
+# the edit below applies, so a re-indented gate is edited once, not reported
+# as pending on every run. Each needs two lines after it: the TAP fallback
+# and the zero-count correction (a Rust crate's last test binary, the
+# doc-tests, reports `0 passed`).
 gate_count_pending() {
   [ -f "$GATE" ] || return 1
-  local n_old n_new
-  n_old=$(grep -cF -- "(passed|passing|tests|examples|specs)' | grep -oE '[0-9]+' | tail -1)" "$GATE")
+  local n_old n_new n_zero
+  n_old=$(grep -E '^[[:space:]]*TEST_COUNT=' "$GATE" | grep -cF -- "(passed|passing|tests|examples|specs)' | grep -oE '[0-9]+' | tail -1)")
   n_new=$(grep -cF -- "$GATE_NEW" "$GATE")
-  [ "$n_old" -gt "$n_new" ]
+  n_zero=$(grep -cF -- "$GATE_ZERO" "$GATE")
+  [ "$n_old" -gt "$n_new" ] || [ "$n_old" -gt "$n_zero" ]
+}
+# The gate's review fixes: a Base-Ref git cannot resolve blocks (it used to
+# make the certificate match any code), the fallback secret scan names the
+# line and no longer blocks ordinary code, the doctor reminder goes to
+# stderr. Each is anchored on the exact stock line; pending while any stock
+# line is still there, so a gate that was rewritten by hand is left alone.
+GATE_A_OLD='doctor_due && echo "Reminder: an /espalier-doctor drift scan is due."'
+GATE_B_ANCHOR='if [ -n "$REVIEWED" ] && [ -n "$BASE_REF" ]; then'
+GATE_B_MARK='is not a commit in this repo'
+GATE_D_OLD='# Fallback: high-signal pattern grep over the ADDED lines of the pushed diff.'
+GATE_C_OLD='CURRENT=$(git diff "$BASE_REF" -- . '\'':(exclude)espalier/'\'' | git hash-object --stdin)'
+gate_fix_pending() {
+  [ -f "$GATE" ] || return 1
+  grep -F -- "$GATE_A_OLD" "$GATE" | grep -qvF '>&2' && return 0
+  grep -qF -- "$GATE_B_ANCHOR" "$GATE" && ! grep -qF -- "$GATE_B_MARK" "$GATE" && return 0
+  grep -qxF 'if [ -n "$BASE_REF" ]; then' "$GATE" && return 0
+  grep -qF -- "$GATE_D_OLD" "$GATE" && return 0
+  grep -qF -- "$GATE_C_OLD" "$GATE" && return 0
+  return 1
 }
 # The reviewer is written at init (the project's name is in it), so it is not
 # a pure copy: its two-step review arrives as two anchored inserts. Pending
@@ -171,6 +204,57 @@ rev_pending() {
   grep -qF 'v0.32.0-reviewer-spec-step' "$SKIPFILE" 2>/dev/null && return 1
   return 0
 }
+secaud_pending() {
+  [ -f "$SECAUD" ] || return 1
+  grep -qF -- "$SECAUD_MARK" "$SECAUD" && return 1
+  grep -qF 'v0.32.0-auditor-transition-policy' "$SKIPFILE" 2>/dev/null && return 1
+  return 0
+}
+# Review-fix refreshes: pure copies the v0.32.0 review fixes touched that no
+# marker above covers. One row per file — template (relative to the plugin's
+# skills/espalier-init/) | installed path | a string only the fixed file
+# carries. A file the install does not hold is skipped (a lane that was never
+# installed); one that lacks its marker is refreshed with a backup.
+REVIEW_FIXES='hook-templates/maprun.py|espalier/hooks/maprun.py|def log_says_quota
+hook-templates/maprun-dispatch.sh|espalier/hooks/maprun-dispatch.sh|one worker per ticket
+hook-templates/maprun-merge.sh|espalier/hooks/maprun-merge.sh|not PASSED — nothing merged
+hook-templates/maprun-integration.sh|espalier/hooks/maprun-integration.sh|could not set the push block
+hook-templates/maprun-verify.sh|espalier/hooks/maprun-verify.sh|does not exist)
+hook-templates/maprun-pr.sh|espalier/hooks/maprun-pr.sh|nothing was forced
+hook-templates/map-guard.sh|espalier/hooks/map-guard.sh|os.path.samefile
+templates/skills/espalier-map.md|espalier/skills/espalier-map/SKILL.md|allow: espalier/changes/feat/
+templates/skills/espalier-maprun.md|espalier/skills/espalier-maprun/SKILL.md|After the human resolves an escalation
+hook-templates/espalier-pr.sh|espalier/hooks/espalier-pr.sh|esp_catch_up
+hook-templates/espalier-outside.sh|espalier/hooks/espalier-outside.sh|is still open — merge or close it
+hook-templates/espalier-stats.sh|espalier/hooks/espalier-stats.sh|_state_scan
+templates/skills/espalier-fix.md|espalier/skills/espalier-fix/SKILL.md|bash <<'\''STAGE0'\''
+templates/skills/espalier-grill.md|espalier/skills/espalier-grill/SKILL.md|An unattended run never reaches this table
+templates/skills/espalier-ask.md|espalier/skills/espalier-ask/SKILL.md|project '\''docs(espalier): ask gaps'\''
+templates/skills/espalier-prune.md|espalier/skills/espalier-prune/SKILL.md|spawned ONCE per run, never once per file
+templates/skills/espalier-doctor.md|espalier/skills/espalier-doctor/SKILL.md|--include=pipeline-state.md
+templates/skills/espalier-audit.md|espalier/skills/espalier-audit/SKILL.md|### 6. Record the page
+templates/skills/espalier-simplify.md|espalier/skills/espalier-simplify/SKILL.md|Record the page (last step of every run
+templates/skills/espalier-repot.md|espalier/skills/espalier-repot/SKILL.md|Do NOT run the move here
+templates/scout-prompts.md|espalier/.scout-prompts.md|Running a scout and rendering its output
+templates/agents/modes/fix-round.md|espalier/agents/modes/fix-round.md|never appended to the archived one
+templates/agents/modes/re-review.md|espalier/agents/modes/re-review.md|security-contract.md
+templates/pipeline.md|espalier/pipeline.md|The named targets are followed whatever the distance
+templates/skills/espalier.md|espalier/skills/espalier/SKILL.md|### Escalation (a limit reached
+templates/skills/espalier-stages/3-coding.md|espalier/skills/espalier/stages/3-coding.md|3 GATE-RED
+templates/skills/espalier-stages/4-panel.md|espalier/skills/espalier/stages/4-panel.md|The counter — one rule.
+templates/skills/espalier-stages/5-6-contract.md|espalier/skills/espalier/stages/5-6-contract.md|one rule for both files
+templates/skills/espalier-stages/7-10-delivery.md|espalier/skills/espalier/stages/7-10-delivery.md|built in a temporary index (no checkout)
+templates/skills/espalier-stages/quick.md|espalier/skills/espalier/stages/quick.md|The grill is not repeated.
+templates/skills/espalier-stages/simple.md|espalier/skills/espalier/stages/simple.md|A red Final Gate
+templates/skills/espalier-stages/triage.md|espalier/skills/espalier/stages/triage.md|Save it before the estimate
+templates/skills/espalier-stages/1-2-requirements.md|espalier/skills/espalier/stages/1-2-requirements.md|also saved as `triage-grill.md`
+hook-templates/drift-helpers.sh|espalier/hooks/drift-helpers.sh|_sec_insert() {
+hook-templates/lookup-helpers.sh|espalier/hooks/lookup-helpers.sh|_LH_ZSH_SH
+hook-templates/post-edit-wrapper.sh|espalier/hooks/post-edit-wrapper.sh|check-layer-boundaries.sh "./${ABS#"$ROOT"/}"
+hook-templates/drift-detect.sh|espalier/hooks/drift-detect.sh|OLD_TOP=$(dirname "$OLD"
+hook-templates/post-merge-backlink.sh|espalier/hooks/post-merge-backlink.sh|ORIG_HEAD..HEAD
+hook-templates/parse-drift-blocks.py|espalier/hooks/parse-drift-blocks.py|def clean(v):'
+review_fix_rows() { printf '%s\n' "$REVIEW_FIXES" | grep .; }
 state_tpl_pending()  { [ -f "$STATE_TPL" ] && grep -q '^## Status' "$STATE_TPL" && ! grep -q '^- Status:' "$STATE_TPL"; }
 
 grep -qF -- "$PIPE_MARK"     "$TPL/pipeline.md" 2>/dev/null \
@@ -200,7 +284,15 @@ grep -qF -- "$PIPE_MARK"     "$TPL/pipeline.md" 2>/dev/null \
   && grep -qF -- "$PANEL_MARK"    "$TPL/skills/espalier-stages/4-panel.md" 2>/dev/null \
   && grep -qF -- "$REV_MARK"      "$TPL/agents/harness-reviewer.md" 2>/dev/null \
   && grep -qF -- "$REV_STEP_MARK" "$TPL/agents/harness-reviewer.md" 2>/dev/null \
+  && grep -qF -- "$WRAP_MARK"     "$HTPL/pre-push-gate-wrapper.sh" 2>/dev/null \
+  && grep -qF -- "$SWEEP_MARK"    "$TPL/agents/modes/wiki-sweep.md" 2>/dev/null \
   || die "plugin dir $PLUGIN_DIR is not v0.32.0 (templates lack stages/triage.md / stages/quick.md or the knowledge helpers). Update the plugin first."
+RF_BAD=$(review_fix_rows | while IFS='|' read -r rf_tpl rf_dst rf_mark; do
+  grep -qF -- "$rf_mark" "$PLUGIN_DIR/skills/espalier-init/$rf_tpl" 2>/dev/null || printf '%s ' "$rf_tpl"
+done)
+[ -z "$RF_BAD" ] || die "plugin dir $PLUGIN_DIR is not v0.32.0 (review fixes missing from: $RF_BAD). Update the plugin first."
+grep -qF -- '- Which actor may perform which state transition is a policy.' "$PLUGIN_DIR/skills/espalier-init/templates/agents/harness-security.md" 2>/dev/null \
+  || die "plugin dir $PLUGIN_DIR is not v0.32.0 (its harness-security.md lacks the transition-policy rule). Update the plugin first."
 
 CONFIG=espalier/.espalier-config
 
@@ -246,7 +338,15 @@ grep -qF 'section-approval: on' espalier/skills/espalier-fix/SKILL.md 2>/dev/nul
 grep -qF -- "$PANEL_MARK"    espalier/skills/espalier/stages/4-panel.md 2>/dev/null  || mark "stages/4-panel.md (the reviewer checks the spec first)"
 { [ -f espalier/skills/espalier/stages/simple.md ] && ! grep -qF -- "$SIMPLE_MARK" espalier/skills/espalier/stages/simple.md; } && mark "stages/simple.md (the reviewer's SPEC line is read)"
 rev_pending                                                                          && mark "agents/harness-reviewer.md (Spec Compliance Review)"
-gate_count_pending                                                                   && mark "pre-push-gate.sh (node --test / TAP test count)"
+{ [ -f espalier/hooks/pre-push-gate-wrapper.sh ] && ! grep -qF -- "$WRAP_MARK" espalier/hooks/pre-push-gate-wrapper.sh; } && mark "pre-push-gate-wrapper.sh (every spelling of git push reaches the gate)"
+{ [ -f espalier/agents/modes/wiki-sweep.md ] && ! grep -qF -- "$SWEEP_MARK" espalier/agents/modes/wiki-sweep.md; } && mark "agents/modes/wiki-sweep.md (spec corrections)"
+gate_count_pending                                                                   && mark "pre-push-gate.sh (test count: node --test / TAP output, and a zero last count)"
+secaud_pending                                                                       && mark "harness-security.md (transition-by-role policy is P2/P3 when not in the audited files)"
+gate_fix_pending                                                                     && mark "pre-push-gate.sh (unresolvable Base-Ref blocks; secret scan names the line; doctor reminder to stderr)"
+RF_MISSING=$(review_fix_rows | while IFS='|' read -r rf_tpl rf_dst rf_mark; do
+  [ -f "$rf_dst" ] && ! grep -qF -- "$rf_mark" "$rf_dst" && printf '%s\n' "$rf_dst"
+done)
+[ -n "$RF_MISSING" ] && for rf_dst in $RF_MISSING; do mark "${rf_dst#espalier/} (review fix)"; done
 state_tpl_pending                                                                    && mark "_template/pipeline-state.md (- Status: line)"
 [ -d espalier/knowledge ]                                                            || mark "espalier/knowledge/"
 grep -q '^triage:' "$CONFIG" 2>/dev/null                                             || mark ".espalier-config key triage"
@@ -279,7 +379,7 @@ grep -q '^section-approval:' "$CONFIG" 2>/dev/null && SECTION_NOTE="the section-
 
 if [ "$DRY_RUN" = yes ]; then
   log "DRY RUN — missing:$missing"
-  log "DRY RUN — would refresh up to 17 pure-copy files (the espalier-fix / espalier-prune / espalier-ask / espalier-grill / espalier-simplify SKILLs, pipeline.md, the espalier router, the new stages/triage.md and stages/quick.md, stages 1-2 / 3 / 4 / 7-10, the espalier-requirements SKILL, drift-helpers.sh, espalier-pr.sh; backups: .pre-v0.32.bak), create espalier/knowledge/ (with its README) when absent, and append triage: off, knowledge-external: none and section-approval: on to $CONFIG"
+  log "DRY RUN — would refresh up to 19 pure-copy files (the espalier-fix / espalier-prune / espalier-ask / espalier-grill / espalier-simplify SKILLs, pipeline.md, the espalier router, the new stages/triage.md and stages/quick.md, stages 1-2 / 3 / 4 / 7-10, the espalier-requirements SKILL, drift-helpers.sh, espalier-pr.sh; backups: .pre-v0.32.bak), create espalier/knowledge/ (with its README) when absent, and append triage: off, knowledge-external: none and section-approval: on to $CONFIG"
   log "DRY RUN — $BEHAVIOUR_NOTE"
   log "DRY RUN — $SECTION_NOTE"
   [ -n "$inflight" ] && log "DRY RUN — in flight, these $INFLIGHT_NOTE$inflight"
@@ -288,7 +388,7 @@ fi
 
 if [ "$SKIP_PROMPT" != yes ]; then
   echo "This migration will:"
-  echo "  - refresh pipeline.md, the espalier SKILL, stages 1-2 / 3 / 4 / 7-10, the espalier-requirements SKILL, drift-helpers.sh and espalier-pr.sh, and add stages/triage.md and stages/quick.md (backups: <file>.pre-v0.32.bak)"
+  echo "  - refresh pipeline.md, the espalier SKILL, stages 1-2 / 3 / 4 / 7-10, the espalier-requirements SKILL, drift-helpers.sh and espalier-pr.sh, and add stages/triage.md and stages/quick.md; refresh the espalier-fix / -prune / -ask / -grill / -simplify SKILLs, stages/simple.md, pre-push-gate-wrapper.sh and agents/modes/wiki-sweep.md; edit in place harness-reviewer.md (Spec Compliance Review), the espalier-testing SKILL (one phrase), pre-push-gate.sh (two test-count lines per count) and _template/pipeline-state.md (backups: <file>.pre-v0.32.bak)"
   echo "  - create espalier/knowledge/ with its README (when absent) and append 'knowledge-external: none' to $CONFIG"
   echo "  - append 'triage: off' to $CONFIG (a value already there stays)"
   echo "  - append 'section-approval: on' to $CONFIG (a value already there stays)"
@@ -301,16 +401,24 @@ if [ "$SKIP_PROMPT" != yes ]; then
 fi
 
 BACKUPS=""
+# backup_once FILE — FILE.pre-v0.32.bak holds the file as it was BEFORE this
+# migration first touched it. A second run (after the user edited a refreshed
+# file) must not replace that original with the post-migration copy.
+backup_once() {
+  if [ -f "$1.pre-v0.32.bak" ]; then
+    log "$1.pre-v0.32.bak already holds the pre-migration copy — kept"
+  else
+    cp "$1" "$1.pre-v0.32.bak" || die "could not back up $1"
+    BACKUPS="$BACKUPS
+  - $1.pre-v0.32.bak"
+  fi
+}
 refresh() {  # refresh <template> <installed>
   [ -f "$1" ] || die "template missing: $1"
   if [ -f "$2" ] && cmp -s "$1" "$2"; then
     log "$2 already current"; return 0
   fi
-  if [ -f "$2" ]; then
-    cp "$2" "$2.pre-v0.32.bak" || die "could not back up $2"
-    BACKUPS="$BACKUPS
-  - $2.pre-v0.32.bak"
-  fi
+  [ -f "$2" ] && backup_once "$2"
   mkdir -p "$(dirname "$2")" || die "could not create $(dirname "$2")"
   cp "$1" "$2" || die "could not write $2"
   log "refreshed $2"
@@ -334,7 +442,21 @@ refresh "$TPL/skills/espalier-grill.md"              espalier/skills/espalier-gr
 [ -d espalier/skills/espalier-simplify ] && refresh "$TPL/skills/espalier-simplify.md" espalier/skills/espalier-simplify/SKILL.md
 refresh "$TPL/skills/espalier-stages/4-panel.md"     espalier/skills/espalier/stages/4-panel.md
 [ -f espalier/skills/espalier/stages/simple.md ] && refresh "$TPL/skills/espalier-stages/simple.md" espalier/skills/espalier/stages/simple.md
-chmod +x espalier/hooks/espalier-pr.sh 2>/dev/null || true
+[ -f espalier/hooks/pre-push-gate-wrapper.sh ] && refresh "$HTPL/pre-push-gate-wrapper.sh" espalier/hooks/pre-push-gate-wrapper.sh
+[ -f espalier/agents/modes/wiki-sweep.md ] && refresh "$TPL/agents/modes/wiki-sweep.md" espalier/agents/modes/wiki-sweep.md
+chmod +x espalier/hooks/espalier-pr.sh espalier/hooks/pre-push-gate-wrapper.sh 2>/dev/null || true
+# Review-fix refreshes. Each is refreshed whenever it differs from the
+# template (refresh() is a no-op on an identical file); a hook keeps its
+# executable bit.
+review_fix_rows > "${TMPDIR:-/tmp}/espalier-v032-rf.$$"
+while IFS='|' read -r rf_tpl rf_dst rf_mark; do
+  [ -f "$rf_dst" ] || continue
+  grep -qF -- "$rf_mark" "$rf_dst" && continue
+  rf_x=no; [ -x "$rf_dst" ] && rf_x=yes
+  refresh "$PLUGIN_DIR/skills/espalier-init/$rf_tpl" "$rf_dst"
+  [ "$rf_x" = yes ] && chmod +x "$rf_dst"
+done < "${TMPDIR:-/tmp}/espalier-v032-rf.$$"
+rm -f "${TMPDIR:-/tmp}/espalier-v032-rf.$$"
 
 # --- 1a. harness-reviewer.md (written at init — the project's name is in it —
 # so not a pure copy): the Spec Compliance Review, as two inserts lifted from
@@ -344,9 +466,7 @@ chmod +x espalier/hooks/espalier-pr.sh 2>/dev/null || true
 if rev_pending; then
   # anchors must START a line — the same test the insert below applies
   if awk -v a1="$REV_STEP_ANCHOR" -v a2="$REV_SEC_ANCHOR" 'index($0, a1) == 1 { f1 = 1 } index($0, a2) == 1 { f2 = 1 } END { exit !(f1 && f2) }' "$REV"; then
-    cp "$REV" "$REV.pre-v0.32.bak" || die "could not back up $REV"
-    BACKUPS="$BACKUPS
-  - $REV.pre-v0.32.bak"
+    backup_once "$REV"
     has_step=0; grep -qF -- "$REV_STEP_MARK" "$REV" && has_step=1
     has_sec=0;  grep -qF -- "$REV_MARK" "$REV" && has_sec=1
     awk -v s1="$REV_STEP_MARK" -v a1="$REV_STEP_ANCHOR" -v s2="$REV_MARK" -v a2="$REV_SEC_ANCHOR" \
@@ -361,7 +481,7 @@ if rev_pending; then
       !d1 && !has1 && index($0, a1) == 1 { printf "%s", step; d1 = 1 }
       !d2 && !has2 && index($0, a2) == 1 { printf "%s", sec; d2 = 1 }
       { print }
-    ' "$TPL/agents/harness-reviewer.md" "$REV.pre-v0.32.bak" > "$REV.v032tmp" \
+    ' "$TPL/agents/harness-reviewer.md" "$REV" > "$REV.v032tmp" \
       && grep -qF -- "$REV_MARK" "$REV.v032tmp" && grep -qF -- "$REV_STEP_MARK" "$REV.v032tmp" \
       || die "the Spec Compliance Review could not be written into $REV — the file is unchanged (its copy: $REV.pre-v0.32.bak)"
     mv "$REV.v032tmp" "$REV" || die "could not replace $REV"
@@ -374,14 +494,38 @@ if rev_pending; then
   fi
 fi
 
+# --- 1a2. The auditor (written at init): the transition-policy bullet, read
+# out of the plugin's template and placed before the stock anchor line.
+if secaud_pending; then
+  if grep -q "^$SECAUD_ANCHOR" "$SECAUD"; then
+    backup_once "$SECAUD"
+    awk -v s="$SECAUD_MARK" -v a="$SECAUD_ANCHOR" '
+      FNR == NR {
+        if (index($0, s) == 1) m = 1; else if (m && index($0, a) == 1) m = 0
+        if (m) blk = blk $0 "\n"
+        next
+      }
+      !done && index($0, a) == 1 { printf "%s", blk; done = 1 }
+      { print }
+    ' "$TPL/agents/harness-security.md" "$SECAUD" > "$SECAUD.v032tmp" \
+      && grep -qF -- "$SECAUD_MARK" "$SECAUD.v032tmp" \
+      && mv "$SECAUD.v032tmp" "$SECAUD" \
+      || { rm -f "$SECAUD.v032tmp"; die "the transition-policy rule could not be written into $SECAUD — the file is unchanged (its copy: $SECAUD.pre-v0.32.bak)"; }
+    log "edited $SECAUD (transition-by-role policy: P2/P3 when not in the audited files)"
+  else
+    log "WARN: $SECAUD is customised past the stock shape (the '$SECAUD_ANCHOR' line is gone) — left untouched."
+    log "      Manual step: port the 'Which actor may perform which state transition' bullet from the plugin's templates/agents/harness-security.md."
+    grep -qF 'v0.32.0-auditor-transition-policy' "$SKIPFILE" 2>/dev/null \
+      || echo "v0.32.0-auditor-transition-policy: customised, manual port needed ($SECAUD)" >> "$SKIPFILE"
+  fi
+fi
+
 # --- 1b. espalier-testing SKILL (written at init, so not a pure copy): the one
 # positional in its prose, edited in place. Absent phrase → nothing to do.
 TESTING=espalier/skills/espalier-testing/SKILL.md
 if grep -qF '`$0.01` price' "$TESTING" 2>/dev/null; then
-  cp "$TESTING" "$TESTING.pre-v0.32.bak" || die "could not back up $TESTING"
-  BACKUPS="$BACKUPS
-  - $TESTING.pre-v0.32.bak"
-  sed 's/`\$0\.01` price/a one-cent price/' "$TESTING.pre-v0.32.bak" > "$TESTING" || die "could not edit $TESTING"
+  backup_once "$TESTING"
+  sed 's/`\$0\.01` price/a one-cent price/' "$TESTING" > "$TESTING.v032tmp" && mv "$TESTING.v032tmp" "$TESTING" || die "could not edit $TESTING"
   log "edited $TESTING (argument-safe wording)"
 fi
 
@@ -389,26 +533,65 @@ fi
 # copy): after each count line, the fallback that reads node --test / TAP
 # output. Anchored on the exact line; a gate without it is left alone.
 if gate_count_pending; then
-  cp "$GATE" "$GATE.pre-v0.32.bak" || die "could not back up $GATE"
-  BACKUPS="$BACKUPS
-  - $GATE.pre-v0.32.bak"
-  awk -v fb="  [ -n \"\$TEST_COUNT\" ] || TEST_COUNT=\$(echo \"\$TEST_OUTPUT\" | grep -oE '(^|[^[:alnum:]_])tests [0-9]+[[:space:]]*\$' | grep -oE '[0-9]+' | tail -1)   # node --test / TAP: \"tests N\"" '
-    want && index($0, "node --test / TAP") == 0 { print fb }
-    { want = 0; print }
-    index($0, "(passed|passing|tests|examples|specs)\047 | grep -oE \047[0-9]+\047 | tail -1)") && /^  TEST_COUNT=/ { want = 1 }
-    END { if (want) print fb }' \
-    "$GATE.pre-v0.32.bak" > "$GATE" || die "could not edit $GATE"
+  backup_once "$GATE"
+  awk -v fb="[ -n \"\$TEST_COUNT\" ] || TEST_COUNT=\$(echo \"\$TEST_OUTPUT\" | grep -oE '(^|[^[:alnum:]_])tests [0-9]+[[:space:]]*\$' | grep -oE '[0-9]+' | tail -1)   # node --test / TAP: \"tests N\"" \
+      -v zr="[ \"\${TEST_COUNT:-1}\" = 0 ] && TEST_COUNT=\$(echo \"\$TEST_OUTPUT\" | grep -oE '[0-9]+ passed' | grep -oE '[0-9]+' | sort -n | tail -1)   # cargo: the LAST test binary (doc-tests) often reports \"0 passed\" — zero stands only when every \"N passed\" is zero" '
+    # want: 1 = the TAP fallback is due next, 2 = the zero correction is due next
+    {
+      if (want == 1) { if (index($0, "node --test / TAP")) { print; want = 2; next } print ind fb; want = 2 }
+      if (want == 2) { want = 0; if (index($0, "cargo: the LAST test binary")) { print; next } print ind zr }
+      print
+      if ($0 ~ /^[ \t]*TEST_COUNT=/ && index($0, "(passed|passing|tests|examples|specs)\047 | grep -oE \047[0-9]+\047 | tail -1)")) {
+        ind = $0; sub(/TEST_COUNT=.*$/, "", ind); want = 1
+      }
+    }
+    END { if (want == 1) print ind fb; if (want) print ind zr }' \
+    "$GATE" > "$GATE.v032tmp" && mv "$GATE.v032tmp" "$GATE" || die "could not edit $GATE"
   chmod +x "$GATE" 2>/dev/null || true
-  log "edited $GATE (test count reads node --test / TAP output)"
+  log "edited $GATE (test count reads node --test / TAP output; a zero last count no longer hides earlier ones)"
+fi
+
+# --- 1c2. pre-push-gate.sh review fixes. The new blocks are read out of the
+# plugin's gate template (first file) and placed at the stock anchors of the
+# installed gate (second file); every other line of the install — the
+# project's own commands — is kept as it is.
+if gate_fix_pending; then
+  backup_once "$GATE"
+  awk '
+    FNR == NR {
+      if (index($0, "! git rev-parse --verify --quiet") && index($0, "$REVIEWED")) inb = 1
+      if (inb) { B = B $0 "\n"; if ($0 ~ /^  fi$/) inb = 0 }
+      if (index($0, "# Fallback: high-signal pattern grep over the ADDED lines of the pushed")) ind = 1
+      if (ind) { D = D $0 "\n"; if (index($0, "if [ -n \"$SECRET_HITS\" ]; then")) ind = 0 }
+      if (index($0, "Matched an AWS key / private key")) ine = 1
+      if (ine) { E = E $0 "\n"; if (index($0, "s|^|    |")) ine = 0 }
+      if (index($0, "# The diff text is pinned to git") == 5) inc = 1
+      if (inc) { C = C $0 "\n"; if (index($0, "| git hash-object --stdin)")) inc = 0 }
+      if (index($0, "is not a commit in this repo")) hasB = 1
+      next
+    }
+    FNR == 1 { if (B == "" || C == "" || D == "" || E == "") { print "template blocks not found" > "/dev/stderr"; bad = 1; exit 1 } }
+    index($0, "is not a commit in this repo") { haveB = 1 }
+    skip { if (index($0, "grep -qiE") && index($0, "AKIA")) skip = 0; next }
+    index($0, "doctor_due && echo \"Reminder: an /espalier-doctor drift scan is due.\"") && !index($0, ">&2") { print $0 " >&2"; next }
+    /^[ \t]*if \[ -n "\$REVIEWED" \] && \[ -n "\$BASE_REF" \]; then$/ && !haveB { printf "%s", B; print; next }
+    $0 == "    CURRENT=$(git diff \"$BASE_REF\" -- . '"'"':(exclude)espalier/'"'"' | git hash-object --stdin)" { printf "%s", C; next }
+    $0 == "if [ -n \"$BASE_REF\" ]; then" { print "if [ -n \"$BASE_REF\" ] && git rev-parse --verify --quiet \"$BASE_REF^{commit}\" >/dev/null 2>&1; then"; next }
+    index($0, "# Fallback: high-signal pattern grep over the ADDED lines of the pushed diff.") { printf "%s", D; skip = 1; newscan = 1; next }
+    newscan && index($0, "Matched an AWS key / private key / long api_key") && !index($0, "redacted") { printf "%s", E; next }
+    { print }
+    END { if (bad || skip) exit 1 }' \
+    "$HTPL/pre-push-gate.sh" "$GATE" > "$GATE.v032tmp" && bash -n "$GATE.v032tmp" && mv "$GATE.v032tmp" "$GATE" \
+    || { rm -f "$GATE.v032tmp"; die "could not edit $GATE — the file is unchanged (its copy: $GATE.pre-v0.32.bak)"; }
+  chmod +x "$GATE" 2>/dev/null || true
+  log "edited $GATE (the certificate diff is pinned to git's stock format; an unresolvable Base-Ref blocks; the fallback secret scan names the line; the doctor reminder goes to stderr)"
 fi
 
 # --- 1d. The state template (written by bootstrap): the Status line Session
 # Resumption reads.
 if state_tpl_pending; then
-  cp "$STATE_TPL" "$STATE_TPL.pre-v0.32.bak" || die "could not back up $STATE_TPL"
-  BACKUPS="$BACKUPS
-  - $STATE_TPL.pre-v0.32.bak"
-  awk '{ print } /^## Status/ && !done { print "- Status: IN_PROGRESS"; done = 1 }' "$STATE_TPL.pre-v0.32.bak" > "$STATE_TPL" || die "could not edit $STATE_TPL"
+  backup_once "$STATE_TPL"
+  awk '{ print } /^## Status/ && !done { print "- Status: IN_PROGRESS"; done = 1 }' "$STATE_TPL" > "$STATE_TPL.v032tmp" && mv "$STATE_TPL.v032tmp" "$STATE_TPL" || die "could not edit $STATE_TPL"
   log "edited $STATE_TPL (- Status: IN_PROGRESS)"
 fi
 

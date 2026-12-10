@@ -40,6 +40,15 @@ fixtures under today's model) before attributing a regression — see
 scores is taken from the runner's baseline commit, not the index, because
 the coder commits as it goes.
 
+Every `claude` call leaves the caller's own settings, hooks and MCP servers
+out (`--setting-sources`, `--strict-mcp-config`); the judge runs from the
+scratch dir with no tools. `EVAL_MODEL=<model>` overrides the model of both
+calls.
+
+Exit codes: `0` PASS · `1` FAIL (a scoring regression) · `2` bad setup or
+nothing to score · `3` INCONCLUSIVE (an agent or judge call did not execute —
+infra, not scoring; re-run).
+
 Per fixture: builds a throwaway git project (conventions + reference file + coding
 skill/agent), runs `harness-coder` headless on the task, captures the git diff of
 what it wrote + its coding-report, scores with an LLM judge, aggregates. Gates on

@@ -55,7 +55,7 @@ GITATTR_ENTRY="espalier/.ask-gaps.tsv merge=union"
 
 log() { echo "[outside] $*"; }
 tracked() { git -C "$PROJECT" ls-files --error-unmatch -- "$1" >/dev/null 2>&1; }
-die() { echo "[outside] ERROR: $*" >&2; exit "${2:-1}"; }
+die() { echo "[outside] ERROR: $1" >&2; exit "${2:-1}"; }
 
 _abs() {  # physical absolute path of an existing dir
   ( cd "$1" 2>/dev/null && pwd -P )
@@ -180,11 +180,11 @@ config_set_root() {  # append outside-root: when the config exists and lacks it
 config_sync_root() {  # config_sync_root ROOT — rewrite a stale outside-root: (the project moved with its sibling)
   local cfg="$PROJECT/espalier/.espalier-config" cur tmp
   [ -f "$cfg" ] || return 0
-  cur="$(grep -m1 '^outside-root:' "$cfg" | awk '{print $2}')"
+  cur="$(grep -m1 '^outside-root:' "$cfg" | sed -e 's/^outside-root:[[:space:]]*//' -e 's/[[:space:]]*$//')"
   [ -n "$cur" ] || { config_set_root "$1"; return 0; }
   [ "$cur" = "$1" ] && return 0
   tmp="$(mktemp)" || return 1
-  awk -v r="$1" '/^outside-root:/ { print "outside-root: " r; next } { print }' "$cfg" > "$tmp" && mv "$tmp" "$cfg"
+  NEW_ROOT="$1" awk '/^outside-root:/ { print "outside-root: " ENVIRON["NEW_ROOT"]; next } { print }' "$cfg" > "$tmp" && mv "$tmp" "$cfg"
   log "outside-root: updated $cur -> $1 (the install moved; the relative symlink never broke)"
 }
 
@@ -245,23 +245,48 @@ linked_root() {
 # A root the config names (survives a deleted symlink only while the config is
 # reachable, i.e. never — kept for status output on a healthy install).
 configured_root() {
-  grep -m1 '^outside-root:' "$PROJECT/espalier/.espalier-config" 2>/dev/null | awk '{print $2}'
+  grep -m1 '^outside-root:' "$PROJECT/espalier/.espalier-config" 2>/dev/null | sed -e 's/^outside-root:[[:space:]]*//' -e 's/[[:space:]]*$//'
 }
 
-# Non-terminal changes and unmerged espalier PRs — repot never moves live state.
+# Non-terminal changes and espalier PRs still open on the forge — repot never
+# moves live state.
+#
+# In flight = no `- Status:` line carries a terminal word — the same test, on
+# any Status line, that pre-push-gate.sh and /espalier-migrate's barrier make,
+# and like them a missing or unrecognised status fails closed. PARTIAL_FIX is
+# terminal here as it is for the migrate barrier (the final status of a shipped
+# partial fix); only the push gate keeps it live, for that fix's own push.
+#
+# An espalier PR row says a pull request was OPENED, never that it merged —
+# nothing writes "merged" into the row — so the row alone cannot refuse: an
+# ABORTED change with a row would be refused for ever. The forge is asked, once
+# (`gh pr list --state open`): a branch still open there is refused whatever
+# the change's status, because merging it later would put espalier/ back into
+# the repo. When gh cannot answer, the rows are named in a warning instead.
 inflight_list() {  # inflight_list CHANGES_DIR
-  local st status prs
+  local st status rows br forge="" open_heads=""
   while IFS= read -r st; do
     [ -f "$st" ] || continue
-    status="$(grep -E '^- Status:' "$st" | head -1 | sed 's/^- Status:[[:space:]]*//' | tr -d '[:space:]')"
-    case "$status" in
-      COMPLETE|ABORTED|ABORTED_LATE|ESCALATED|ESCALATED_LATE|FILED|PARTIAL_FIX|"") ;;
-      *) printf '  - %s (Status: %s)\n' "${st#"$1"/}" "$status"; continue ;;
-    esac
-    # An espalier PR recorded but not merged: the projection branch may still be live.
-    prs="$(sed -n '/^## Pull Requests/,/^$/p' "$st" | grep -E '^\| espalier \|' | grep -vE 'merged|local:' || true)"
-    if [ -n "$prs" ] && [ "$status" != "COMPLETE" ]; then
-      printf '  - %s (espalier PR open)\n' "${st#"$1"/}"
+    if ! grep -qE '^- Status:[[:space:]]*(COMPLETE|ABORTED|ABORTED_LATE|ESCALATED|ESCALATED_LATE|FILED|PARTIAL_FIX)([^A-Z_]|$)' "$st" 2>/dev/null; then
+      status="$(grep -E '^- Status:' "$st" | tail -1 | sed 's/^- Status:[[:space:]]*//' | tr -d '[:space:]')"
+      printf '  - %s (Status: %s)\n' "${st#"$1"/}" "${status:-missing}"; continue
+    fi
+    rows="$(sed -n '/^## Pull Requests/,/^$/p' "$st" | grep -E '^\| espalier \|' | grep -vE 'merged|local:' || true)"
+    [ -n "$rows" ] || continue
+    br="$(printf '%s\n' "$rows" | head -1 | awk -F'|' '{ v = $3; gsub(/^[ \t]+|[ \t]+$/, "", v); print v }')"
+    if [ -z "$forge" ]; then
+      forge=no
+      if command -v gh >/dev/null 2>&1 && gh auth token >/dev/null 2>&1 \
+         && open_heads="$(gh pr list --state open --limit 1000 --json headRefName --jq '.[].headRefName' 2>/dev/null)"; then
+        forge=yes
+      fi
+    fi
+    if [ "$forge" = yes ]; then
+      if printf '%s\n' "$open_heads" | grep -qxF -- "$br"; then
+        printf '  - %s (espalier PR on %s is still open — merge or close it)\n' "${st#"$1"/}" "$br"
+      fi
+    else
+      echo "[outside] WARNING: could not ask the forge (gh) whether the espalier PR on $br is still open — if it is, merge or close it: merged after this move it puts espalier/ back into the repo." >&2
     fi
   done << EOF_ST
 $(find "$1" -mindepth 3 -maxdepth 3 -name pipeline-state.md -not -path "*/_template/*" 2>/dev/null)
@@ -431,9 +456,17 @@ case "$CMD" in
     if ROOT="$(linked_root)"; then
       # The symlink IS the link: a project moved together with its sibling
       # still points at its own root, so the origin follows the project.
-      if [ "$(head -1 "$ROOT/.espalier-origin" | tr -d '\r\n')" != "$PROJECT" ]; then
-        printf '%s\n' "$PROJECT" > "$ROOT/.espalier-origin"
-        log ".espalier-origin: updated to $PROJECT (the install moved)"
+      # A COPIED project (`cp -R app app2`) carries the same relative symlink:
+      # when the origin the root names still exists and still links here, this
+      # is a second project on one tree, not a move — the origin is left alone.
+      OLD_ORIGIN="$(head -1 "$ROOT/.espalier-origin" | tr -d '\r\n')"
+      if [ "$OLD_ORIGIN" != "$PROJECT" ]; then
+        if [ -n "$OLD_ORIGIN" ] && [ -L "$OLD_ORIGIN/espalier" ] && [ "$(_abs "$OLD_ORIGIN/espalier")" = "$ROOT/espalier" ]; then
+          echo "[outside] WARNING: $ROOT belongs to $OLD_ORIGIN, which still exists and still links to it — $PROJECT looks like a copy. Both now write one espalier tree; .espalier-origin is left as it is. Give the copy its own root: delete its espalier symlink, then run prepare with --name=<other>." >&2
+        else
+          printf '%s\n' "$PROJECT" > "$ROOT/.espalier-origin"
+          log ".espalier-origin: updated to $PROJECT (the install moved)"
+        fi
       fi
       config_sync_root "$ROOT"; gitconfig_set_root "$ROOT"
       echo "outside $ROOT"; exit 0
@@ -443,7 +476,12 @@ case "$CMD" in
     for ROOT in "$(gitconfig_get_root)" "$(default_root)"; do
       [ -n "$ROOT" ] || continue
       if [ -f "$ROOT/.espalier-origin" ] && [ "$(head -1 "$ROOT/.espalier-origin" | tr -d '\r\n')" = "$PROJECT" ] && [ -d "$ROOT/espalier" ]; then
-        [ -L "$PROJECT/espalier" ] && rm -f "$PROJECT/espalier"   # a dangling link
+        if [ -L "$PROJECT/espalier" ]; then
+          # Only a DANGLING link is replaced. One that resolves points somewhere
+          # on purpose (it is not an outside root, or linked_root had matched).
+          [ -e "$PROJECT/espalier" ] && die "$PROJECT/espalier is a symlink to $(readlink "$PROJECT/espalier"), which exists but is not the outside root $ROOT — left as it is. Delete the link and re-run discover to relink." 3
+          rm -f "$PROJECT/espalier"
+        fi
         write_symlink "$ROOT"
         set -f; exclude_add $(base_excludes) $(platform_excludes); set +f
         config_sync_root "$ROOT"; gitconfig_set_root "$ROOT"

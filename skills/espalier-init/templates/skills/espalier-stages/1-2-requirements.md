@@ -31,8 +31,9 @@ each, citing `knowledge/{file}.md` (or the external source) and the
 
 Stage 1: read `espalier/skills/espalier-requirements/SKILL.md` (it invokes
 `espalier-grill` — unless the triage step already did, in which case the
-`grill:` record it printed is written to disk first and nobody is asked
-again) and write `requirements.md` — the contract sections; the
+`grill:` record it printed — also saved as `triage-grill.md` in the
+change folder when it asked anything — is written into the requirement
+files first and nobody is asked again) and write `requirements.md` — the contract sections; the
 grill's Q&A goes to `requirements-notes.md` — then `tasks.md`, the plan
 (espalier-requirements → Task Decomposition: dependency order, real paths,
 signatures, a done condition per task). Stage 2: review both per
@@ -154,10 +155,17 @@ sign-off on `requirements.md` before Stage 3.
 
    ```
    When Stage 7 (push) is reached and every gate passes, push to:
-     1. {current branch} → {default remote}   (pre-authorize)
-     2. Somewhere else — specify
+     1. {code branch} → {canonical remote}   (pre-authorize; the espalier
+        branch goes with it and two pull requests are opened)
+     2. A different remote — name it
      3. Ask me again at Stage 7
    ```
+
+   `{canonical remote}` is `canonical-remote:` in
+   `espalier/.espalier-config`, else `origin` — the one remote
+   `espalier-pr.sh` pushes to. Option 2 is recorded as named; Stage 7 stops
+   and says so instead of pushing anywhere else
+   (`stages/7-10-delivery.md` step 4).
 
    Record the choice as `- Push-Target: {branch → remote | ASK}` in
    pipeline-state.md. Stage 7 then pushes a pre-authorized target without

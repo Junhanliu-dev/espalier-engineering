@@ -2,6 +2,21 @@
 # espalier/hooks/drift-helpers.sh — sourced, never executed.
 # Pure-bash drift-state helpers. bash-3.2 safe (no associative arrays).
 
+# zsh (the Claude Code Bash tool on macOS runs the skills' snippets in zsh):
+# re-source this file once under `emulate sh`, so every function below is
+# defined with sh emulation "sticky" — inside them an unmatched glob stays a
+# literal instead of aborting, `echo` prints backslashes as written, arrays
+# index from 0 and unquoted expansions split, as under bash. The caller's own
+# shell options are untouched. bash never enters this block.
+if [ -n "${ZSH_VERSION:-}" ] && [ -z "${_DS_ZSH_SH:-}" ]; then
+  eval '_ds_self=${(%):-%x}'
+  if [ -r "$_ds_self" ]; then
+    _DS_ZSH_SH=1; emulate sh -c '. "$_ds_self"'; _ds_rc=$?
+    unset _DS_ZSH_SH _ds_self
+    return $_ds_rc
+  fi
+fi
+
 # Absolute paths resolved once at source time — every helper then works
 # regardless of the caller's cwd.
 _DS_ROOT=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
@@ -30,30 +45,53 @@ sed_inplace() {
   if [ "$(uname)" = "Darwin" ]; then sed -i '' "$@"; else sed -i "$@"; fi
 }
 
+# _ds_lock / _ds_unlock — serialise the sidecar's read-modify-write. The temp
+# file + `mv` below stops a torn file, not a lost update: two writers that
+# both read the old rows each write back their own copy, and one row is gone.
+# `mkdir` is atomic everywhere. A lock still held after 5 s belongs to a
+# writer that died — it is broken once; after 6 s (or with no writable
+# espalier/ at all) the write goes ahead unlocked, as it always did.
+_ds_lock() {
+  local i=0
+  [ -d "${DRIFT_STATE%/*}" ] && [ -w "${DRIFT_STATE%/*}" ] || return 1
+  while ! mkdir "$DRIFT_STATE.lock" 2>/dev/null; do
+    i=$((i + 1))
+    [ "$i" -eq 50 ] && rmdir "$DRIFT_STATE.lock" 2>/dev/null
+    [ "$i" -ge 60 ] && return 1
+    sleep 0.1
+  done
+  return 0
+}
+_ds_unlock() { rmdir "$DRIFT_STATE.lock" 2>/dev/null; return 0; }
+
 # mark_stale FILE SHA REASON — upsert a sidecar row. stale_first_seen is
 # WRITE-ONCE (kept if the row exists). The temp file is co-located with the
 # sidecar so `mv` is a same-filesystem atomic rename, never a cross-FS copy.
 mark_stale() {
-  local file="$1" sha="$2" reason; reason=$(_ds_sanitize "$3")
+  local file="$1" sha="$2" reason locked=no; reason=$(_ds_sanitize "$3")
   [ -f "$_DS_ROOT/$file" ] || return 0
+  _ds_lock && locked=yes
   touch "$DRIFT_STATE"
   local first_seen
   first_seen=$(awk -F'\t' -v f="$file" '$1==f {print $3; exit}' "$DRIFT_STATE")
   [ -z "$first_seen" ] && first_seen=$(_ds_now)
-  local tmp; tmp=$(mktemp "${DRIFT_STATE}.XXXXXX") || return 1
+  local tmp; tmp=$(mktemp "${DRIFT_STATE}.XXXXXX") || { [ "$locked" = yes ] && _ds_unlock; return 1; }
   awk -F'\t' -v f="$file" '$1!=f' "$DRIFT_STATE" > "$tmp" 2>/dev/null
   printf '%s\t%s\t%s\t%s\n' "$file" "$sha" "$first_seen" "$reason" >> "$tmp"
   mv "$tmp" "$DRIFT_STATE"
+  [ "$locked" = yes ] && _ds_unlock
   printf '%s\t%s\t%s\t%s\n' "$(_ds_now)" "$sha" "$file" "$reason" >> "$DRIFT_LOG"
 }
 
 # clear_stale FILE — remove a file's row (prune/doctor on refresh-or-current).
 clear_stale() {
-  local file="$1"
+  local file="$1" locked=no
   [ -f "$DRIFT_STATE" ] || return 0
-  local tmp; tmp=$(mktemp "${DRIFT_STATE}.XXXXXX") || return 1
+  _ds_lock && locked=yes
+  local tmp; tmp=$(mktemp "${DRIFT_STATE}.XXXXXX") || { [ "$locked" = yes ] && _ds_unlock; return 1; }
   awk -F'\t' -v f="$file" '$1!=f' "$DRIFT_STATE" > "$tmp"
   mv "$tmp" "$DRIFT_STATE"
+  [ "$locked" = yes ] && _ds_unlock
   printf '%s\t%s\t%s\t%s\n' "$(_ds_now)" "-" "$file" "row cleared" >> "$DRIFT_LOG"
 }
 
@@ -401,7 +439,7 @@ req_shape_check() {
     /^##+ / {
       h = $0; sub(/^#+ +/, "", h); sub(/[ \t]+$/, "", h)
       k = tolower(h); sub(/^[0-9]+\. */, "", k)
-      if (k ~ /^(requirement summary|goal|acceptance criteria|abuse tests|scope definition|technical considerations|task decomposition|open questions|convention notes|references|retired surface|simplification evidence|known failure patterns|known pitfalls|symptom|reproduction|root cause|files likely touched|layers involved|expected behaviou?r|out of scope|not in scope)/) next
+      if (k ~ /^(requirement summary|goal|acceptance criteria|abuse tests|scope definition|technical considerations|task decomposition|open questions|convention notes|references|retired surface|simplification evidence|known failure patterns|known pitfalls|symptom|reproduction|root cause|files likely touched|layers involved|expected behaviou?r|spec correction|out of scope|not in scope)/) next
       print h " → requirements-notes.md"
     }
   ' "$req"
@@ -690,6 +728,7 @@ EOF
         # per-package `ok` lines; unparsable → accepted on exit code.
         count=$(grep -oE '[0-9]+ (passed|passing|tests|examples|specs)' "$tmpd/tests.log" | grep -oE '[0-9]+' | tail -1)
         [ -n "$count" ] || count=$(grep -oE '(^|[^[:alnum:]_])tests [0-9]+[[:space:]]*$' "$tmpd/tests.log" | grep -oE '[0-9]+' | tail -1)   # node --test / TAP: "tests N"
+        [ "${count:-1}" = 0 ] && count=$(grep -oE '[0-9]+ passed' "$tmpd/tests.log" | grep -oE '[0-9]+' | sort -n | tail -1)   # cargo: the LAST test binary (doc-tests) often reports "0 passed" — zero stands only when every "N passed" is zero
         if [ -z "$count" ]; then
           count=$(grep -cE '^ok[[:space:]]' "$tmpd/tests.log")
           [ "$count" -gt 0 ] 2>/dev/null || count=""
@@ -769,17 +808,30 @@ knowledge_external() {
 # read from each entry's `keywords:` line and first `# ` heading. README.md
 # and a file with no `keywords:` line are not entries. Empty output: no
 # entries. Exit 0 always.
+# One awk over every entry file (it ran eight processes per entry, on every
+# pipeline start): the first `keywords:` line and the first `# ` line of each.
 knowledge_index() {
-  local dir="$_DS_ROOT/espalier/knowledge" f kws title
+  local dir="$_DS_ROOT/espalier/knowledge" f
   [ -d "$dir" ] || return 0
+  set --
   for f in "$dir"/*.md; do
-    [ -f "$f" ] || continue
-    [ "$(basename "$f")" = README.md ] && continue
-    kws=$(sed -n -e 's/^keywords:[[:space:]]*//p' "$f" | head -1 | sed 's/[[:space:]]*$//')
-    [ -n "$kws" ] || continue
-    title=$(sed -n -e 's/^# //p' "$f" | head -1)
-    printf -- '- [%s] %s → %s\n' "$kws" "${title:-(no summary)}" "$(basename "$f")"
+    [ -f "$f" ] && [ -r "$f" ] || continue
+    [ "${f##*/}" = README.md ] && continue
+    set -- "$@" "$f"
   done
+  [ $# -gt 0 ] || return 0
+  awk '
+    function flush(   b) {
+      if (file != "" && kws != "") {
+        b = file; sub(/^.*\//, "", b)
+        printf "- [%s] %s → %s\n", kws, (title != "" ? title : "(no summary)"), b
+      }
+    }
+    FNR == 1 { flush(); file = FILENAME; kws = ""; title = ""; gotk = 0; gott = 0 }
+    !gotk && /^keywords:/ { gotk = 1; kws = $0; sub(/^keywords:[ \t\r\v\f]*/, "", kws); sub(/[ \t\r\v\f]+$/, "", kws) }
+    !gott && /^# /        { gott = 1; title = substr($0, 3) }
+    END { flush() }
+  ' "$@"
   return 0
 }
 
@@ -794,25 +846,43 @@ _kn_norm() { LC_ALL=C tr 'A-Z' 'a-z' | LC_ALL=C tr -cs 'a-z0-9\200-\377' ' '; }
 # keyword with non-ASCII characters matches as a substring, since such text
 # has no spaces to bound a word. Empty output: nothing recalled. Exit 0
 # always — no entries is no knowledge, not an error.
+# Every keyword of every index line is normalised in ONE pass (it was four
+# processes per keyword): the keywords go down a single pipe separated by the
+# byte 0xFF — which _kn_norm keeps and no UTF-8 text contains — and come back
+# one per line, in the order the second loop reads them.
 knowledge_match() {
-  local text line kws kw nkw hit rest
+  local text line kws kw nkw hit rest idx norm
   if [ -n "${1:-}" ]; then [ -f "$1" ] || return 0; text=" $(_kn_norm < "$1") "; else text=" $(_kn_norm) "; fi
+  idx=$(knowledge_index)
+  [ -n "$idx" ] || return 0
+  norm=$(printf '%s\n' "$idx" | while IFS= read -r line; do
+      [ -n "$line" ] || continue
+      kws=${line#- \[}; kws=${kws%%\]*}
+      rest="$kws,"
+      while [ -n "$rest" ]; do
+        kw=${rest%%,*}; rest=${rest#*,}
+        printf '%s\377' "$kw"
+      done
+    done | _kn_norm | LC_ALL=C tr '\377' '\n' | sed -e 's/^ *//' -e 's/ *$//')
   while IFS= read -r line; do
     [ -n "$line" ] || continue
     kws=${line#- \[}; kws=${kws%%\]*}
     hit=no; rest="$kws,"
     while [ -n "$rest" ]; do
       kw=${rest%%,*}; rest=${rest#*,}
-      nkw=$(printf '%s' "$kw" | _kn_norm | sed -e 's/^ *//' -e 's/ *$//')
+      IFS= read -r nkw <&3 || nkw=""
+      [ "$hit" = yes ] && continue
       [ -n "$nkw" ] || continue
       case "$nkw" in
-        *[!\ -~]*) case "$text" in *"$nkw"*) hit=yes; break ;; esac ;;   # non-ASCII: no word boundaries to honour
-        *)         case "$text" in *" $nkw "*) hit=yes; break ;; esac ;;
+        *[!\ -~]*) case "$text" in *"$nkw"*) hit=yes ;; esac ;;   # non-ASCII: no word boundaries to honour
+        *)         case "$text" in *" $nkw "*) hit=yes ;; esac ;;
       esac
     done
     [ "$hit" = yes ] && printf '%s\n' "$line"
-  done << EOF_KN
-$(knowledge_index)
+  done 3<< EOF_KNN << EOF_KN
+$norm
+EOF_KNN
+$idx
 EOF_KN
   return 0
 }
@@ -938,8 +1008,20 @@ certificate_write() {
   [ -f "$state" ] || return 1
   base=$(grep -E '^(- )?Base-Ref:' "$state" | tail -1 | sed 's/.*Base-Ref:[[:space:]]*//' | tr -d '[:space:]')
   [ -n "$base" ] || { echo "certificate_write: no Base-Ref in $state" >&2; return 1; }
+  # A Base-Ref git cannot resolve makes `git diff` fail and the hash below the
+  # hash of NOTHING — the same value the push gate would compute, so the
+  # certificate would match whatever the code is.
+  git -C "$_DS_ROOT" rev-parse --verify --quiet "$base^{commit}" >/dev/null 2>&1 \
+    || { echo "certificate_write: Base-Ref '$base' in $state is not a commit in this repo — no certificate written" >&2; return 1; }
   git -C "$_DS_ROOT" add -A >/dev/null 2>&1
-  hash=$(git -C "$_DS_ROOT" diff "$base" -- . ':(exclude)espalier/' | git hash-object --stdin)
+  # The diff text is pinned to git's stock format (the push gate pins it
+  # the same way): the user's diff settings, colour or external driver must
+  # not change the hash of the same code.
+  hash=$(git -C "$_DS_ROOT" -c core.quotePath=true -c diff.noprefix=false -c diff.mnemonicPrefix=false \
+    -c diff.relative=false -c diff.renames=true -c diff.algorithm=myers -c diff.indentHeuristic=true \
+    -c diff.context=3 -c diff.interHunkContext=0 -c diff.suppressBlankEmpty=false \
+    -c diff.submodule=short -c diff.ignoreSubmodules=none \
+    diff --no-color --no-ext-diff --no-textconv "$base" -- . ':(exclude)espalier/' | git hash-object --stdin)
   n=$(grep -nE '^(- )?Reviewed-Diff:' "$state" | tail -1 | cut -d: -f1)
   tmp=$(mktemp "$state.XXXXXX") || return 1
   if [ -n "$n" ]; then
@@ -954,6 +1036,29 @@ certificate_write() {
   printf '%s\n' "$hash"
 }
 
+# _sec_insert FILE HEADING LINE [rows] — insert LINE into the first section
+# of FILE whose heading line starts with HEADING (up to the next `## `):
+# after the section's last non-blank line — or, with `rows`, after its last
+# `|` table row when it has one, so a note someone left under the table can
+# never split it. The text travels through the environment, not `awk -v`
+# (which would read its backslashes as escapes). Exit 1, nothing changed,
+# when the file has no such heading.
+_sec_insert() {
+  local f="$1" tmp rc
+  [ -f "$f" ] && grep -q "^$2" "$f" || return 1
+  tmp=$(mktemp "${TMPDIR:-/tmp}/espalier-row.XXXXXX") || return 1
+  SEC_H="$2" SEC_L="$3" SEC_M="${4:-}" awk '
+    { buf[NR] = $0 }
+    !seen && index($0, ENVIRON["SEC_H"]) == 1 { seen = 1; insec = 1; at = NR; next }
+    insec && /^## /                       { insec = 0 }
+    insec && /^\|/ && ENVIRON["SEC_M"] == "rows" { at = NR; tbl = 1 }
+    insec && !tbl && !/^[ \t]*$/          { at = NR }
+    END { for (i = 1; i <= NR; i++) { print buf[i]; if (i == at) print ENVIRON["SEC_L"] } }
+  ' "$f" > "$tmp" && cat "$tmp" > "$f"; rc=$?
+  rm -f "$tmp"
+  return "$rc"
+}
+
 # stage_row TYPE SLUG STAGE STATUS [NOTES] — add one row to the END of the
 # `## Stage History` table of the change's pipeline-state.md, wherever that
 # table sits: `| STAGE | STATUS | {UTC timestamp} | NOTES |`. Later sections
@@ -961,23 +1066,25 @@ certificate_write() {
 # the table, so a plain `>>` once they exist lands a history row inside one of
 # them — every history row goes through this helper instead. Prints the row.
 # Exit 1 when the state file or its Stage History table is missing.
+# A `--simple` run keeps its records in espalier/.simple/SLUG/ and calls this
+# with the same TYPE and SLUG: when espalier/changes/TYPE/SLUG/ has no state
+# file — or holds only a `Status: FILED` skeleton, which a simple run never
+# adopts — and espalier/.simple/SLUG/ holds an in-flight `- Mode: simple`
+# run, the row goes there. Every other call is unchanged.
 stage_row() {
-  local type="$1" slug="$2" stage="$3" st="$4" notes="${5:-}" state row tmp
+  local type="$1" slug="$2" stage="$3" st="$4" notes="${5:-}" state simple row
   state="$_DS_ROOT/espalier/changes/$type/$slug/pipeline-state.md"
+  simple="$_DS_ROOT/espalier/.simple/$slug/pipeline-state.md"
+  if [ -f "$simple" ] && grep -qE '^- Mode:[[:space:]]*simple' "$simple" \
+     && grep -qE '^- Status:[[:space:]]*IN_PROGRESS' "$simple" \
+     && { [ ! -f "$state" ] || grep -qE '^- Status:[[:space:]]*FILED' "$state"; }; then
+    state="$simple"
+  fi
   [ -f "$state" ] || { echo "stage_row: no state file: $state" >&2; return 1; }
   grep -q '^## Stage History' "$state" || { echo "stage_row: no '## Stage History' table in $state" >&2; return 1; }
   notes=$(printf '%s' "$notes" | tr '\n\t' '  ')
   row="| $stage | $st | $(date -u +%Y-%m-%dT%H:%M:%SZ) | $notes |"
-  tmp=$(mktemp "${TMPDIR:-/tmp}/espalier-row.XXXXXX") || return 1
-  ROW="$row" awk '
-    function flush_row() { if (insec && !done) { print ENVIRON["ROW"]; done = 1 } }
-    /^## Stage History/ { insec = 1; print; next }
-    insec && !done && /^## /       { flush_row(); for (k = 1; k <= nb; k++) print ""; nb = 0; insec = 0; print; next }
-    insec && !done && /^[ \t]*$/   { nb++; next }
-    insec && !done                 { for (k = 1; k <= nb; k++) print ""; nb = 0; print; next }
-    { print }
-    END { flush_row(); for (k = 1; k <= nb; k++) print "" }' "$state" > "$tmp" && cat "$tmp" > "$state"
-  rm -f "$tmp"
+  _sec_insert "$state" '## Stage History' "$row" rows || return 1
   printf '%s\n' "$row"
 }
 
@@ -1011,7 +1118,8 @@ change_branch() {
 # `| 7 | SHA | files |` row per commit in Base-Ref..HEAD (oldest first; HEAD
 # alone without a Base-Ref) under `## Commits` in the change's state file,
 # idempotent per SHA, each row self-healing the reverse-lookup cache when
-# lookup-helpers.sh is installed. Prints the rows it added.
+# lookup-helpers.sh is installed. Prints the rows it added. A row is inserted
+# at the end of the `## Commits` table, not at the end of the file.
 record_commits() {
   local type="$1" slug="$2" state base shas sha files
   state="$_DS_ROOT/espalier/changes/$type/$slug/pipeline-state.md"
@@ -1029,7 +1137,11 @@ record_commits() {
     [ -n "$sha" ] || continue
     files=$(git -C "$_DS_ROOT" diff-tree --no-commit-id --name-only -r "$sha" | tr '\n' ',' | sed 's/,$//')
     if ! grep -qE "^\| 7 \| ${sha} " "$state"; then
-      printf '| 7 | %s | %s |\n' "$sha" "$files" >> "$state"
+      # Into the `## Commits` table, wherever it sits — on a Stage 7 re-entry
+      # `## Pull Requests` already follows it, and a row appended at the end
+      # of the file would be read as a PR row.
+      _sec_insert "$state" '## Commits' "| 7 | $sha | $files |" rows \
+        || printf '| 7 | %s | %s |\n' "$sha" "$files" >> "$state"
       printf '| 7 | %s | %s |\n' "$sha" "$files"
     fi
     type _cache_append >/dev/null 2>&1 && ( cd "$_DS_ROOT" && _cache_append "$sha" "${type}/${slug}" "original" )
@@ -1042,24 +1154,36 @@ record_commits() {
 # file stale and appends a `convention_drift:` line to the state file; a
 # malformed block (two rule files in one block) appends
 # `convention_drift_malformed:` instead — never a P0 back into the record.
-# Prints the appended lines. No-op without a record or python3.
+# A block whose rule file is not a file in this repo marks nothing, and says
+# so: `convention_drift_unresolved:` (a bare `specs/{layer}.md` is looked up
+# under espalier/skills/espalier-coding/ first). Each line is written once —
+# a second run over the same record adds nothing — and goes to the end of the
+# `## Stage History` section, below its table, never to the end of the file
+# (where a later section's table may be). Prints the lines it appended.
+# No-op without a record or python3.
 drift_index() {
-  local type="$1" slug="$2" dir rev sha kind rule coupled line
-  dir="$_DS_ROOT/espalier/changes/$type/$slug"; rev="$dir/review-record.md"
+  local type="$1" slug="$2" dir rev sha kind rule coupled line state
+  dir="$_DS_ROOT/espalier/changes/$type/$slug"; rev="$dir/review-record.md"; state="$dir/pipeline-state.md"
   [ -f "$rev" ] || return 0
   command -v python3 >/dev/null 2>&1 || { echo "drift_index: python3 not found — drift not indexed" >&2; return 0; }
   sha=$(git -C "$_DS_ROOT" rev-parse HEAD)
   python3 "$_DS_ROOT/espalier/hooks/parse-drift-blocks.py" "$rev" | while IFS="$(printf '\t')" read -r kind rule coupled; do
     case "$kind" in
       DRIFT)
-        mark_stale "$rule" "$sha" "convention drift flagged in ${type}/${slug} review"
-        line="convention_drift: $rule"
-        [ -n "$coupled" ] && line="$line (coupled_with: $coupled)"
+        [ -f "$_DS_ROOT/$rule" ] || { [ -f "$_DS_ROOT/espalier/skills/espalier-coding/$rule" ] && rule="espalier/skills/espalier-coding/$rule"; }
+        if [ -f "$_DS_ROOT/$rule" ]; then
+          mark_stale "$rule" "$sha" "convention drift flagged in ${type}/${slug} review"
+          line="convention_drift: $rule"
+          [ -n "$coupled" ] && line="$line (coupled_with: $coupled)"
+        else
+          line="convention_drift_unresolved: $rule (no such file in this repo — drift NOT indexed)"
+        fi
         ;;
       MALFORMED) line="convention_drift_malformed: $rule (reviewer bundled blocks — drift NOT indexed)" ;;
       *) continue ;;
     esac
-    printf '%s\n' "$line" >> "$dir/pipeline-state.md"
+    grep -qxF -- "$line" "$state" 2>/dev/null && continue
+    _sec_insert "$state" '## Stage History' "$line" || printf '%s\n' "$line" >> "$state"
     printf '%s\n' "$line"
   done
   return 0
@@ -1118,7 +1242,7 @@ backlink_all() {
   [ -f "$req" ] || return 1
   awk '
     function flush() {
-      if (s != "" && s != "unknown" && s != "unknown_squash") print s "\t" r "\t" l
+      if (s != "" && s != "unknown" && s != "unknown_squash") print s "\037" r "\037" l
       s = ""; r = ""; l = ""
     }
     NR == 1 && /^---/ { fm = 1; next }
@@ -1133,7 +1257,9 @@ backlink_all() {
     inc && s != "" && /^[ \t]+role:/   { r = $0; sub(/^[ \t]+role:[ \t]*/, "", r); sub(/[ \t]+$/, "", r) }
     inc && s != "" && /^[ \t]+lookup:/ { l = $0; sub(/^[ \t]+lookup:[ \t]*/, "", l); sub(/[ \t]+$/, "", l) }
     END { flush() }
-  ' "$req" | while IFS="$(printf '\t')" read -r c_slug c_role c_lookup; do
+  ' "$req" | while IFS="$(printf '\037')" read -r c_slug c_role c_lookup; do
+    # 0x1F, not a tab: tab is IFS whitespace, so `read` would fold an empty
+    # role away and put the lookup value in its column.
     [ -n "$c_slug" ] || continue
     _backlink_one "$slug" "$c_slug" "$c_role" "$c_lookup"
   done
@@ -1145,7 +1271,7 @@ backlink_all() {
 # ran and failed an assertion — conflating the two is how a test that never
 # executed gets certified.
 _reg_harness_error() {
-  grep -qiE 'cannot find module|module ?not ?found|no such file or directory|command not found|ENOENT|ImportError|ModuleNotFoundError|SyntaxError|failed to (resolve|load|collect)|no tests? (found|ran)' "$1"
+  grep -qiE 'cannot find module|module ?not ?found|no such file or directory|command not found|ENOENT|ImportError|ModuleNotFoundError|SyntaxError|failed to (resolve|load|collect)|no tests? (found|ran)|\[build failed\]|error TS[0-9]+|error\[E[0-9]+\]|could not compile|does not compile|cannot find (name|symbol)|NameError' "$1"
 }
 
 # _reg_last PREFIX DIR — the last line starting with PREFIX in the current
@@ -1178,8 +1304,9 @@ _reg_last() {
 # load-time error classifies as skipped: the check errs toward human eyes).
 # A report carrying `- HANDOFF: true` is left untouched (archived and
 # continued by a fresh coder). When the scope hash equals the last recorded
-# one (this report, else the newest coding-log/ report), the runs are
-# skipped and the previous result is re-appended marked (cached).
+# one (this report, else the newest coding-log/ report) AND that result was
+# `true`, the runs are skipped and it is re-appended marked (cached); a
+# `false` or `skipped` result is always re-run.
 regression_verify() {
   local dir="$1" run="$2"; shift 2
   local state cod base scope prev_scope prev_res out_now rc_now wt rc_pre t dep line
@@ -1199,7 +1326,11 @@ regression_verify() {
   base=$(grep -E '^(- )?Base-Ref:' "$state" 2>/dev/null | tail -1 | sed 's/.*Base-Ref:[[:space:]]*//' | tr -d '[:space:]')
   if [ -z "$base" ]; then
     line="- REGRESSION_VERIFIED: skipped — no Base-Ref recorded"
-  elif [ -n "$prev_scope" ] && [ "$prev_scope" = "$scope" ] && [ -n "$prev_res" ]; then
+  elif [ -n "$prev_scope" ] && [ "$prev_scope" = "$scope" ] && [ "${prev_res#- REGRESSION_VERIFIED: true}" != "$prev_res" ]; then
+    # Only `true` is replayed. The scope hashes the TEST files alone, and a
+    # `false` / `skipped` verdict is the one the coder answers by changing the
+    # SOURCE (or installing what was missing) with the test untouched — a
+    # cached verdict there would never run again.
     line="$prev_res (cached)"
   else
     out_now=$(mktemp "${TMPDIR:-/tmp}/reg-now.XXXXXX") || return 2
@@ -1286,13 +1417,64 @@ _md_section() {
   ' "$f"
 }
 
-# deviations_list DIR — the entries of the `### Deviations` block of
-# DIR/coding-report.md, one per line, blank lines dropped. Nothing when the
-# report or the block is absent (exit 0 either way): the caller prints what
-# it gets and counts the lines.
+# deviations_list DIR — the entries of EVERY `### Deviations` block of
+# DIR/coding-report.md, one per line, blank lines and repeats dropped. A
+# report combined from several tasks (a parallel wave's parts, or
+# `report_combine`) carries one block per task; reading only the first lost
+# the later tasks' deviations. A `- none` line is dropped when any real entry
+# exists. Nothing when the report or the block is absent (exit 0 either way):
+# the caller prints what it gets and counts the lines.
 deviations_list() {
-  _md_section "$1/coding-report.md" "### Deviations" | grep -v '^[[:space:]]*$'
+  [ -f "$1/coding-report.md" ] || return 0
+  awk '
+    /^```/ { if (insp) print; fence = !fence; next }
+    fence  { if (insp) print; next }
+    /^#+ / {
+      if ($0 == "### Deviations") { insp = 1; next }
+      if (insp) { d = 0; while (substr($0, d + 1, 1) == "#") d++; if (d <= 3) insp = 0 }
+    }
+    /^<!-- / { insp = 0 }
+    insp && (/^- HANDOFF: / || /^- BLOCKED-ON-REQUIREMENT: /) { insp = 0 }
+    insp { print }
+  ' "$1/coding-report.md" | grep -v '^[[:space:]]*$' | awk '
+    seen[$0]++ { next }
+    tolower($0) ~ /^[ \t]*-?[ \t]*(none|n\/a)\.?[ \t]*$/ { none = $0; next }
+    { real = 1; print }
+    END { if (!real && none != "") print none }'
   return 0
+}
+
+# report_combine DIR — one report for the review after tasks dispatched ONE
+# AFTER ANOTHER. Each task's coder writes coding-report.md fresh and the
+# orchestrator archives it as coding-log/NN-task-T{n}.md before the next
+# task's spawn, so after the last task the report holds that task alone —
+# and the reviewer, deviations_list, the exit gate's test scope and
+# delivery_brief all read coding-report.md. This rebuilds it as every
+# archived task report in order, then the last task's report (the shape a
+# parallel wave's concatenated parts already have). The archives stay. A
+# no-op (exit 0) when there is no report, no archived task report, or the
+# report is already combined.
+report_combine() {
+  local dir="$1" rep list f n tmp
+  rep="$dir/coding-report.md"
+  [ -f "$rep" ] || return 0
+  head -1 "$rep" | grep -q '^<!-- combined:' && return 0
+  list=$(ls "$dir/coding-log" 2>/dev/null | grep -E '^[0-9][0-9]-task-T[A-Za-z0-9._-]*\.md$' | sort)
+  [ -n "$list" ] || return 0
+  n=$(printf '%s\n' "$list" | grep -c .)
+  tmp="$rep.combine.$$"
+  {
+    echo "<!-- combined: one block per task, in dispatch order; each earlier task's own report stays in coding-log/ -->"
+    printf '%s\n' "$list" | while IFS= read -r f; do
+      echo ""
+      echo "<!-- from coding-log/$f -->"
+      cat "$dir/coding-log/$f"
+    done
+    echo ""
+    echo "<!-- the last task -->"
+    cat "$rep"
+  } > "$tmp" && mv "$tmp" "$rep" || return 1
+  echo "combined $((n + 1)) task reports into $rep"
 }
 
 # open_question_append DIR TEXT — append `- TEXT` under `## Open Questions`
@@ -1301,21 +1483,14 @@ deviations_list() {
 # Stage 3 BLOCKED report here; the criterion itself is never rewritten by
 # this helper. Prints the line it wrote. Exit 1 without a requirements.md.
 open_question_append() {
-  local req="$1/requirements.md" text="$2" tmp
+  local req="$1/requirements.md" text="$2"
   [ -f "$req" ] || return 1
   if grep -q '^## Open Questions' "$req"; then
-    tmp="$req.oqtmp"
     # insert after the last non-blank line of the section (or right after
-    # the heading when the section is empty)
-    awk -v line="- $text" '
-      { buf[NR] = $0 }
-      /^## Open Questions/ && !seen { seen = 1; insp = 1; at = NR; next }
-      insp && /^## / { insp = 0 }
-      insp && !/^[[:space:]]*$/ { at = NR }
-      END {
-        for (i = 1; i <= NR; i++) { print buf[i]; if (i == at) print line }
-      }
-    ' "$req" > "$tmp" && mv "$tmp" "$req"
+    # the heading when the section is empty). Via _sec_insert: the text is
+    # the human's own words and may hold a backslash (`\d+`, `C:\new`), which
+    # `awk -v` would turn into something else.
+    _sec_insert "$req" '## Open Questions' "- $text" || return 1
   else
     if [ -s "$req" ] && [ -n "$(tail -c1 "$req")" ]; then printf '\n' >> "$req"; fi
     printf '\n## Open Questions\n- %s\n' "$text" >> "$req"

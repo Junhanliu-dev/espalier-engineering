@@ -17,7 +17,7 @@ split safe. Read them once — they are not style:
   through Stage 10 (ci-result, doc-patches, the delivery brief and
   Completion's close are all still to come). Checking out the espalier branch takes those
   files out of the tree and the push gate then finds no in-flight change at
-  all. The espalier branch is a PROJECTION, built in a temporary worktree and
+  all. The espalier branch is a PROJECTION, built in a temporary index (no checkout) and
   synced one-way. `espalier-pr.sh` refuses to run from it.
 - **Both branches are pushed by refspec, from the code branch.**
   `pre-push-gate.sh` fingerprints the source diff against the CURRENT checkout;
@@ -60,8 +60,11 @@ background and waited on — never skipped, never replaced by a scoped run.
 
 - **exit 0** — record `| 7 | VERIFIED | {ts} | full suite: {the four job lines, comma-joined} |` in the Stage History and continue with step 1.
 - **exit 1 (red)** — nothing is committed, projected or pushed. Roll back to
-  Stage 3 under the Rollback Rules (`FIX ROUND` prompt carrying the failing
-  job's log path); the fix changes the diff, so a full Stage 4 panel round
+  Stage 3 under the Rollback Rules — this is the target the rule names,
+  and the espalier skill's Rollback Protocol counts it (`- Total
+  Rollbacks:` + 1; past `max-rollbacks` → Escalation, no fix spawn) —
+  with a `FIX ROUND` prompt carrying the failing
+  job's log path; the fix changes the diff, so a full Stage 4 panel round
   re-certifies it, Stages 5/6 follow, and Stage 7 starts again HERE. A
   failure the change did not cause (a test already red on `Base-Ref`) is the
   human's call — present it, never push past it.
@@ -100,6 +103,14 @@ does this diff make anything written here false? It re-derives nothing — that
 is `/espalier-prune` — and it never deletes; a section the diff appears to
 retire goes to `doc-patches.md` under `### Proposed Removals`.
 
+A change escalated from the fix lane can carry a `## Spec correction`
+section in requirements.md (doc lines that stated the bug as intended,
+with the wording the human approved). When it names wiki or rules lines,
+add `SPEC CORRECTION: {each line: path — "old" → "new"}` to the sweep
+prompt — each is a required PATCH (`modes/wiki-sweep.md` rule 8) — and
+after the sweep `clear_stale "{path}"` for each file it patched; the spawn
+is then never skipped.
+
 Skip the spawn entirely when the diff touches no source file (tests only, docs
 only, config only) and record `| 7 | SWEEP-SKIPPED | {ts} | no source files |`
 in the Stage History.
@@ -125,7 +136,44 @@ projection sits in this checkout and reaches no pull request.
 ```
 
 **4. Project and push.** One `project` call per commit class — records first,
-then each class the sweep patched — then push both branches:
+then each class the sweep patched — then push both branches.
+
+**The push target is read before the `push` call — never assumed.**
+`espalier-pr.sh` pushes to ONE remote, the canonical one (`canonical-remote:`
+in `espalier/.espalier-config`, else `origin`); the approval gate recorded
+where the human said to push:
+
+```bash
+STATE="espalier/changes/$TYPE/$SLUG/pipeline-state.md"
+PT=$(grep -m1 '^- Push-Target:' "$STATE" | sed 's/^- Push-Target:[[:space:]]*//')
+REMOTE=$(grep -m1 '^canonical-remote:' espalier/.espalier-config 2>/dev/null | awk '{print $(2)}'); REMOTE=${REMOTE:-origin}
+echo "push-target: ${PT:-none} · canonical remote: $REMOTE · mode: $(. espalier/hooks/drift-helpers.sh && interactivity_mode)"
+```
+
+- **The recorded target names the canonical remote** (`{branch} → {REMOTE}`)
+  → pre-authorized: run the calls below, no question.
+- **`ASK`, or no line** (a quick run collects none) → interactive: ONE
+  `AskUserQuestion` — `Every gate passed. Push {code branch} and the
+  espalier branch to {REMOTE} and open the two pull requests?  1. Push
+  2. Not yet — stop here`. On 2: `stage_row "$TYPE" "$SLUG" 7 PAUSED
+  "before push, by user"`, leave `- Status: IN_PROGRESS` and `- Current
+  Stage: 7`, and stop; `/espalier` resumes here and asks again.
+  **Unattended** (`interactivity_mode` = unattended): push to the canonical
+  remote — the default, recorded as `| 7 | PUSH-DEFAULT | {ts} | {REMOTE}
+  (unattended, no target recorded) |`. Both PRs stay open; nothing merges.
+- **The recorded target names a different remote** → never push to the
+  canonical remote in its place. Interactive: ONE `AskUserQuestion` — `The
+  approval gate recorded "{PT}", but the pipeline pushes both branches to
+  one remote, {REMOTE} (canonical-remote in espalier/.espalier-config).
+  1. Push to {REMOTE} after all   2. I will set canonical-remote to the
+  other remote myself — stop here   3. Stop here`. On 2 or 3 the `PAUSED`
+  row above, and stop — the config file is the user's and is never
+  rewritten for them. Unattended: the `PAUSED` row with `"push target
+  {PT} is not the canonical remote"`, print the same sentence, and stop —
+  an unattended run never picks a remote the human did not name.
+
+The programmatic gates (the push hook, the certificate, `assert_no_leak`)
+run on every path; the target only decides whether the `push` call is made.
 
 ```bash
 espalier/hooks/espalier-pr.sh "$TYPE" "$SLUG" project \
@@ -172,8 +220,8 @@ and lives in the espalier PR's body. `open` records both in the state file's
 so it reaches the espalier PR. It is idempotent — a re-run finds the open PRs
 (or a merged one still at this branch's tip) instead of opening new ones.
 
-**Re-entering Stage 7** (a red full suite, or a Stage 8 rollback, through
-Stage 3): run the same steps again, step 0 included. The sweep appends a fresh `### Wiki Sweep` block and
+**Re-entering Stage 7** (a red full suite, a Stage 8 rollback, or a Stage
+10 Request Changes, through Stage 3): run the same steps again, step 0 included. The sweep appends a fresh `### Wiki Sweep` block and
 `project-sweep` reads only the latest one; `record_commits` appends only the
 new commits; `project`, `push` and `open` are idempotent. New commits go onto
 the open PRs — never force-push, never open a second pair.
@@ -246,7 +294,7 @@ fix's pipeline-state.md so the audit chain closes:
 
 ```bash
 REQS="espalier/changes/${TYPE}/${SLUG}/requirements.md"
-FILED_FROM=$(grep '^filed_from_partial_fix:' "$REQS" 2>/dev/null | awk '{print $2}')
+FILED_FROM=$(grep '^filed_from_partial_fix:' "$REQS" 2>/dev/null | awk '{print $(2)}')
 
 if [ -n "$FILED_FROM" ]; then
   PARTIAL_STATE="espalier/changes/${FILED_FROM}/pipeline-state.md"
@@ -409,8 +457,14 @@ store is matched on every future run, and a noisy one is worse than a
 short one.
 
 Present the brief at the Stage 10 checkpoint (`AskUserQuestion`: Approve /
-Request Changes, as pipeline.md) — the reviewer of this change starts with
+Request Changes, as pipeline.md — two options, no Skip) — the reviewer of this change starts with
 the same unknowns the requester had; the brief carries what settled them.
+**Request Changes** is one rollback to Stage 3 (the espalier skill's
+Rollback Protocol — counted, capped by `max-rollbacks`): a `FIX ROUND`
+coder carrying the human's note, a full Stage 4 panel round, Stages 5/6,
+then Stage 7 again from step 0 ("Re-entering Stage 7", above — the new
+commits go onto the two open pull requests), a fresh brief, and this
+checkpoint again. Nothing is closed and no PR is touched by hand.
 When the run is interactive, add ONE more question to the SAME call, first
 option default:
 

@@ -1,7 +1,8 @@
 # /espalier and /espalier-fix — Simple mode (`--simple`)
 
-> Loaded by either lane's router when the invocation carries `--simple`, at
-> Stage 1 entry (fix lane: before Stage 0), and kept resident for the whole
+> Loaded by either lane's router when the invocation carries `--simple` —
+> BEFORE Stage 0, in both lanes (`/espalier`: Before Starting step 3), so
+> the pre-checks below run before anything else — and kept resident for the whole
 > run — it OVERRIDES the stage files wherever it says so and is silent
 > everywhere else. `espalier/pipeline.md` stays the contract for the stages
 > that run. Verbatim procedure — read once.
@@ -75,13 +76,17 @@ simple run, or lists several and asks.
 `espalier/.simple/{slug}/` — the context pack's `- Verify:` line, the
 `CONTEXT PACK:` / `coding-report.md` / `review-record.md` lines in every
 spawn prompt, `coding-log/`, `requirements.md`. Helpers that take a `DIR`
-argument are called with that folder: `report_archive`, `exit_gate`,
+argument are called with that folder: `report_archive`, `report_combine`,
+`exit_gate`, `full_gate`,
 `req_shape_check`, `deviations_list`, `open_question_append`,
 `regression_verify`, `simple_brief`. Helpers that take `TYPE SLUG` and
 build the `espalier/changes/` path themselves are NOT called in this mode —
 `record_commits`, `drift_index`, `stage85_drift`, `delivery_brief`,
-`backlink_all`, `certificate_write` — each belongs to a step the skip list
-below removes.
+`backlink_all` — and neither is `certificate_write` (it takes a `DIR`, but
+its only reader is the push gate): each belongs to a step the skip list
+below removes. The one exception is `stage_row "$TYPE" "$SLUG" …`: it
+is called exactly as in every lane and finds this run's state file in
+`espalier/.simple/{slug}/` itself.
 
 **FILED skeletons are never adopted.** A simple run that tail-matches a
 `Status: FILED` skeleton under `espalier/changes/` (a map slice, a simplify
@@ -170,9 +175,38 @@ harness-coder.md → Simple Mode section says the same). Under PARALLEL
 DISPATCH the orchestrator commits NOTHING after the wave — the parts'
 `- Commit:` lines are kept in the combined report as suggestions. The
 `FIX ROUND {n}:` re-spawn line drops its `commit each class as its own
-commit (…)` clause. Everything else in `stages/3-coding.md` applies: the
-exit gate on every return, handoff and blocked sentinels, `report_archive`
-before every re-spawn, the fix lane's `regression_verify` (Base-Ref is the
+commit (…)` clause.
+
+**No commit means no sha — three places in `stages/3-coding.md` read one,
+and here each reads this instead:**
+
+- **Ready.** A task is done — and the tasks its `After:` unblocks are
+  READY — when its exit gate is green and its done condition is met. "Its
+  files committed" does not apply.
+- **The tick.** `## T2 — … ✓ (uncommitted)` in `tasks.md`, written in the
+  bash that follows the task's green gate.
+- **The edit check.** After each task's green gate, over every file the
+  run has changed so far (there is no commit to list them):
+
+  ```bash
+  BASE=$(grep -E '^(- )?Base-Ref:' "espalier/.simple/$SLUG/pipeline-state.md" | tail -1 | sed 's/.*Base-Ref:[[:space:]]*//' | tr -d '[:space:]')
+  [ -f espalier/hooks/check-layer-boundaries.sh ] && { git diff --name-only "$BASE" -- . ':(exclude)espalier/'; git ls-files --others --exclude-standard -- . ':(exclude)espalier/'; } | sort -u | while IFS= read -r f; do
+    [ -f "$f" ] || continue
+    bash espalier/hooks/check-layer-boundaries.sh "$PWD/$f" || echo "BOUNDARY: $f"
+  done
+  ```
+
+  A `BOUNDARY:` line is the same red gate as in `stages/3-coding.md` —
+  back to the coder with the check's output, no commit, the check again.
+
+The gate above records no `- Task-Pace:`, so the pace is `all`: tasks run
+in dependency order without a stop, and no `TASK-DONE` / `TASK-CONFIRMED`
+row or step checkpoint is written. Everything else in
+`stages/3-coding.md` applies: the
+exit gate on every return (its `GATE-RED` row and cap included), handoff
+and blocked sentinels, `report_archive`
+before every re-spawn, `report_combine` before the first reviewer spawn,
+the fix lane's `regression_verify` (Base-Ref is the
 pre-fix tree, as it must be).
 
 #### Stage 4 — reviewer only
@@ -183,9 +217,15 @@ review prompt, two lines changed:
 - `COMMITS:` → `COMMITS: none (simple mode) — the change is the working
   tree: git diff <Base-Ref> -- . ':(exclude)espalier/'` (paste the
   Base-Ref); the `commits:` P3 row does not arise.
-- Add after it: `SIMPLE MODE: there is no security auditor this run. Your
-  verdict is the only gate — keep your Security-Aware checks at full
-  strength, but write no security-record.md.`
+- Add after it: `SIMPLE MODE: there is no security auditor and no contract
+  delta review this run — your verdict is the only gate, and the line
+  above that defers abuse-test coverage does NOT apply. For every
+  client-supplied value on a risk axis (money / identity / permission /
+  owner / state) the diff touches, check against
+  espalier/rules/security-standards.md that it is re-derived or verified
+  server-side AND that the diff carries a passing abuse test for it
+  (tamper → rejected → store unchanged); a missing one is a P0. Write no
+  security-record.md.`
 
 No `harness-security` spawn, no `security-record.md`, no contract. The
 gate read is SINGLE-record: `V=$(grep '^VERDICT:' espalier/.simple/{slug}/review-record.md | tail -1)`,
@@ -195,8 +235,10 @@ a FAIL round, the next spawn a full review), then verdict word `PASS` /
 `PASS_WITH_FIXES` with `p0=0 p1=0` → advance; `FAIL` or any P0/P1 → the fixpoint loop exactly
 as `4-panel.md` steps 2–4 run it for one agent (snapshot row with one
 bracket, cap check BEFORE re-spawn, `report_archive`, `FIX ROUND {n}:`
-re-spawn minus its commit clause, numerators updated); `ESCALATION_REQUIRED`
-→ the escalation protocol, never advance. On PASS: the `| 4 | PASSED |` row
+re-spawn minus its commit clause, the `code=` numerator up by one with
+the `ROUND {n} FAIL` row); `ESCALATION_REQUIRED`
+→ the escalation protocol (`espalier/skills/espalier/SKILL.md` →
+Escalation; fix lane: its late-escalation prompt), never advance. On PASS: the `| 4 | PASSED |` row
 with `deviations: {n}` and the `deviations_list` print — then STOP there.
 No `certificate_write`, no Post-Review drift or convention index, no
 boundary read. Write the two SKIPPED rows for Stages 5/6 and go to the
@@ -210,8 +252,9 @@ Then, in ONE bash with no agent in flight:
 ```bash
 . espalier/hooks/drift-helpers.sh
 DIR="espalier/.simple/${SLUG}"
-full_gate "$DIR"            # the FULL suite — build, typecheck, lint, every test; writes $DIR/verify-result.md. Green required; red → back to the coder (Stage 3 exit-gate path), never to the human
-simple_brief "$DIR"         # writes $DIR/simple-brief.md, prints its path + one count line
+full_gate "$DIR"; RC=$?     # the FULL suite — build, typecheck, lint, every test; writes $DIR/verify-result.md. Green required; exit 1 = red → "A red Final Gate" below, never shown to the human as a result
+[ "$RC" = 1 ] || simple_brief "$DIR"   # not on red; writes $DIR/simple-brief.md, prints its path + one count line
+echo "full_gate exit: $RC"
 ```
 
 `full_gate` exit `2` / `3` is "helper unavailable" (a customised gate missing
@@ -220,6 +263,21 @@ run the discovered build, typecheck, lint and the FULL test command by hand
 from `espalier/rules/development-process.md`, hold the same green-required
 rule, and say in the Final Gate presentation that the suite was run by hand —
 no `verify-result.md` exists, so the brief's section reads `none`.
+
+**A red Final Gate** (`full_gate` exit `1`) is one rollback, counted and
+capped like any other (`espalier/skills/espalier/SKILL.md` → Rollback
+Protocol — a fix-lane run reads the section there): add one to
+`- Total Rollbacks:`, write `| 7 | ROLLBACK | {ts} | → Stage 3: {the
+failing job} |`, and when the total is now above `max-rollbacks` (default
+3) escalate instead of spawning — the Abort / escalation rule at the end
+of this section. Otherwise, in this order: `report_archive "$DIR"
+"final-gate-fix"`; a fresh coder with the failing job's log path and the
+`SIMPLE MODE:` line (the Stage 3 exit gate on its return, as ever); then
+ONE reviewer round (Stage 4 above — the fix changed the diff the reviewer
+passed, so the brief may not say "reviewed" until it is read again; a
+FAIL there is an ordinary round under `max-code-rounds`); then this bash
+again. The bash above skips `simple_brief` on red, and nothing is
+presented while the suite is red.
 
 `simple_brief` ASSEMBLES, never authors: the requirement summary and
 acceptance criteria from `requirements.md`; the files changed from
@@ -254,12 +312,21 @@ Options:
   files changed and the suggested commit subjects from the brief (the
   brief is gone with the folder, so print them NOW). Nothing else: no
   commit, no projection, no PR, no stats row.
-- **Request Changes** → the user's note becomes a `FIX ROUND {n}:` coder
-  prompt (it counts against `max-code-rounds` — check the cap BEFORE the
-  spawn exactly as Stage 4 does; at the cap escalate instead), then one
+- **Request Changes** → write the row
+  `| 7 | CHANGES REQUESTED | {ts} | {≤80 chars of the note} |` and, in the
+  same write, add one to the `code=` numerator — a request is counted as
+  a failed round is (`4-panel.md` step 4). Numerator now equal to
+  `max-code-rounds` → escalate instead of spawning. Below it → the note
+  becomes a `FIX ROUND {n}:` coder prompt, then one
   reviewer round (Stage 4 above), then the full suite + brief + this
-  question again. Row: `| 7 | CHANGES REQUESTED | {ts} | {≤80 chars of the note} |`.
-- **Abort**, or an escalation at the round cap anywhere in the run →
+  question again.
+- **An escalation anywhere in the run** (a round cap, the gate cap, the
+  rollback cap) is the Escalation procedure of
+  `espalier/skills/espalier/SKILL.md` (both lanes read it there, with
+  `espalier/.simple/{slug}` for the path): `- Status:
+  ESCALATED`, its row, its one question. "One more round" continues the
+  run; "I take over" and "Abort" end it as the next bullet does.
+- **Abort**, or an escalation that was not extended →
   `- Status: ABORTED` (`ESCALATED`), the matching Stage History row, and
   ONE line: `stopped — the code is uncommitted in your tree and the run's
   records are in espalier/.simple/{slug}/ (gitignored); read them, then

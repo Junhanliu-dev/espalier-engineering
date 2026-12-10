@@ -2,7 +2,7 @@
 
 > **v0.4.0+ note:** Phase 11 runs via `scripts/bootstrap-espalier.sh` (Stage 11 of that script — 65 checks when only claude is targeted, 70 with codex, 75 with copilot: all but #25 in parallel, #25 run serially so its per-tier table reaches stdout). Normal flow invokes this automatically. Manual usage: `bash scripts/bootstrap-espalier.sh --validate-only --plugin-dir=...` to re-run only the validation block (e.g., after manual file edits); add `--ignore-drift` to downgrade check #25's expired-drift hard fail to a logged override.
 >
-> **Platform gating (v0.14.0/v0.15.0):** the platform set comes from `--platforms` unioned with `espalier/.platforms`. When claude is NOT targeted, checks 1-5 and 8 report `OK … (skipped — claude not targeted)`, and checks 13/14/29-33/35 swap their `.claude/…` paths for the `espalier/…` source equivalents. Checks 47-51 run when codex is targeted (skip-rendered when only copilot forces the range); checks 52-56 run only when copilot is targeted. Checks 57-70 are unconditional base checks appended after the platform blocks (base numbering 1-46, 57-70 — non-contiguous so shipped platform IDs stay stable). Claude-only installs print exactly 60 lines.
+> **Platform gating (v0.14.0/v0.15.0):** the platform set comes from `--platforms` unioned with `espalier/.platforms`. When claude is NOT targeted, checks 1-5 and 8 report `OK … (skipped — claude not targeted)`, and checks 13/14/29-33/35 swap their `.claude/…` paths for the `espalier/…` source equivalents. Checks 47-51 run when codex is targeted (skip-rendered when only copilot forces the range); checks 52-56 run only when copilot is targeted. Checks 57-75 are unconditional base checks appended after the platform blocks (base numbering 1-46, 57-75 — non-contiguous so shipped platform IDs stay stable). Claude-only installs print exactly 65 check lines.
 
 > **This table mirrors bootstrap-espalier.sh Stage 11 — update BOTH in the same commit.**
 
@@ -19,7 +19,7 @@ After all generation and wiring is complete, validate end-to-end.
 | 5 | symlinks-valid | `[ -L .claude/rules/espalier-structure.md ] && [ -e … ]` | Broken link → the target rule file is missing; re-run Phase 2 write, then Stage 5 |
 | 6 | hooks-executable | `test -x` post-edit-wrapper.sh, pre-push-gate.sh, pre-push-gate-wrapper.sh | `chmod +x espalier/hooks/*.sh` (bootstrap Stage 4 does this) |
 | 7 | state-template | `test -f espalier/changes/_template/pipeline-state.md` | Re-run bootstrap Stage 6 |
-| 8 | claudemd-updated | `grep -q "## Espalier" CLAUDE.md` | Re-run bootstrap Stage 7 |
+| 8 | claudemd-updated | a `## Espalier` heading in `CLAUDE.md` other than the Quick Start's `## Espalier (Minimum)` | Re-run bootstrap Stage 7 |
 | 9 | espalier-agent-md | `test -f espalier/agent.md` | Re-run espalier-init Phase 2 (agent.md write) |
 | 10 | espalier-pipeline-md | `test -f espalier/pipeline.md` | Re-run bootstrap Stage 3 (pure copy) |
 | 11 | skill-name-parity | every `espalier/skills/*/SKILL.md` folder name == its `name:` frontmatter | Rename the folder or fix the frontmatter so they match |

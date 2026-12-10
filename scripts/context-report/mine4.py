@@ -3,8 +3,9 @@
 (2) orchestrator own-output split prose vs tool payload; (3) coder peak-context vs next panel round P0/P1 (quality proxy);
 (4) top coder spawns by stage label."""
 import json, os, re, glob, statistics, collections, datetime
-ROOT = os.path.expanduser("~/.claude/projects/-Users-junhanliu-SBM-Projects-portal-quota-com-au")
-CH = "/Users/junhanliu/SBM_Projects/portal.quota.com.au/espalier/changes"
+from _paths import resolve
+ROOT, _REPO = resolve()
+CH = _REPO + "/espalier/changes"
 def parse(p):
     out = []
     for line in open(p):

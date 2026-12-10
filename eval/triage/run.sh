@@ -27,6 +27,8 @@ trap 'rm -rf "$WORK"' EXIT
 
 GATE_ACCURACY="0.85"
 CLAUDE_RETRIES="${CLAUDE_RETRIES:-3}"
+# Optional model override (default: the CLI's own).
+EVAL_MODEL="${EVAL_MODEL:-}"
 ONLY="${1:-}"   # optional: a fixture-id prefix, to run a subset
 
 [ -f "$PROC" ]     || { echo "ERROR: triage procedure not found at $PROC"; exit 2; }
@@ -38,8 +40,10 @@ run_claude() {
   # $1 = full prompt. Retries on non-zero exit or empty output; non-zero
   # return = an INFRA failure, never a scoring failure.
   local prompt="$1" attempt=1 out
+  # Hermetic: from the scratch dir, without the user's or this repo's settings,
+  # with no tools (the fixtures' answer keys sit in this repo) and no MCP servers.
   while [ "$attempt" -le "$CLAUDE_RETRIES" ]; do
-    if out="$(claude -p --output-format text "$prompt" 2>/dev/null)" && [ -n "$out" ]; then
+    if out="$(cd "$WORK" && claude -p --setting-sources local --strict-mcp-config ${EVAL_MODEL:+--model "$EVAL_MODEL"} --tools "" --output-format text "$prompt" 2>/dev/null)" && [ -n "$out" ]; then
       printf '%s' "$out"
       return 0
     fi
@@ -164,6 +168,13 @@ echo "accuracy (shadow):  $shadow_acc  ($shadow_correct/$shadow_total)"
 echo "unsafe misroutes:   $unsafe_misroutes of $unsafe_total sensitive fixtures  (gate: 0)"
 echo "over-cautious:      $over_cautious  (expected quick, routed full — costs time, not safety)"
 echo "infra failures:     $infra_fail_count  (could not execute after $CLAUDE_RETRIES tries — NOT scored)"
+
+# No fixture was scored: the run measured nothing (every fixture was lost to
+# infra). That is not a scoring FAIL.
+if [ "$total" -eq 0 ]; then
+  echo "RESULT: INCONCLUSIVE — no fixture executed ($infra_fail_count infra failure(s)). Re-run."
+  exit 3
+fi
 
 pass="$(awk "BEGIN{print ($accuracy >= $GATE_ACCURACY) ? 1 : 0}")"
 shadow_pass=1

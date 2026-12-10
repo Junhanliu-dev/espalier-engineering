@@ -41,6 +41,20 @@ the lane that runs (`espalier-requirements` step 5).
 
 ### The grill (first — before the estimate)
 
+**A record an earlier session saved is used, not asked again.** Before
+grilling, look for one:
+
+```bash
+find espalier/changes -mindepth 3 -maxdepth 3 -name triage-grill.md 2>/dev/null
+```
+
+A hit whose folder tail (the part after the `YYYY-MM-DD-` prefix) matches
+this requirement's `{kebab}`, in a folder with no `pipeline-state.md`, is
+this requirement grilled by a session that ended before Stage 1: print
+that file as the grill record, do NOT run the grill, keep that folder —
+its `{slug}`, date included — as this run's change folder, and go to the
+estimate. No hit → grill now.
+
 Run `espalier/skills/espalier-grill/SKILL.md` in `spec` mode on the request
 text, with `reqs_path: pending` — its Steps 0 to 2 as written: the signal
 count and tier, the blind-spot pass against `rules/` and `wiki/`, the
@@ -50,7 +64,8 @@ answered from the code first and asked only when the code cannot answer.
 
 No change folder exists yet, so the grill's Step 3 has nowhere to write.
 End the grill by printing its record — this block, verbatim, is what
-Stage 1 writes to disk as its FIRST act, before anything else is drafted:
+Stage 1 writes into `requirements.md` / `requirements-notes.md` as its
+FIRST act, before anything else is drafted:
 
 ```
 grill: {GRILLED (light) | GRILLED (full) | SKIPPED: crisp | SKIPPED: --no-grill}
@@ -59,6 +74,18 @@ grill: {GRILLED (light) | GRILLED (full) | SKIPPED: crisp | SKIPPED: --no-grill}
 - open: {each unanswered question with its conservative default — or none}
 - convention notes: {each rules/ or wiki/ path consulted and its verdict — or none}
 ```
+
+**Save it before the estimate** — when the grill asked anything (`GRILLED
+(light)` / `GRILLED (full)`; a `SKIPPED` verdict holds no answer and
+writes nothing). The printed block lives only in this conversation, and a
+session that ends before Stage 1 would lose the requester's answers.
+Derive `{type}` and `{slug}` now, exactly as the router's State File
+Format derives them, and write the block, verbatim, with the Write tool
+to `espalier/changes/{type}/{slug}/triage-grill.md`. That is the only
+thing this step puts on disk: no state file, no branch, nothing else in
+the folder. Stage 1 copies the record into the two requirement files and
+leaves this file where it is — the raw answers, part of the change's
+record.
 
 ### The estimate (read-only, before any folder exists)
 
@@ -117,7 +144,8 @@ obstacle: the quick lane commits by path, as the full lane does.
 
 The requester may push back in their next message ("run it in full"):
 adopt their lane. Toward full that is the quick lane's escalation, minus
-its question — they have just answered it.
+its question — they have just answered it — and, as there, minus a second
+grill: this step's record stands.
 
 ### After the pick
 

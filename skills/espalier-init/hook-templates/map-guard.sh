@@ -19,8 +19,8 @@
 # on every exit path; this is the backstop.
 #
 # Platform-neutral (Claude Code + Codex hook JSON; Copilot via
-# copilot-hook-adapter.sh): file paths come from tool_input.file_path, or from
-# "*** Add/Update File:" lines of an apply_patch body.
+# copilot-hook-adapter.sh): file paths come from tool_input.file_path (or
+# notebook_path), or from "*** Add/Update File:" lines of an apply_patch body.
 
 INPUT=$(cat)
 
@@ -48,21 +48,43 @@ command -v python3 >/dev/null 2>&1 && PYBIN=python3
 [ -z "$PYBIN" ] && command -v python >/dev/null 2>&1 && PYBIN=python
 [ -z "$PYBIN" ] && exit 0
 
-FILE_PATHS=$(printf '%s' "$INPUT" | "$PYBIN" -c "
-import sys, json, re
+# Paths are normalised HERE, before any prefix is compared: `..` segments are
+# collapsed (espalier/maps/../src/a.ts is src/a.ts), and a path inside the
+# repo is printed repo-root-relative however the root was spelled — the root is
+# recognised by identity (samefile), so /tmp/x and /private/tmp/x are one repo.
+# Symlinks INSIDE the path are left alone: an outside-mode `espalier` symlink
+# must still read as espalier/…. A path outside the repo prints absolute.
+FILE_PATHS=$(printf '%s' "$INPUT" | MG_ROOT="$ROOT" "$PYBIN" -c "
+import sys, json, os, re
 try:
     ti = json.load(sys.stdin).get('tool_input', {}) or {}
 except Exception:
     sys.exit(0)
-fp = ti.get('file_path', '')
+root = os.environ.get('MG_ROOT', '')
+def norm(p):
+    p = str(p)
+    a = os.path.normpath(p if os.path.isabs(p) else os.path.join(root, p))
+    cur, tail = a, []
+    while True:
+        try:
+            if os.path.samefile(cur, root):
+                return os.path.join(*tail) if tail else '.'
+        except OSError:
+            pass
+        parent = os.path.dirname(cur)
+        if parent == cur:
+            return a
+        tail.insert(0, os.path.basename(cur))
+        cur = parent
+fp = ti.get('file_path') or ti.get('notebook_path') or ''
 if fp:
-    print(fp)
+    print(norm(fp))
 else:
     patch = ti.get('command') or ti.get('input') or ''
     if isinstance(patch, list):
         patch = ' '.join(str(x) for x in patch)
-    for m in re.findall(r'^\*\*\* (?:Add|Update) File: (.+)$', str(patch), re.M):
-        print(m.strip())
+    for m in re.findall(r'^\*\*\* (?:Add|Update) File: (.+)\$', str(patch), re.M):
+        print(norm(m.strip()))
 " 2>/dev/null)
 
 [ -z "$FILE_PATHS" ] && exit 0
@@ -88,9 +110,9 @@ MAP_SLUG=$(grep '^map:' "$MARKER" | head -1 | sed 's/^map:[[:space:]]*//')
 RC=0
 while IFS= read -r FILE_PATH; do
   [ -z "$FILE_PATH" ] && continue
-  # Normalize to repo-root-relative; writes OUTSIDE the repo are out of scope.
+  # Already normalised above: repo-root-relative, or absolute = OUTSIDE the
+  # repo, which is out of scope.
   case "$FILE_PATH" in
-    "$ROOT"/*) REL="${FILE_PATH#"$ROOT"/}" ;;
     /*)        continue ;;
     *)         REL="$FILE_PATH" ;;
   esac

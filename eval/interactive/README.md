@@ -16,7 +16,7 @@ eval/interactive/
 ├── README.md
 ├── run.sh             the runner: agent turn ↔ simulated human, then assert
 ├── build-project.sh   builds the scratch project with a REAL bootstrap
-├── parse-turn.py      saves the session id, logs cost, prints the reply
+├── parse-turn.py      saves the session id, logs the reported cost, prints the reply
 ├── assert-lib.sh      ok / fail / check / state_has / row_after / …
 ├── project/           the "shop-orders" project's own files (code, rules, wiki)
 └── fixtures/<id>/
@@ -38,6 +38,19 @@ Exit 0 = every scenario passed, 1 = a scenario failed, 3 = inconclusive (an
 infrastructure failure — a turn that returned nothing, a build that failed;
 not scored). The runner deletes nothing: it prints `work kept at: <dir>`, and
 that directory holds the project, each turn's reply, and the cost log.
+
+Caps, all from the environment: `TURN_TIMEOUT` (seconds for one pipeline turn,
+default 3600), `HUMAN_TIMEOUT` (seconds for one simulated-human reply, default
+300), `TURN_BUDGET_USD` (passed as `--max-budget-usd` to each pipeline turn,
+default 25; empty = no cap). A turn that hits one is an infra failure.
+`EVAL_MODEL=<model>` overrides the model of both sessions. Neither session
+loads the caller's MCP servers (`--strict-mcp-config`).
+
+The cost column is the pipeline session's `total_cost_usd` as each turn
+reported it (`cost.log`: session id, figure). Whether a resumed turn reports
+the session so far or only itself has not been pinned down, so a multi-turn
+scenario prints a range: the low end reads the figure as cumulative, the high
+end as per turn. The simulated human's calls are not counted.
 
 A scenario costs roughly $2–$10 and 10–40 minutes; they are independent, so
 several can run side by side with a different `WORK_DIR` each.
@@ -76,7 +89,7 @@ several can run side by side with a different `WORK_DIR` each.
 
 | Id | Shows |
 |---|---|
-| `gap-coder-stop` | a plan naming code that does not exist: the coder stops with `BLOCKED-ON-REQUIREMENT: plan T{n}`, the human is asked, tasks.md is corrected before the code |
+| `gap-coder-stop` | a plan naming code that does not exist: the coder alone, one turn: it stops with `BLOCKED-ON-REQUIREMENT: plan T{n}` and a `## Blocked` block with options, changes no source file, makes no commit and does not invent the helper the plan named (the question to the human and the tasks.md correction are the orchestrator's next step and are not exercised here) |
 | `fix-walk` | the fix lane walks its sections one at a time, records `Section-Approval`, and writes `## Spec correction` |
 | `quick-answered` | a vague small request is grilled in the triage step, answered, and takes the quick lane |
 | `walk-step-resume` | grill in triage, a section changed and re-shown, step pace, Stop here, resume re-shows the checkpoint, Run the rest |

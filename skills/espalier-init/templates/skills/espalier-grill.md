@@ -273,7 +273,18 @@ Rules for the loop:
   "the usual way" is never made. The requester's choice stands either way,
   and a choice against the recommendation is recorded as decided, never
   re-argued downstream. Decision mode (`/espalier-map`) keeps its own
-  candidate rules.
+  candidate rules. How this sits with the rules around it:
+  - It applies to a question the code cannot ANSWER — one about intent —
+    where the code still gives a reason to prefer an option. A question
+    the code answers outright is not asked at all (Answer from the
+    codebase first).
+  - It marks one option inside one question. The candidate list shown at
+    tier `full` and the Step 1.6 brief stay neutral: they are never
+    ordered or worded as a proposal.
+  - A non-answer still takes the SAFEST default (Handle a non-answer).
+    When that is not the recommended option, the `## Open Questions`
+    entry names both — `default: {safest}; recommended: {option} —
+    {citation}` — so the human ratifying it sees the grounded alternative.
 - **Verify premises.** When the input assumes current behaviour ("extend the existing
   X", "the bug is in Y"), check the code and surface any contradiction immediately.
 - **Over-specified mechanism.** When the input names a mechanism (a cache class, a
@@ -317,7 +328,11 @@ A **resolved collision** (Step 1.5) lands the same way, carrying its citation:
 | reuse the existing capability | a `## Scope Definition` out-line ("reuse the documented `PaymentClient`; do not add a new HTTP client") |
 | over-specified mechanism resolved | a `## Scope Definition` out-line naming what covers it ("no cache class; memoize `loadSettings()` — revisit when settings change at runtime"), or an `## Acceptance Criteria` line when the requester keeps the mechanism |
 | intentional deviation | a `## Acceptance Criteria` line + one line of *why* the convention is overridden |
-| unresolved (non-answer / unattended) | an `## Open Questions` entry with the cited path + a conservative default |
+| unresolved (the requester gave a non-answer) | an `## Open Questions` entry with the cited path + a conservative default |
+
+An unattended run never reaches this table: Step 0 returns
+`SKIPPED: non-interactive` before Step 1.5 runs, so no collision is raised
+and nothing is written.
 
 When Step 1.5 ran, add a short `## Convention Notes` block to `requirements.md` listing
 each `rules/`/`wiki/` path consulted and the collision verdict (raised / cleared / doc
@@ -338,7 +353,9 @@ verbatim, and Stage 1 writes it into `requirements.md` /
 `requirements-notes.md` exactly as the table above places each line, as its
 first act. The coverage guard below runs against the record. This is the
 one case a decision is held, and only until the folder exists in the same
-session.
+session. The triage step saves the printed record to
+`espalier/changes/{type}/{slug}/triage-grill.md`, so a session that ends
+first loses nothing (`stages/triage.md` → The grill).
 
 **Coverage guard (before returning `GRILLED`).** Re-read the Step 1 signal list. Every
 signal you counted must now appear in `requirements.md` as a resolved criterion, a
@@ -377,7 +394,8 @@ Return ONE verdict to the invoking stage — it records this in `pipeline-state.
   collisions with conventions that already exist in `rules/`/`wiki/`, nothing more.
 - NEVER turn the Step 1.6 brief into a proposal — it explains what the map already
   decides, every line cited; the candidate list shown at `full` tier is the
-  requester's to react to, never a recommendation.
+  requester's to react to, never a recommendation. (A `(Recommended)`
+  option inside a single question is a different thing — Step 2's rule.)
 - NEVER recommend an answer without a citation the requester can open — a
   `(Recommended)` option carries its `path:line`, rule or knowledge entry.
 - NEVER pass `familiarity: low` on your own read of the requester — only their words.

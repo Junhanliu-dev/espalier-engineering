@@ -6,6 +6,8 @@
 #                                         record the number/url in state.json
 #   maprun-pr.sh <map-dir> sync           push the integration branch (fast-forward only)
 #   maprun-pr.sh <map-dir> final          open the assembly PR integration → base
+#                                         (refused without a passing verify-report.md
+#                                          written for the branch's current head)
 #
 # Topology is untouched: merges stay local (maprun-merge.sh, union rules intact).
 # `open` runs BEFORE the local merge; when `sync` then pushes the integration
@@ -16,10 +18,12 @@
 #   - no `pr` key in plan.json      → every subcommand is a no-op (exit 0)
 #   - gh missing / unauthenticated  → exit 5; the master warns and continues,
 #                                     the local merge NEVER blocks on the forge
-#   - a rejected push               → exit 1 and report; never force. Only the
-#                                     master advances the remote integration
-#                                     branch, so a rejection means someone else
-#                                     wrote to it — a human should look.
+#   - a failed push                 → exit 1 and report git's own words; never
+#                                     force. A rejection (non-fast-forward)
+#                                     means someone else wrote to a branch only
+#                                     the master advances — a human should
+#                                     look. Network, auth and permission
+#                                     failures land here too: read the message.
 #
 # All pushes run from the main checkout ($REPO): the push block is worktree-
 # scoped, so the operator's checkout — and therefore the master — can push.
@@ -34,6 +38,11 @@ KEY="${3:-}"
 MAP_DIR="$(cd "$MAP_DIR" && pwd)"
 PLAN="$MAP_DIR/plan/plan.json"
 REPO="$(git rev-parse --show-toplevel)"
+# Called from inside a ticket worktree (inline mode has the master working
+# there), the toplevel is that worktree; the main checkout — the first
+# `git worktree list` row — is the one that holds the hooks and the branches.
+MAIN_WT="$(git worktree list --porcelain 2>/dev/null | sed -n '1s/^worktree //p')"
+if [ -n "$MAIN_WT" ] && [ "$MAIN_WT" != "$REPO" ] && [ -d "$MAIN_WT/espalier/hooks" ]; then REPO="$MAIN_WT"; fi
 HOOKS="$REPO/espalier/hooks"
 [ -f "$PLAN" ] || { echo "pr: no plan.json at $PLAN"; exit 1; }
 
@@ -102,15 +111,16 @@ push_branch() { # push_branch <branch>  — fast-forward push from the main chec
   if out="$(git -C "$REPO" push "$REMOTE" "$1" 2>&1)"; then
     echo "  pushed $1 → $REMOTE"
   else
-    echo "  ERROR: push of $1 rejected — only the master writes these branches,"
-    echo "  so someone else touched the remote. Git said:"
+    echo "  ERROR: push of $1 to $REMOTE failed — nothing was forced. A rejection"
+    echo "  (non-fast-forward) means someone else wrote to the branch; anything else"
+    echo "  is the network, the credentials or the permissions. Git said:"
     echo "$out" | sed 's/^/    /' | head -6
     return 1
   fi
 }
 
-find_pr() { # find_pr <head> <base>  → "number<TAB>url" or nothing
-  gh pr list --head "$1" --base "$2" --state all \
+find_pr() { # find_pr <head> <base> [state=all]  → "number<TAB>url" or nothing
+  gh pr list --head "$1" --base "$2" --state "${3:-all}" \
      --json number,url --limit 1 \
      --template '{{range .}}{{.number}}{{"\t"}}{{.url}}{{end}}' 2>/dev/null \
   || true
@@ -246,8 +256,24 @@ against \`$BASE\` links every slice."
   # ───────────────────────────────────────────────────────────────── final ──
   final)
     echo "pr: final ($INTEGRATION → $BASE)"
+    # The assembly PR asks a human to merge the union of every slice; only
+    # maprun-verify.sh checks that union. A missing, failing or stale
+    # report (one written for an older head) opens nothing.
+    REPORT="$MAP_DIR/plan/verify-report.md"
+    # (set -e with pipefail: a missing report must reach the message below)
+    V_HEAD="$(sed -n 's/^- Head: `\([0-9a-f]*\)`.*/\1/p' "$REPORT" 2>/dev/null | head -1 || true)"
+    I_HEAD="$(git -C "$REPO" rev-parse -q --verify "refs/heads/$INTEGRATION" 2>/dev/null || true)"
+    if ! grep -qF '**VERDICT: PASS**' "$REPORT" 2>/dev/null; then
+      echo "  ERROR: no passing verify report ($REPORT) — run maprun-verify.sh <map-dir> first; nothing opened"; exit 1
+    fi
+    case "$I_HEAD" in
+      "$V_HEAD"*) [ -n "$V_HEAD" ] || { echo "  ERROR: the verify report names no head — re-run maprun-verify.sh; nothing opened"; exit 1; } ;;
+      *) echo "  ERROR: the verify report is for $V_HEAD, but $INTEGRATION is at ${I_HEAD:0:12} — re-run maprun-verify.sh; nothing opened"; exit 1 ;;
+    esac
     push_branch "$INTEGRATION"
-    EXISTING="$(find_pr "$INTEGRATION" "$BASE")"
+    # Open PRs only: a closed or merged assembly PR left by an earlier run
+    # on the same branch name is not this run's PR.
+    EXISTING="$(find_pr "$INTEGRATION" "$BASE" open)"
     if [ -n "$EXISTING" ]; then
       NUM="${EXISTING%%$'\t'*}"; URL="${EXISTING#*$'\t'}"
       echo "  assembly PR already exists: #$NUM — $URL"

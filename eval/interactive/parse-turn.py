@@ -1,8 +1,15 @@
 """parse-turn.py RESULT_JSON SESSION_FILE COST_LOG
 
 Reads one `claude -p --output-format json` result. Saves the session id (the
-next turn resumes it), appends this turn's cost, and prints the reply text.
-Exits 1 when the turn reported an error.
+next turn resumes it), appends the cost figure the turn reported, and prints
+the reply text. Exits 1 when the turn reported an error.
+
+COST_LOG gets one line per turn: "<session id>\t<total_cost_usd>", the figure
+exactly as reported. It is NOT turned into a per-turn share here: whether a
+resumed turn's `total_cost_usd` covers the whole session so far or only that
+turn has not been checked against a live run, and subtracting the previous
+figure would log 0 for every turn after the first if it is per turn. run.sh
+reads the log both ways and prints the range.
 """
 import json
 import sys
@@ -12,19 +19,9 @@ data = json.load(open(result_path))
 if data.get("is_error"):
     sys.exit(1)
 
-# total_cost_usd is cumulative within one session; log the turn's own share.
 total = float(data.get("total_cost_usd") or 0)
-previous = 0.0
 session_id = data.get("session_id", "")
-try:
-    for line in open(cost_path + ".cum"):
-        sid, value = line.split()
-        if sid == session_id:
-            previous = float(value)
-except FileNotFoundError:
-    pass
-open(cost_path + ".cum", "a").write("%s %s\n" % (session_id, total))
-open(cost_path, "a").write("%.4f\n" % max(total - previous, 0))
+open(cost_path, "a").write("%s\t%.4f\n" % (session_id or "-", total))
 
 open(session_path, "w").write(session_id)
 sys.stdout.write(data.get("result") or "")

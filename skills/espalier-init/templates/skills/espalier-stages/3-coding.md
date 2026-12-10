@@ -46,6 +46,27 @@ print `req_shape_check "espalier/changes/{type}/{slug}"` — every
 refusal: the human approved this text at the gate; the line is for the next
 Stage 2, not this Stage 3.
 
+**Baseline — once, before the first coder spawn.** Every later step
+measures the change from `- Base-Ref:` — the panel's `COMMITS:` line, the
+review certificate, `record_commits`, the push gate. Record it when the
+state file has none; a re-spawn, a rollback or a resumed session never
+overwrites it (the quick and simple lanes wrote it with the state file, so
+this is a no-op there):
+
+```bash
+STATE="espalier/changes/$TYPE/$SLUG/pipeline-state.md"
+if ! grep -qE '^(- )?Base-Ref:' "$STATE"; then
+  BASE=$(git rev-parse HEAD) || exit 1
+  AFTER='^- Status:'; grep -q "$AFTER" "$STATE" || AFTER='^## Status'
+  awk -v b="$BASE" -v a="$AFTER" '{ print } !d && $(0) ~ a { print "- Base-Ref: " b; d = 1 }' "$STATE" > "$STATE.tmp" && mv "$STATE.tmp" "$STATE"
+fi
+grep -E '^(- )?Base-Ref:' "$STATE"
+```
+
+The last line prints the recorded SHA; no output means the state file has
+no `## Status` block — stop and repair it, never run Stage 3 without a
+baseline.
+
 Derive the layer list and reference files ONCE (from the requirement +
 `engineering-structure.md` + a quick glob of the touched layers). The
 pack lists PATHS AND FACTS only — never conclusions, never verdicts,
@@ -75,7 +96,8 @@ written.
 (its files committed, its done condition met). Dispatch in waves: all
 ready tasks, then the tasks they unblocked, until none remain. A task
 whose `After:` is not done is never dispatched early, however disjoint its
-files. Tick each finished task in `tasks.md` (`## T2 — … ✓ {sha}`) in the
+files. Tick each finished task in `tasks.md` (`## T2 — … ✓ {sha}` — the
+task's commit; its LAST one when the report lists more than one) in the
 same bash that records its commit — a resumed session reads the ticks.
 
 **The plan is kept true, before and after each task.** Before a task is
@@ -95,17 +117,21 @@ made without asking the human is still one the human is shown.
 check runs as a hook on `Edit` / `Write`; a file a coder wrote through the
 shell (a heredoc, `>>`, a script) never met it. After each task's commit —
 both paces, before the checkpoint or the next wave — run the check over
-the commit's files:
+the files of EVERY commit the task made: `{shas}` is each sha on the
+report's `- Commits:` lines, space-separated (one for a planned task; a
+quick run's one task may list several — all of them are checked):
 
 ```bash
-[ -f espalier/hooks/check-layer-boundaries.sh ] && git show --name-only --format= {sha} | while IFS= read -r f; do
+[ -f espalier/hooks/check-layer-boundaries.sh ] && for sha in {shas}; do git show --name-only --format= "$sha"; done | sort -u | while IFS= read -r f; do
   [ -f "$f" ] || continue
   bash espalier/hooks/check-layer-boundaries.sh "$PWD/$f" || echo "BOUNDARY: $f"
 done
 ```
 
-A `BOUNDARY:` line is a red gate: back to the same coder with the check's
-output, a new commit, the check again. No output is a pass.
+A `BOUNDARY:` line is a red gate, handled and COUNTED as one (Stage 3 exit
+gate step 3: the `GATE-RED` row, the cap, then the re-spawn): back to the
+coder with the check's output, a new commit, the check again. No output is
+a pass.
 
 ### Task pace (the human's choice at the approval gate)
 
@@ -119,7 +145,10 @@ next starts. Dispatch is SERIAL in dependency order: no wave, no
 `PARALLEL DISPATCH` lines, the coder builds and commits its own task. A
 handoff, a blocked report or a red exit gate is handled as written first;
 the checkpoint comes only once the task's exit gate is green and its
-commit is ticked in `tasks.md`. Then print the task checkpoint — from the
+commit is ticked in `tasks.md`. In the same bash as the tick, record that
+the task is built and awaits its answer —
+`stage_row "$TYPE" "$SLUG" 3 TASK-DONE "T{n} {sha}"` — the row a resumed
+session reads (below). Then print the task checkpoint — from the
 coding report and the gate's output, never from memory of the run:
 
 ```
@@ -259,11 +288,22 @@ Agent tool:
 
     COMMITS: this task is ONE commit, made when its done condition holds —
     message per espalier/rules/development-process.md → Commit Conventions,
-    body cites {type}/{slug} T{n}; stage by path, never espalier/. (A task
-    that genuinely needs a second commit — a mechanical rename before the
-    change — says why in the report.) List them under "- Commits:". Under
+    body cites {type}/{slug} T{n}; stage by path, never espalier/. A task
+    of tasks.md is one seam — the plan already cut the work at its seams —
+    so this line and Commit Discipline agree: its "never the whole task as
+    one commit at the end" (and the You Must NOT line that repeats it) is
+    about work holding several seams, which this task does not. (A task that genuinely needs a second commit — a
+    mechanical rename before the change — says why in the report.) List
+    every commit under "- Commits:". Under
     PARALLEL DISPATCH you run no git: the one commit is the message you
     put under "- Commit:", made by the orchestrator after the wave.
+    {With no tasks.md — a quick run, a change approved before v0.32 —
+    replace the COMMITS paragraph above with:}
+    COMMITS: there is no task plan, so the requirement is your task and
+    Commit Discipline applies as written — one commit per seam, each at a
+    clean point, message per espalier/rules/development-process.md →
+    Commit Conventions, body cites {type}/{slug}; stage by path, never
+    espalier/. List every commit under "- Commits:" — each one is checked.
     PLAN GAP: the task block is the contract for HOW, as requirements.md
     is for WHAT. When it is silent or wrong on something you must settle
     to finish — which existing function to call, a signature the code
@@ -365,18 +405,41 @@ report is archived before anything overwrites or appends to it:
    discovered commands plainly depend on each other, then serial — then the
    scoped test run; concurrency changes the wait, never the gate. The
    coder's self-reported "Build status: pass" is a claim, not the gate. On
-   red, archive the current report (`report_archive … "exit-gate-fix"`) and
-   re-spawn the coder with the failing job's log — do NOT spawn the review
-   panel on unbuildable or failing code (a wasted panel round), and do NOT
-   count it as a P0 round.
+   red, record it, check the cap, and only then re-spawn — do NOT spawn the
+   review panel on unbuildable or failing code (a wasted panel round), and
+   do NOT count it as a P0 round (the `code=` numerator does not move):
+   ```bash
+   . espalier/hooks/drift-helpers.sh && stage_row "$TYPE" "$SLUG" 3 GATE-RED "{target} {k} — {the failing job}: {its log path}"
+   ```
+   `{target}` names what the coder was spawned on — `T{n}` (`T1` when
+   there is no `tasks.md`), `T{a}-T{b}` for a wave's combined gate,
+   `round{n}` for a `FIX ROUND {n}`, `contract` for the contract phase.
+   `{k}` counts this target's red gates IN A ROW: 1 when the Stage History
+   holds no `GATE-RED` row for this target or its gate has been green
+   since the last one, else that row's `{k}` + 1. A `BOUNDARY:` line
+   (above) writes the same row with `boundary: {file}` as the failing job
+   and counts in the same `{k}`. The cap is `max-code-rounds` (default 3;
+   the espalier skill → Escalation holds the read, with `CTR="gate
+   {target}"`): `{k}` = cap → the coder is NOT re-spawned — escalate
+   (Escalation, counter `gate {target}`; unattended: `- Status: ESCALATED`
+   and stop). `{k}` < cap → archive the current report
+   (`report_archive … "exit-gate-fix"`) and re-spawn the coder with the
+   failing job's log.
 4. **Continuation** (sentinel present). Green or red, the next spawn is a
    fresh `harness-coder` with the SAME prompt (same REPORT TARGET for a
    part) plus the `CONTINUATION:` line naming
    `coding-log/NN-handoff-{n}.md` (`NN-blocked-{n}.md` plus the
    `RESOLUTION:` line after a blocked report) — and, when the gate was
-   red, the failing log, exactly as a red gate re-spawns a coder. The panel is spawned only
+   red, the failing log, exactly as a red gate re-spawns a coder (its
+   `GATE-RED` row and cap included). The panel is spawned only
    on a report without the sentinel. Unattended runs (maprun workers) need
-   no human for any of this.
+   no human for any of this. A continuation that comes back with the same
+   sentinel and nothing gained — a handoff whose `Remaining` list is no
+   shorter than the one it was given, a block on a criterion its
+   `RESOLUTION:` line already settled — is a red gate too: the `GATE-RED`
+   row (`handoff without progress` / `blocked again on {criterion}` as the
+   failing job), the same `{k}`, the same cap. A handoff that shortened
+   the list is progress and counts nothing.
 
 `report_archive DIR LABEL` runs before EVERY coder spawn after the first,
 so `coding-report.md` is always the CURRENT spawn's report and every prior
@@ -384,15 +447,35 @@ spawn's report is one file in `coding-log/` (read only when named). Labels
 name the spawn that wrote the archived report: `stage3` (`stage3-part{k}`
 for a wave's parts), `handoff-{n}` (`handoff-{n}-part{k}`), `blocked-{n}`,
 `round{n}-fix` (the FIX ROUND {n} report), `exit-gate-fix`,
-`contract-phase`. A no-op when no report exists.
+`contract-phase`, `task{n}-fix` (a step checkpoint's feedback), and
+`task-T{n}` — T{n}'s finished report, archived before the NEXT task's
+spawn (a wave's combined report: `task-T{a}-T{b}`). A no-op when no report
+exists.
+
+**One report for the review.** Tasks dispatched one after another each
+write `coding-report.md` fresh, so after the last task it holds that task
+alone — while the panel, `deviations_list`, the delivery brief and the
+knowledge offer all read `coding-report.md`. After the LAST task's exit
+gate is green (and, under `step`, its checkpoint is confirmed), before the
+panel is spawned:
+
+```bash
+. espalier/hooks/drift-helpers.sh && report_combine "espalier/changes/$TYPE/$SLUG"
+```
+
+It rebuilds `coding-report.md` as every `coding-log/NN-task-T….md` in order
+followed by the last task's report — the shape a parallel wave's
+concatenated parts already have — and leaves the archives in place. It
+prints nothing for a single task or on a second call. The panel is never
+spawned on a multi-task change before this has run.
 
 **`test-mode` (read once at Stage 3 entry — word-key pattern, NOT the round
 caps' integer grep):**
 
 ```bash
-TEST_MODE=$(grep '^test-mode:' espalier/.espalier-config 2>/dev/null | awk '{print $2}')
+TEST_MODE=$(grep '^test-mode:' espalier/.espalier-config 2>/dev/null | awk '{print $(2)}')
 if [ -z "$TEST_MODE" ]; then
-  LEG=$(grep '^speculative-tests:' espalier/.espalier-config 2>/dev/null | awk '{print $2}')
+  LEG=$(grep '^speculative-tests:' espalier/.espalier-config 2>/dev/null | awk '{print $(2)}')
   [ "$LEG" = "off" ] && TEST_MODE=serial || TEST_MODE=folded
 fi
 case "$TEST_MODE" in folded|serial) ;; *) echo "WARN: unknown test-mode '$TEST_MODE' — using folded" >&2; TEST_MODE=folded ;; esac

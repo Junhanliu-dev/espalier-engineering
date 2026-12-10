@@ -19,7 +19,7 @@ _ROOT=$(git rev-parse --show-toplevel 2>/dev/null)
 # exit code 1 would NOT block.
 if [ -f espalier/hooks/drift-helpers.sh ]; then
   . espalier/hooks/drift-helpers.sh
-  doctor_due && echo "Reminder: an /espalier-doctor drift scan is due."
+  doctor_due && echo "Reminder: an /espalier-doctor drift scan is due." >&2
 fi
 
 # Find the ACTIVE change: the most recently modified pipeline-state.md whose
@@ -121,8 +121,26 @@ if [ "$PIPELINE_TRACKED" = "yes" ]; then
   # revision + empty-diff fingerprint and a false BLOCK (v0.22 field find).
   REVIEWED=$(grep -E '^(- )?Reviewed-Diff:' "$STATE_FILE" | tail -1 | sed 's/.*Reviewed-Diff:[[:space:]]*//' | tr -d '[:space:]')
   BASE_REF=$(grep -E '^(- )?Base-Ref:' "$STATE_FILE" | tail -1 | sed 's/.*Base-Ref:[[:space:]]*//' | tr -d '[:space:]')
+  if [ -n "$REVIEWED" ] && [ -n "$BASE_REF" ] && ! git rev-parse --verify --quiet "$BASE_REF^{commit}" >/dev/null 2>&1; then
+    # A Base-Ref git cannot resolve makes the diff below fail and CURRENT the
+    # hash of nothing — which is also what the certificate recorded if it was
+    # written against the same bad ref, so the check would pass for any code.
+    {
+      echo "BLOCKED: Base-Ref '$BASE_REF' in $STATE_FILE is not a commit in this repo —"
+      echo "  the review certificate cannot be checked against it."
+      echo "Restore the Base-Ref line (the commit the change started from) and re-run code review (Stage 4)."
+    } >&2
+    exit 2
+  fi
   if [ -n "$REVIEWED" ] && [ -n "$BASE_REF" ]; then
-    CURRENT=$(git diff "$BASE_REF" -- . ':(exclude)espalier/' | git hash-object --stdin)
+    # The diff text is pinned to git's stock format, as certificate_write
+    # pins it: a diff.noprefix, a color.ui=always or an external diff driver
+    # in one shell and not the other would hash the same code differently.
+    CURRENT=$(git -c core.quotePath=true -c diff.noprefix=false -c diff.mnemonicPrefix=false \
+      -c diff.relative=false -c diff.renames=true -c diff.algorithm=myers -c diff.indentHeuristic=true \
+      -c diff.context=3 -c diff.interHunkContext=0 -c diff.suppressBlankEmpty=false \
+      -c diff.submodule=short -c diff.ignoreSubmodules=none \
+      diff --no-color --no-ext-diff --no-textconv "$BASE_REF" -- . ':(exclude)espalier/' | git hash-object --stdin)
     if [ "$CURRENT" != "$REVIEWED" ]; then
       {
         echo "BLOCKED: Source changed after its last review (Reviewed-Diff mismatch)."
@@ -161,7 +179,7 @@ fi
 # the previous commit — so the scan always sees the pushed code and never silently
 # scans nothing.
 SEC_RANGE=""
-if [ -n "$BASE_REF" ]; then
+if [ -n "$BASE_REF" ] && git rev-parse --verify --quiet "$BASE_REF^{commit}" >/dev/null 2>&1; then
   SEC_RANGE="$BASE_REF..HEAD"
 else
   _up=$(git rev-parse --abbrev-ref --symbolic-full-name '@{u}' 2>/dev/null)
@@ -185,12 +203,32 @@ if [ -n "$SEC_RANGE" ]; then
       exit 2
     fi
   else
-    # Fallback: high-signal pattern grep over the ADDED lines of the pushed diff.
-    ADDED=$(git diff "$SEC_RANGE" -- . ':(exclude)espalier/' 2>/dev/null | grep '^+' | grep -v '^+++')
-    if printf '%s\n' "$ADDED" | grep -qiE '(AKIA[0-9A-Z]{16}|-----BEGIN [A-Za-z ]*PRIVATE KEY-----|(secret|api[_-]?key|apikey|access[_-]?token|password|passwd|private[_-]?key)[[:space:]]*[:=][[:space:]]*.{0,3}[A-Za-z0-9/+_-]{16,})'; then
+    # Fallback: high-signal pattern grep over the ADDED lines of the pushed
+    # diff, each kept as `file:line: text` so a block can say where. Three
+    # shapes: an AWS key id / a private-key header (case-sensitive); a secret-
+    # named key assigned a QUOTED literal of 16+ characters; the same key
+    # assigned a bare value that runs to the end of the line and holds a
+    # digit (.env / YAML). An identifier or a call on the right-hand side
+    # (`password: hashedPasswordFromRequest,` · `secret = get_secret(name)`)
+    # is code, not a secret, and no longer blocks.
+    ADDED=$(git diff -U0 --no-color --no-ext-diff --src-prefix=a/ --dst-prefix=b/ "$SEC_RANGE" -- . ':(exclude)espalier/' 2>/dev/null | awk '
+      /^\+\+\+ / { f = substr($0, 5); sub(/^b\//, "", f); next }
+      /^@@ /     { n = $3; sub(/^\+/, "", n); sub(/,.*/, "", n); ln = n + 0; next }
+      /^\+/      { print f ":" ln ": " substr($0, 2); ln++ }')
+    _SEC_KEY='(secret|api[_-]?key|apikey|access[_-]?token|password|passwd|private[_-]?key)'
+    SECRET_HITS=$( {
+      printf '%s\n' "$ADDED" | grep -E '(AKIA[0-9A-Z]{16}|-----BEGIN [A-Za-z ]*PRIVATE KEY-----)'
+      printf '%s\n' "$ADDED" | grep -iE "$_SEC_KEY[\"']?[[:space:]]*[:=][[:space:]]*[\"'][A-Za-z0-9/+_-]{16,}[\"']"
+      printf '%s\n' "$ADDED" | grep -iE "$_SEC_KEY[[:space:]]*[:=][[:space:]]*[A-Za-z0-9/+_-]{16,}[[:space:]]*\$" \
+        | grep -E '[:=][[:space:]]*[A-Za-z0-9/+_-]*[0-9][A-Za-z0-9/+_-]*[[:space:]]*$'
+    } | awk '!seen[$0]++' )
+    if [ -n "$SECRET_HITS" ]; then
       {
         echo "BLOCKED: a possible hard-coded secret was added in this push."
-        echo "  Matched an AWS key / private key / long api_key=… assignment."
+        echo "  Matched an AWS key / private key / long api_key=… assignment (value redacted):"
+        printf '%s\n' "$SECRET_HITS" | head -10 \
+          | sed -E -e 's|AKIA[0-9A-Z]{16}|AKIA<redacted>|g' -e "s|([\"'])[A-Za-z0-9/+_-]{16,}([\"'])|\\1<redacted>\\2|g" \
+                   -e 's|([:=][[:space:]]*)[A-Za-z0-9/+_-]{16,}([[:space:]]*)$|\1<redacted>\2|' -e 's|^|    |'
         echo "  Move it to config/env and re-push (install 'gitleaks' for higher fidelity)."
       } >&2
       exit 2
@@ -343,6 +381,7 @@ gate_tests_section() {
   # progress line before its summary must not shadow the final total.
   TEST_COUNT=$(echo "$TEST_OUTPUT" | grep -oE '[0-9]+ (passed|passing|tests|examples|specs)' | grep -oE '[0-9]+' | tail -1)
   [ -n "$TEST_COUNT" ] || TEST_COUNT=$(echo "$TEST_OUTPUT" | grep -oE '(^|[^[:alnum:]_])tests [0-9]+[[:space:]]*$' | grep -oE '[0-9]+' | tail -1)   # node --test / TAP: "tests N"
+  [ "${TEST_COUNT:-1}" = 0 ] && TEST_COUNT=$(echo "$TEST_OUTPUT" | grep -oE '[0-9]+ passed' | grep -oE '[0-9]+' | sort -n | tail -1)   # cargo: the LAST test binary (doc-tests) often reports "0 passed" — zero stands only when every "N passed" is zero
   if [ -z "$TEST_COUNT" ]; then
     _go_ok=$(echo "$TEST_OUTPUT" | grep -cE '^ok[[:space:]]')
     [ "$_go_ok" -gt 0 ] 2>/dev/null && TEST_COUNT=$_go_ok
@@ -400,6 +439,7 @@ gate_parallel_section() {
   # Same count-parse as gate_tests_section (kept in lockstep): LAST match.
   TEST_COUNT=$(echo "$TEST_OUTPUT" | grep -oE '[0-9]+ (passed|passing|tests|examples|specs)' | grep -oE '[0-9]+' | tail -1)
   [ -n "$TEST_COUNT" ] || TEST_COUNT=$(echo "$TEST_OUTPUT" | grep -oE '(^|[^[:alnum:]_])tests [0-9]+[[:space:]]*$' | grep -oE '[0-9]+' | tail -1)   # node --test / TAP: "tests N"
+  [ "${TEST_COUNT:-1}" = 0 ] && TEST_COUNT=$(echo "$TEST_OUTPUT" | grep -oE '[0-9]+ passed' | grep -oE '[0-9]+' | sort -n | tail -1)   # cargo: the LAST test binary (doc-tests) often reports "0 passed" — zero stands only when every "N passed" is zero
   if [ -z "$TEST_COUNT" ]; then
     _go_ok=$(echo "$TEST_OUTPUT" | grep -cE '^ok[[:space:]]')
     [ "$_go_ok" -gt 0 ] 2>/dev/null && TEST_COUNT=$_go_ok

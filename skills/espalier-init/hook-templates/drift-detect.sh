@@ -66,10 +66,13 @@ printf '%s\n' "$DELETED_DIRS" | while IFS= read -r d; do
 done
 
 # --- Cross-layer move (rename crossing a top-level dir) ---
+# Compare the DIRECTORIES (first two components), not the paths: for a file
+# two levels deep or less the first two components are the file itself, and
+# every plain rename (src/util.ts -> src/helpers.ts) read as a move.
 printf '%s\n' "$RENAMED" | while IFS=$'\t' read -r OLD NEW; do
   [ -z "$OLD" ] && continue
-  OLD_TOP=$(printf '%s' "$OLD" | cut -d/ -f1-2)
-  NEW_TOP=$(printf '%s' "$NEW" | cut -d/ -f1-2)
+  OLD_TOP=$(dirname "$OLD" | cut -d/ -f1-2)
+  NEW_TOP=$(dirname "$NEW" | cut -d/ -f1-2)
   [ "$OLD_TOP" != "$NEW_TOP" ] && {
     mark_stale espalier/wiki/architecture.md   "$MERGED_SHA" "cross-layer move: $OLD -> $NEW"
     mark_stale espalier/wiki/critical-paths.md "$MERGED_SHA" "cross-layer move: $OLD -> $NEW"

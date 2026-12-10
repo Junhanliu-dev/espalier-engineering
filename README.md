@@ -118,7 +118,7 @@ Already ran init from Claude Code? Add Codex wiring without redoing discovery:
 ```bash
 bash ~/repos/espalier-engineering/scripts/bootstrap-espalier.sh \
   --wire-only --platforms=codex \
-  --plugin-dir=~/repos/espalier-engineering/skills/espalier-init --yes
+  --plugin-dir="$HOME/repos/espalier-engineering/skills/espalier-init" --yes
 ```
 
 ### GitHub Copilot

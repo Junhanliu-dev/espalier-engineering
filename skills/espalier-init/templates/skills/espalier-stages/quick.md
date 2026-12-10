@@ -130,10 +130,11 @@ automatic — the requirement was never approved, so the human decides. ONE
 
 ```
 This change outgrew the quick lane: {reason}.
-  1. Continue in the full pipeline — I write and grill the full
-     requirement, you approve it, then the two-agent review (with the
-     security auditor) and the rest run. Code already committed stays on
-     the branch and is reviewed against the approved requirement.
+  1. Continue in the full pipeline — I write the full requirement
+     (asking only what you have not already answered), you approve it,
+     then the two-agent review (with the security auditor) and the rest
+     run. Code already committed stays on the branch and is reviewed
+     against the approved requirement.
   2. Abort — Status: ABORTED; the commits stay on the branch for you.
 ```
 
@@ -145,9 +146,32 @@ On 1: delete the `- Mode: quick` line, rewrite the routing line to
 `- Routed: {triage|flag} (escalated: {reason})`, add
 `| {stage} | REROUTED | {ts} | {reason} |`, set
 `- Current Stage: 1`, drop this file from consideration, and run the full
-lane from Stage 1 as written — the grill, Stage 2, the Requirements
-Approval Gate, then Stage 3 with a coder whose task is to close the gap
-between the approved requirement and what is already on the branch.
+lane from Stage 1 — Stage 2, the Requirements Approval Gate, then Stage 3
+— with three things settled here, because the run is not starting from
+nothing:
+
+- **The grill is not repeated.** `- Routed: triage` → the triage step
+  already grilled this requirement and Stage 1 of this run wrote its
+  record (`requirements-notes.md` → `## Resolved by grill`, the brief's
+  `## Convention Notes`): Stage 1 keeps that record, rewrites the brief
+  into the full `requirements.md` from it, and asks ONLY what the
+  escalation newly opened — the reason above, and any `[quick-escalate]`
+  finding — never a question the record already answers
+  (`stages/triage.md` → The line: the requester is never asked the same
+  thing twice). `- Routed: flag` → no grill ever ran (`--quick` skips
+  it): the grill runs now, in full, as Stage 1 writes it (`--no-grill`
+  still honoured).
+- **`tasks.md` is written for the gap only.** The plan lists what is
+  still to build or change to meet the full requirement; what the branch
+  already holds is named once, at the top, as `Already on the branch:
+  {files} ({shas})`, and is no task. Nothing already committed is
+  re-planned; when the branch already meets every criterion the plan is
+  one task — the tests or the correction the escalation reason calls for.
+- **Stage 3 keeps what exists.** `- Base-Ref:` is NOT rewritten (the
+  review and the certificate cover the whole change, the quick lane's
+  commits included), the commits stay, and the coder's `TASK:` is the
+  gap task from `tasks.md` — never a rebuild of what is on the branch.
+
 Unattended (`--quick` in a headless run): no question — option 1's state
 edits, then the full lane's own unattended rules.
 
@@ -157,10 +181,15 @@ Spawn `harness-reviewer` ALONE each round with the `stages/4-panel.md`
 review prompt and one added line:
 
 ```
-QUICK MODE: there is no security auditor this run. Your verdict is the only
-gate — keep your Security-Aware checks at full strength, but write no
-security-record.md. A finding on a risk-axis value (money / identity /
-permission / owner / state) is a P0 tagged [quick-escalate].
+QUICK MODE: there is no security auditor and no contract delta review this
+run — your verdict is the only gate, and the line above that defers
+abuse-test coverage does NOT apply. For every client-supplied value on a
+risk axis (money / identity / permission / owner / state) the diff touches,
+check against espalier/rules/security-standards.md that it is re-derived or
+verified server-side AND that the diff carries a passing abuse test for it
+(tamper → rejected → store unchanged). Write no security-record.md. A
+finding on a risk-axis value — a missing abuse test included — is a P0
+tagged [quick-escalate].
 ```
 
 No `harness-security` spawn, no `security-record.md`, no contract. The gate
@@ -173,7 +202,8 @@ a FAIL round, the next spawn a full review), then `PASS` /
 `FAIL` or any P0/P1 → the fixpoint loop exactly as `4-panel.md` steps 2–4
 run it for one agent. A `[quick-escalate]` finding is not fixed around: it
 is the escalation above, with the finding as the reason. On PASS: the
-`| 4 | PASSED |` row, `certificate_write`, the `deviations_list` print, the
+`| 4 | PASSED |` row, `certificate_write "espalier/changes/{type}/{slug}"`,
+the `deviations_list` print, the
 Post-Review drift and convention index — all as written, reading one
 record — then the two SKIPPED rows for Stages 5 / 6 and on to Stage 7.
 

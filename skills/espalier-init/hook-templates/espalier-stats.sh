@@ -52,6 +52,50 @@ _last_status() {
   awk -F': ' '/^- Status:/ { s = $2 } END { print (s == "" ? "(no status line)" : s) }' "$1"
 }
 
+# _state_scan MODE FILE... — ONE awk process over every state file named,
+# instead of a handful of grep / sed / ls processes per file per section
+# (several hundred changes made that tens of seconds). MODE `status` prints
+# each file's last `- Status:` value, one per line, in argument order. MODE
+# `all` prints one tab-separated row per file, `-` for an absent value:
+#   path  handoff-rows  resumed-rows  commit-rows  blocked-rows
+#   contract(cov|spn|noc)  session-boundary  code-rounds  rollbacks
+# An empty or unreadable file still gets its row (zeros), as before.
+_state_scan() {
+  _ss_mode=$1; shift
+  awk -v mode="$_ss_mode" '
+    BEGIN {
+      for (i = 1; i < ARGC; i++) {
+        f = ARGV[i]
+        h = r = c = b = cov = spn = noc = sbseen = 0; sb = ""; code = ""; rb = ""; st = ""
+        while ((getline line < f) > 0) {
+          if (line ~ /^\| 3 \| HANDOFF /) h++
+          if (line ~ /^\| [0-9]+ \| RESUMED /) r++
+          if (line ~ /^\| 7 \| [0-9a-f]+ \|/) c++
+          if (line ~ /^\| 3 \| BLOCKED /) b++
+          if (line ~ /^\| 5 \| PASSED \|[^|]*\| folded: contract covered/) cov = 1
+          if (line ~ /^\| 5 \| (IN_PROGRESS|STARTED) \|[^|]*\| .*contract phase/) spn = 1
+          if (line ~ /^\| 5 \| SKIPPED \|[^|]*\| folded: no contract/) noc = 1
+          if (!sbseen && line ~ /^- Session-Boundary:/) { sbseen = 1; split(line, w, " "); sb = w[3] }
+          if (code == "" && line ~ /^- Review Rounds:.* code=[0-9]+\//) {
+            t = line
+            while (match(t, / code=[0-9]+\//)) { code = substr(t, RSTART + 6, RLENGTH - 7); t = substr(t, RSTART + RLENGTH) }
+          }
+          if (rb == "" && match(line, /^- Total Rollbacks: [0-9]+/)) rb = substr(line, 20, RLENGTH - 19)
+          if (line ~ /^- Status:/) { n = split(line, w2, ": "); st = (n >= 2) ? w2[2] : "" }
+        }
+        close(f)
+        if (mode == "status") { print (st == "" ? "(no status line)" : st); continue }
+        printf "%s\t%d\t%d\t%d\t%d\t%s\t%s\t%s\t%s\n", f, h, r, c, b, \
+          (cov ? "cov" : (spn ? "spn" : (noc ? "noc" : "-"))), (sb == "" ? "-" : sb), (code == "" ? "-" : code), (rb == "" ? "-" : rb)
+      }
+    }' "$@"
+}
+_TAB=$(printf '\t')
+_per=""
+if [ -d "$CH" ] && ls "$CH"/*/*/pipeline-state.md >/dev/null 2>&1; then
+  _per=$(_state_scan all "$CH"/*/*/pipeline-state.md)
+fi
+
 echo "# Espalier Stats — $(date -u +%Y-%m-%d)"
 echo
 
@@ -66,12 +110,8 @@ else
     [ "$type" = "_template" ] && continue
     ls "$type_dir"*/pipeline-state.md >/dev/null 2>&1 || continue
     total=0
-    statuses=""
-    for sf in "$type_dir"*/pipeline-state.md; do
-      total=$((total + 1))
-      statuses="$statuses
-$(_last_status "$sf")"
-    done
+    for sf in "$type_dir"*/pipeline-state.md; do total=$((total + 1)); done
+    statuses=$(_state_scan status "$type_dir"*/pipeline-state.md)
     dist=$(printf '%s\n' "$statuses" | grep -v '^$' | sort | uniq -c | sort -rn \
            | awk '{ c=$1; sub(/^[[:space:]]*[0-9]+[[:space:]]+/, ""); printf "%s%s=%s", (NR>1 ? " " : ""), $0, c }')
     echo "- **$type**: $total ($dist)"
@@ -106,33 +146,44 @@ echo "## Spawn shape (per change)"
 echo
 if [ -d "$CH" ] && ls "$CH"/*/*/pipeline-state.md >/dev/null 2>&1; then
   spawns=""; handoffs=""; parts=""; resumes=""; commits=""
-  for sf in "$CH"/*/*/pipeline-state.md; do
-    dir=$(dirname "$sf")
+  cov=0; spawned=0; nocon=0; sb_none=0; sb_2=0; sb_4=0; sb_both=0; blocked=0
+  while IFS="$_TAB" read -r sf h r c b con sbv _code _rb; do
+    [ -n "$sf" ] || continue
+    dir=${sf%/*}
     case "$dir" in */_template/*|*/_template) continue ;; esac
     if [ -d "$dir/coding-log" ]; then
-      n_log=$(ls "$dir/coding-log" 2>/dev/null | grep -c '\.md$')
+      n_log=0; n_part=0; n_ho=0
+      for _f in "$dir"/coding-log/*; do
+        [ -e "$_f" ] || [ -L "$_f" ] || continue
+        case "${_f##*/}" in *.md) n_log=$((n_log + 1)) ;; esac
+        case "${_f##*/}" in *stage3-part*) n_part=$((n_part + 1)) ;; esac
+        case "${_f##*/}" in *-handoff-*) n_ho=$((n_ho + 1)) ;; esac
+      done
       [ -f "$dir/coding-report.md" ] && spawns="$spawns
 $((n_log + 1))" || spawns="$spawns
 $n_log"
       parts="$parts
-$(ls "$dir/coding-log" 2>/dev/null | grep -c 'stage3-part')"
+$n_part"
+      [ "$h" -eq 0 ] && h=$n_ho
     elif [ -f "$dir/coding-report.md" ]; then
       spawns="$spawns
 1"
     fi
-    h=$(grep -cE '^\| 3 \| HANDOFF ' "$sf" 2>/dev/null); h=${h:-0}
-    if [ "$h" -eq 0 ] && [ -d "$dir/coding-log" ]; then
-      h=$(ls "$dir/coding-log" 2>/dev/null | grep -c -- '-handoff-')
-    fi
     handoffs="$handoffs
 $h"
-    r=$(grep -cE '^\| [0-9]+ \| RESUMED ' "$sf" 2>/dev/null); r=${r:-0}
     resumes="$resumes
 $r"
-    c=$(grep -cE '^\| 7 \| [0-9a-f]+ \|' "$sf" 2>/dev/null); c=${c:-0}
     commits="$commits
 $c"
-  done
+    case "$con" in cov) cov=$((cov + 1)) ;; spn) spawned=$((spawned + 1)) ;; noc) nocon=$((nocon + 1)) ;; esac
+    case "$sbv" in
+      none) sb_none=$((sb_none + 1)) ;; after-2) sb_2=$((sb_2 + 1)) ;;
+      after-4) sb_4=$((sb_4 + 1)) ;; both) sb_both=$((sb_both + 1)) ;;
+    esac
+    blocked=$((blocked + b))
+  done << EOF_SCAN
+$_per
+EOF_SCAN
   if [ -z "$(printf '%s\n' "$spawns" | grep -v '^$')" ]; then
     echo "none — no coding reports yet"
   else
@@ -144,29 +195,19 @@ $c"
     # v0.26: where the contract phase went — covered at Stage 3 (no coder
     # spawn), a coder spawned for the gaps, or no contract at all; and the
     # session-boundary preference the human chose at the approval gate.
-    cov=0; spawned=0; nocon=0; sb_none=0; sb_2=0; sb_4=0; sb_both=0
-    for sf in "$CH"/*/*/pipeline-state.md; do
-      case "$sf" in */_template/*) continue ;; esac
-      if grep -qE '^\| 5 \| PASSED \|[^|]*\| folded: contract covered' "$sf" 2>/dev/null; then cov=$((cov + 1))
-      elif grep -qE '^\| 5 \| (IN_PROGRESS|STARTED) \|[^|]*\| .*contract phase' "$sf" 2>/dev/null; then spawned=$((spawned + 1))
-      elif grep -qE '^\| 5 \| SKIPPED \|[^|]*\| folded: no contract' "$sf" 2>/dev/null; then nocon=$((nocon + 1)); fi
-      case "$(grep -m1 '^- Session-Boundary:' "$sf" 2>/dev/null | awk '{print $3}')" in
-        none) sb_none=$((sb_none + 1)) ;; after-2) sb_2=$((sb_2 + 1)) ;;
-        after-4) sb_4=$((sb_4 + 1)) ;; both) sb_both=$((sb_both + 1)) ;;
-      esac
-    done
     echo "contract phases: covered-at-Stage-3=$cov coder-spawned=$spawned no-contract=$nocon"
     echo "session boundaries chosen: none=$sb_none after-2=$sb_2 after-4=$sb_4 both=$sb_both"
     # v0.27: the territory-vs-contract channel — changes whose coder logged
     # deviations (coding-report.md or any archived report) and Stage 3
     # BLOCKED rows (the human resolved a criterion mid-implementation).
-    dev_changes=0; blocked=0
-    for sf in "$CH"/*/*/pipeline-state.md; do
-      case "$sf" in */_template/*) continue ;; esac
-      dir=$(dirname "$sf")
-      if grep -qs '^### Deviations' "$dir/coding-report.md" "$dir"/coding-log/*.md 2>/dev/null; then dev_changes=$((dev_changes + 1)); fi
-      b=$(grep -cE '^\| 3 \| BLOCKED ' "$sf" 2>/dev/null); b=${b:-0}; blocked=$((blocked + b))
-    done
+    dev_changes=0
+    while IFS= read -r _d; do
+      [ -n "$_d" ] || continue
+      case "$_d/" in */_template/*) continue ;; esac
+      [ -f "$_d/pipeline-state.md" ] && dev_changes=$((dev_changes + 1))
+    done << EOF_DEV
+$(grep -ls '^### Deviations' "$CH"/*/*/coding-report.md "$CH"/*/*/coding-log/*.md 2>/dev/null | sed -E 's#/(coding-report\.md|coding-log/[^/]*)$##' | sort -u)
+EOF_DEV
     echo "deviations: changes-with-logged-deviations=$dev_changes stage3-blocked-rows=$blocked"
     echo
     echo "(Quality reads: handoffs are a coder finishing bounded work at a clean"
@@ -327,25 +368,30 @@ if [ -d "$CH/feat" ] && ls "$CH"/feat/*/pipeline-state.md >/dev/null 2>&1; then
   charted_code=""; uncharted_code=""
   charted_rb=""; uncharted_rb=""
   charted_slugs=""
-  for sf in "$CH"/feat/*/pipeline-state.md; do
-    dir=$(dirname "$sf"); slug=$(basename "$dir")
-    code=$(sed -n -E 's/^- Review Rounds:.* code=([0-9]+)\/.*/\1/p' "$sf" | head -1)
-    rb=$(sed -n -E 's/^- Total Rollbacks: ([0-9]+).*/\1/p' "$sf" | head -1)
-    if grep -q '^charted_from:' "$dir/requirements.md" 2>/dev/null; then
-      charted_n=$((charted_n + 1))
-      charted_slugs="$charted_slugs $slug"
-      [ -n "$code" ] && charted_code="$charted_code
+  _charted="|$(grep -ls '^charted_from:' "$CH"/feat/*/requirements.md 2>/dev/null | tr '\n' '|')"
+  while IFS="$_TAB" read -r sf _h _r _c _b _con _sb code rb; do
+    case "$sf" in "$CH"/feat/*) ;; *) continue ;; esac
+    dir=${sf%/*}; slug=${dir##*/}
+    [ "$code" = "-" ] && code=""
+    [ "$rb" = "-" ] && rb=""
+    case "$_charted" in
+      *"|$dir/requirements.md|"*)
+        charted_n=$((charted_n + 1))
+        charted_slugs="$charted_slugs $slug"
+        [ -n "$code" ] && charted_code="$charted_code
 $code"
-      [ -n "$rb" ] && charted_rb="$charted_rb
-$rb"
-    else
-      uncharted_n=$((uncharted_n + 1))
-      [ -n "$code" ] && uncharted_code="$uncharted_code
+        [ -n "$rb" ] && charted_rb="$charted_rb
+$rb" ;;
+      *)
+        uncharted_n=$((uncharted_n + 1))
+        [ -n "$code" ] && uncharted_code="$uncharted_code
 $code"
-      [ -n "$rb" ] && uncharted_rb="$uncharted_rb
-$rb"
-    fi
-  done
+        [ -n "$rb" ] && uncharted_rb="$uncharted_rb
+$rb" ;;
+    esac
+  done << EOF_SCAN
+$_per
+EOF_SCAN
   echo "charted feats:   $charted_n"
   echo "uncharted feats: $uncharted_n"
   printf '%s\n' "$charted_code"   | grep -v '^$' | _stat_dist "  charted code rounds"
@@ -357,7 +403,24 @@ $rb"
   fix_charted=0; fix_uncharted=0; fix_unlinked=0
   if [ -d "$CH/fix" ] && ls "$CH"/fix/*/requirements.md >/dev/null 2>&1; then
     for rf in "$CH"/fix/*/requirements.md; do
-      target=$(sed -n -E 's/^caused_by:[[:space:]]*(.+)$/\1/p' "$rf" | head -1 | tr -d ' ')
+      # caused_by is a YAML block list (`caused_by:` then `  - slug: feat/x`,
+      # /espalier-fix Stage 0.3); a one-line value is the legacy form. The
+      # first real slug is the target — `unknown`, `unknown_squash`, a `- note:`
+      # entry, a trailing comment and an unfilled `...` are not links.
+      target=$(awk '
+        /^caused_by:/ {
+          on = 1; v = $0
+          sub(/^caused_by:[ \t]*/, "", v); sub(/[ \t]*#.*$/, "", v)
+          gsub(/\[/, "", v); gsub(/\]/, "", v); gsub(/["\047 \t]/, "", v); sub(/,.*$/, "", v)
+          if (v != "" && v != "..." && v != "unknown" && v != "unknown_squash") { print v; exit }
+          next
+        }
+        on && (/^---/ || /^[^ \t-]/) { exit }
+        on && /^[ \t]*-?[ \t]*slug:/ {
+          v = $0; sub(/^[ \t]*-?[ \t]*slug:[ \t]*/, "", v); sub(/[ \t]*#.*$/, "", v); gsub(/["\047 \t]/, "", v)
+          if (v != "" && v != "..." && v != "unknown" && v != "unknown_squash") { print v; exit }
+        }
+      ' "$rf")
       if [ -z "$target" ]; then
         fix_unlinked=$((fix_unlinked + 1)); continue
       fi
@@ -386,12 +449,14 @@ if [ -d "$CH" ] && ls "$CH"/*/*/requirements.md >/dev/null 2>&1 \
   s_n=0; h_n=0
   s_code=""; h_code=""; s_rb=""; h_rb=""
   s_status=""; withdrawn=0; tags=0
-  for rf in "$CH"/*/*/requirements.md; do
-    dir=$(dirname "$rf"); sf="$dir/pipeline-state.md"
-    [ -f "$sf" ] || continue
-    code=$(sed -n -E 's/^- Review Rounds:.* code=([0-9]+)\/.*/\1/p' "$sf" | head -1)
-    rb=$(sed -n -E 's/^- Total Rollbacks: ([0-9]+).*/\1/p' "$sf" | head -1)
-    if grep -q '^simplify_from:' "$rf" 2>/dev/null; then
+  _simp="|$(grep -ls '^simplify_from:' "$CH"/*/*/requirements.md 2>/dev/null | tr '\n' '|')"
+  while IFS="$_TAB" read -r sf _h _r _c _b _con _sb code rb; do
+    [ -n "$sf" ] || continue
+    dir=${sf%/*}; rf="$dir/requirements.md"; _lane=${dir%/*}
+    [ -f "$rf" ] || continue
+    [ "$code" = "-" ] && code=""
+    [ "$rb" = "-" ] && rb=""
+    if case "$_simp" in *"|$rf|"*) true ;; *) false ;; esac; then
       s_n=$((s_n + 1))
       [ -n "$code" ] && s_code="$s_code
 $code"
@@ -401,14 +466,16 @@ $rb"
 $(_last_status "$sf")"
       w=$(grep -c 'simplify: missed consumer' "$sf" 2>/dev/null); withdrawn=$((withdrawn + ${w:-0}))
       t=$(grep -c '\[simplify-' "$sf" 2>/dev/null); tags=$((tags + ${t:-0}))
-    elif [ "$(basename "$(dirname "$dir")")" = "refactor" ]; then
+    elif [ "${_lane##*/}" = "refactor" ]; then
       h_n=$((h_n + 1))
       [ -n "$code" ] && h_code="$h_code
 $code"
       [ -n "$rb" ] && h_rb="$h_rb
 $rb"
     fi
-  done
+  done << EOF_SCAN
+$_per
+EOF_SCAN
   echo "simplify-filed changes: $s_n"
   echo "hand-written refactors: $h_n"
   printf '%s\n' "$s_code" | grep -v '^$' | _stat_dist "  simplify-filed code rounds"
@@ -436,14 +503,20 @@ echo
 echo "## Ceiling markers (deliberate shortcuts with a named limit)"
 echo
 if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-  _cl_excl="':(exclude)espalier/'"
-  for _p in $(grep -m1 '^grep-only-paths:' espalier/.espalier-config 2>/dev/null | cut -d: -f2-); do
+  # The exclusions are passed as arguments, never spliced into an `eval`: a
+  # quote in the config value would break the command. `set -f`: a value like
+  # `*.min.js` is a pattern for git, not a glob for this shell to expand.
+  set -f
+  set -- ':(exclude)espalier/'
+  for _p in $(grep -m1 '^grep-only-paths:' espalier/.espalier-config 2>/dev/null | cut -d: -f2- | sed 's/[[:space:]]*#.*$//'); do
     case "$_p" in
-      */) _cl_excl="$_cl_excl ':(glob,exclude)${_p}**' ':(glob,exclude)**/${_p}**'" ;;
-      *)  _cl_excl="$_cl_excl ':(glob,exclude)$_p' ':(glob,exclude)**/$_p'" ;;
+      */) set -- "$@" ":(glob,exclude)${_p}**" ":(glob,exclude)**/${_p}**" ;;
+      *)  set -- "$@" ":(glob,exclude)$_p" ":(glob,exclude)**/$_p" ;;
     esac
   done
-  _cl_rows=$(eval "git grep -nE '(#|//|--|/\\*|<!--) ?ceiling:' -- . $_cl_excl" 2>/dev/null)
+  set +f
+  _cl_rows=$(git grep -nE '(#|//|--|/\*|<!--) ?ceiling:' -- . "$@" 2>/dev/null)
+  set --
   if [ -n "$_cl_rows" ]; then
     _cl_n=$(printf '%s\n' "$_cl_rows" | grep -c .)
     _cl_nt=$(printf '%s\n' "$_cl_rows" | grep -vcE 'ceiling:[^;]*;' || true); _cl_nt=${_cl_nt:-0}
@@ -569,7 +642,7 @@ fi
 # Gated-push proxy: `| 7 | <sha> | <files> |` Commits rows (one per Stage 7
 # push, idempotent per SHA).
 if [ -d "$CH" ] && ! grep -q '^hook-parallel-gates:' espalier/.espalier-config 2>/dev/null; then
-  pushes=$(grep -hcE '^\| 7 \| ' "$CH"/*/*/pipeline-state.md 2>/dev/null | awk '{s+=$1} END{print s+0}')
+  pushes=$(grep -hcE '^\| 7 \| [0-9a-f]+ \|' "$CH"/*/*/pipeline-state.md 2>/dev/null | awk '{s+=$1} END{print s+0}')
   if [ "${pushes:-0}" -ge 3 ]; then
     echo
     echo "## Adoption nudges"

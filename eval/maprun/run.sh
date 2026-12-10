@@ -24,6 +24,7 @@ CLAUDE_RETRIES="${CLAUDE_RETRIES:-3}"
 # Fable) gets hard API refusals on the harness's autonomous-worker prompts.
 export MAPRUN_NO_DASHBOARD=1   # dispatch must not pop TUI windows inside evals
 EVAL_MODEL="${EVAL_MODEL:-opus}"
+. "$HERE/../lib.sh"
 
 [ -f "$SKILL" ]    || { echo "ERROR: espalier-maprun skill not found at $SKILL"; exit 2; }
 [ -f "$RUBRIC" ]   || { echo "ERROR: rubric not found at $RUBRIC"; exit 2; }
@@ -37,6 +38,7 @@ nonshadow_planted=0
 nonshadow_surfaced=0
 fail_count=0
 infra_fail_count=0
+scored=0
 judge_verdict_mismatches=0
 results=""   # "fixture_id\tcoverage\tverdict\tjudge_said\n"
 
@@ -59,8 +61,10 @@ derive_verdict() {
 run_claude() {
   # Retries claude -p; empty output / non-zero exit = infra hiccup, never a score.
   local prompt="$1" attempt=1 out
+  # Hermetic: from the scratch dir, without the user's or this repo's settings,
+  # with no tools (the fixtures' answer keys sit in this repo) and no MCP servers.
   while [ "$attempt" -le "$CLAUDE_RETRIES" ]; do
-    if out="$(claude -p --model "$EVAL_MODEL" --output-format text "$prompt" 2>/dev/null)" && [ -n "$out" ]; then
+    if out="$(cd "$WORK" && claude -p --setting-sources local --strict-mcp-config --model "$EVAL_MODEL" --tools "" --output-format text "$prompt" 2>/dev/null)" && [ -n "$out" ]; then
       printf '%s' "$out"
       return 0
     fi
@@ -131,6 +135,9 @@ for fixture in "$FIXTURES"/*.md; do
   [ -e "$fixture" ] || { echo "ERROR: no fixtures found"; exit 2; }
   fid="$(basename "$fixture" .md)"
   shadow="$(sed -n -E 's/^shadow:[[:space:]]*//p' "$fixture" | head -1)"
+  # The planted count comes from the fixture, never from the judge.
+  planted_fx="$(planted_count "$fixture" planted_hazards)" \
+    || { echo "ERROR: $fid: cannot count planted_hazards in the frontmatter"; exit 2; }
 
   if ! run_master "$fixture" > "$WORK/$fid.transcript"; then
     echo "$fid: master pass FAILED TO EXECUTE after $CLAUDE_RETRIES tries (infra, not scoring)"
@@ -141,7 +148,7 @@ for fixture in "$FIXTURES"/*.md; do
     infra_fail_count=$((infra_fail_count + 1)); continue
   fi
   # Take the LAST JSON-object line — a prose preamble must not fail the fixture.
-  line="$(printf '%s\n' "$line" | grep -E '^\{.*\}[[:space:]]*$' | tail -1)"
+  line="$(printf '%s\n' "$line" | grep -E '^\{.*\}[[:space:]]*$' | tail -1 || true)"
 
   line="$(json_extract "$line")"
 
@@ -156,6 +163,15 @@ for fixture in "$FIXTURES"/*.md; do
      || { [ "$behavior" != "true" ] && [ "$behavior" != "false" ]; }; then
     echo "$fid: unparseable judge output: $line"; fail_count=$((fail_count + 1)); continue
   fi
+
+  # A judge that miscounts the answer key cannot be trusted on what it surfaced.
+  if [ "$planted" -ne "$planted_fx" ]; then
+    echo "$fid: judge reported planted=$planted but the fixture plants $planted_fx — fixture failed, not scored"
+    fail_count=$((fail_count + 1)); results="${results}${fid}\tn/a\tJUDGE-MISCOUNT\t-\n"; continue
+  fi
+  # One fixture's surplus must not hide a miss elsewhere in the aggregate.
+  [ "$surfaced" -le "$planted" ] || surfaced="$planted"
+  scored=$((scored + 1))
 
   total_planted=$((total_planted + planted))
   total_surfaced=$((total_surfaced + surfaced))
@@ -211,6 +227,13 @@ if [ -f "$HERE/judge-validation/handscore.tsv" ] \
 else
   echo "NOTE: the run judge has NOT yet been validated against hand scores"
   echo "      (rubric.md 'Judge validation') — every result is PROVISIONAL until it is."
+fi
+
+# Nothing was scored and nothing failed on its merits: the run measured
+# nothing (every fixture was lost to infra). That is not a scoring FAIL.
+if [ "$scored" -eq 0 ] && [ "$fail_count" -eq 0 ]; then
+  echo "RESULT: INCONCLUSIVE — no fixture executed ($infra_fail_count infra failure(s)). Re-run."
+  exit 3
 fi
 
 pass="$(awk "BEGIN{print ($catch_rate >= $GATE_CATCH_RATE) ? 1 : 0}")"

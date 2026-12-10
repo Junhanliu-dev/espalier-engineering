@@ -745,27 +745,10 @@ version. Up to FORTY-THREE migrations may apply, always in this order:
    Mechanical: `scripts/migrate-v0.31.0-to-v0.32.0.sh`.
 
 Your job: detect which one(s) apply, locate the scripts, preview, get
-confirmation, apply in order. A v0.1.x install needs ALL FORTY-THREE; a v0.3.x
-install needs the last forty-one; a v0.4.x install needs the last forty; a
-v0.5.0–v0.5.2 install needs the v0.5.3 patch then v0.6 … v0.25.0; a
-v0.5.3–v0.5.x install needs v0.6 … v0.25.0; a v0.6.x install needs
-v0.7 … v0.24.0; a v0.7.x install needs v0.8 … v0.25.0; a v0.8.0 install needs
-v0.8.1 … v0.24.0; a v0.8.1 install needs v0.8.2 … v0.25.0; a v0.8.2 install
-needs v0.9.0 … v0.24.0; a v0.9.0 install needs v0.9.1 … v0.25.0; a v0.9.1
-install needs v0.9.2 … v0.25.0; a v0.9.2 install needs v0.9.3, v0.9.4,
-v0.10.0, v0.11.0, v0.12.0, v0.13.0, v0.13.1, v0.13.2, v0.14.0, v0.15.0, v0.16.0, v0.17.0, v0.18.0, v0.19.0, v0.20.0, v0.21.0, v0.21.1, v0.22.0, v0.22.1, v0.23.0, v0.23.1, v0.24.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, v0.30.0, v0.31.0, then v0.32.0; a v0.9.3 install
-needs v0.9.4, v0.10.0, v0.11.0, v0.12.0, v0.13.0, v0.13.1, v0.13.2, v0.14.0, v0.15.0, v0.16.0, v0.17.0, v0.18.0, v0.19.0, v0.20.0, v0.21.0, v0.21.1, v0.22.0, v0.22.1, v0.23.0, v0.23.1, v0.24.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, v0.30.0, v0.31.0, then v0.32.0; a
-v0.9.4, v0.9.5, or v0.9.6 install needs v0.10.0, v0.11.0, v0.12.0, v0.13.0,
-v0.13.1, v0.13.2, v0.14.0, v0.15.0, v0.16.0, v0.17.0, v0.18.0, v0.19.0, v0.20.0, v0.21.0, v0.21.1, v0.22.0, v0.22.1, v0.23.0, v0.23.1, v0.24.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, v0.30.0, v0.31.0, then v0.32.0; a v0.10.0 install needs v0.11.0, v0.12.0, v0.13.0,
-v0.13.1, v0.13.2, v0.14.0, v0.15.0, v0.16.0, v0.17.0, v0.18.0, v0.19.0, v0.20.0, v0.21.0, v0.21.1, v0.22.0, v0.22.1, v0.23.0, v0.23.1, v0.24.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, v0.30.0, v0.31.0, then v0.32.0; a v0.11.0 install needs v0.12.0, v0.13.0, v0.13.1,
-v0.13.2, v0.14.0, v0.15.0, v0.16.0, v0.17.0, v0.18.0, v0.19.0, v0.20.0, v0.21.0, v0.21.1, v0.22.0, v0.22.1, v0.23.0, v0.23.1, v0.24.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, v0.30.0, v0.31.0, then v0.32.0; a v0.12.0 install needs v0.13.0, v0.13.1, v0.13.2, v0.14.0, v0.15.0,
-v0.16.0, v0.17.0, v0.18.0, v0.19.0, v0.20.0, v0.21.0, v0.21.1, v0.22.0, v0.22.1, v0.23.0, v0.23.1, v0.24.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, v0.30.0, v0.31.0, then v0.32.0; a v0.13.0 install needs v0.13.1, v0.13.2, v0.14.0, v0.15.0, v0.16.0, v0.17.0, v0.18.0, v0.19.0, v0.20.0, v0.21.0, v0.21.1, v0.22.0, v0.22.1, v0.23.0, v0.23.1, v0.24.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, v0.30.0, v0.31.0, then v0.32.0; a v0.13.1
-install needs v0.13.2, v0.14.0, v0.15.0, v0.16.0, v0.17.0, v0.18.0, v0.19.0, v0.20.0, v0.21.0, v0.21.1, v0.22.0, v0.22.1, v0.23.0, v0.23.1, v0.24.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, v0.30.0, v0.31.0, then v0.32.0; a v0.13.2 install needs v0.14.0,
-v0.15.0, v0.16.0, v0.17.0, v0.18.0, v0.19.0, v0.20.0, v0.21.0, v0.21.1, v0.22.0, v0.22.1, v0.23.0, v0.23.1, v0.24.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, v0.30.0, v0.31.0, then v0.32.0; a v0.14.0 install needs v0.15.0,
-v0.16.0, v0.17.0, v0.18.0, v0.19.0, v0.20.0, v0.21.0, v0.21.1, v0.22.0, v0.22.1, v0.23.0, v0.23.1, v0.24.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, v0.30.0, v0.31.0, then v0.32.0; a v0.15.0 install needs v0.16.0, v0.17.0, v0.18.0,
-v0.19.0, v0.20.0, v0.21.0, v0.21.1, v0.22.0, v0.22.1, v0.23.0, v0.23.1, v0.24.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, v0.30.0, v0.31.0, then v0.32.0; a v0.16.0 install needs v0.17.0, v0.18.0, v0.19.0, v0.20.0, v0.21.0, v0.21.1, v0.22.0, v0.22.1, v0.23.0, v0.23.1, v0.24.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, v0.30.0, v0.31.0, then v0.32.0; a
-v0.17.0 install needs v0.18.0, v0.19.0, v0.20.0, v0.21.0, v0.21.1, v0.22.0, v0.22.1, v0.23.0, v0.23.1, v0.24.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, v0.30.0, v0.31.0, then v0.32.0; a v0.18.0 install needs
-v0.19.0, v0.20.0, v0.21.0, v0.21.1, v0.22.0, v0.22.1, v0.23.0, v0.23.1, v0.24.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, v0.30.0, v0.31.0, then v0.32.0; a v0.19.0 install needs v0.20.0, v0.21.0, v0.21.1, v0.22.0, v0.22.1, v0.23.0, v0.23.1, v0.24.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, v0.30.0, v0.31.0, then v0.32.0; a v0.20.0 install needs v0.21.0, v0.21.1, v0.22.0, v0.22.1, v0.23.0, v0.23.1, v0.24.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, v0.30.0, v0.31.0, then v0.32.0; a v0.21.0 install needs v0.21.1, v0.22.0, v0.22.1, v0.23.0, v0.23.1, v0.24.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, v0.30.0, v0.31.0, then v0.32.0; a v0.21.1 install needs v0.22.0, v0.22.1, v0.23.0, v0.23.1, v0.24.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, v0.30.0, v0.31.0, then v0.32.0; a v0.22.0 install needs v0.22.1, v0.23.0, v0.23.1, v0.24.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, v0.30.0, v0.31.0, then v0.32.0; a v0.22.1 install needs v0.23.0, v0.23.1, v0.24.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, v0.30.0, v0.31.0, then v0.32.0; a v0.23.0 install needs v0.23.1, v0.24.0, v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, v0.30.0, v0.31.0, then v0.32.0; a v0.23.1 install needs v0.24.0 v0.25.0, v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, v0.30.0, v0.31.0, then v0.32.0; a v0.24.0 install needs v0.25.0 v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, v0.30.0, v0.31.0, then v0.32.0; a v0.25.x install needs v0.26.0, v0.27.0, v0.28.0, v0.28.1, v0.29.0, v0.30.0, v0.31.0, then v0.32.0; a v0.26.0 install needs v0.27.0, v0.28.0, v0.28.1, v0.29.0, v0.30.0, v0.31.0, then v0.32.0; a v0.27.0 install needs v0.28.0, v0.28.1, v0.29.0, v0.30.0, v0.31.0, then v0.32.0; a v0.28.0 install needs v0.28.1, v0.29.0, v0.30.0, v0.31.0, then v0.32.0; a v0.28.1 install needs v0.29.0, v0.30.0, v0.31.0, then v0.32.0; a v0.29.0 install needs v0.30.0, v0.31.0, then v0.32.0; a v0.30.0 install needs v0.31.0, then v0.32.0; a v0.31.0 install needs only v0.32.0.
+confirmation, apply in order. A v0.1.x install needs ALL FORTY-THREE steps;
+any later install needs every step after its own version, in the order
+above, through v0.32.0 (a v0.31.0 install needs only v0.32.0). Step 1's
+detection decides which steps apply — never work the list out by hand.
 
 Two gaps in the script names are deliberate, not missing steps: there is no
 v0.2→v0.3 script because v0.2/v0.3 detection is lumped — the v0.3→v0.4 step
@@ -794,14 +777,15 @@ if [ -n "$(git status --porcelain)" ]; then
 fi
 
 # 2. No in-flight pipeline change. A change is in-flight unless its
-#    `- Status:` matches the terminal-status vocabulary pre-push-gate.sh uses
-#    (COMPLETE|ABORTED|ABORTED_LATE|ESCALATED|ESCALATED_LATE|FILED). A state
+#    `- Status:` is one of
+#    COMPLETE|ABORTED|ABORTED_LATE|ESCALATED|ESCALATED_LATE|FILED|PARTIAL_FIX
+#    (the push gate's terminal list plus PARTIAL_FIX, a shipped fix's final status). A state
 #    file with a MISSING or unrecognized status counts as ACTIVE — fail
 #    closed, exactly like the push gate.
 ACTIVE=""
 for f in espalier/changes/*/*/pipeline-state.md espalier/.simple/*/pipeline-state.md; do
   [ -f "$f" ] || continue
-  grep -qE '^- Status:[[:space:]]*(COMPLETE|ABORTED|ABORTED_LATE|ESCALATED|ESCALATED_LATE|FILED)\b' "$f" \
+  grep -qE '^- Status:[[:space:]]*(COMPLETE|ABORTED|ABORTED_LATE|ESCALATED|ESCALATED_LATE|FILED|PARTIAL_FIX)\b' "$f" \
     || ACTIVE="$ACTIVE $f"
 done
 [ -n "$ACTIVE" ] && echo "BARRIER: in-flight change(s):$ACTIVE — finish or abandon first."
@@ -831,9 +815,22 @@ Any `BARRIER:` line on stdout means STOP:
 
 ### Step 1: Preflight + detect install version
 
-Run from the current working directory (must be the target project root):
+Run from the current working directory (must be the target project root).
+
+**Shell variables do not survive between Bash calls.** Steps 3 and 6 run in
+later calls (the questions of Steps 4–5 sit in between), so this block ends
+by writing what they need — every `NEEDS_*` flag, the commit it was detected
+at, and the flag defaults — to the **plan file**,
+`.git/espalier-migrate-plan`. It is a scratch file: it lives in the git
+directory, so it is never tracked, never committed and needs no ignore rule;
+every Step 1 run replaces it and Step 6 deletes it. Steps 3 and 6 load it as
+their first line and refuse when it is missing or was written at another
+commit.
 
 ```bash
+PLAN=$(git rev-parse --git-path espalier-migrate-plan 2>/dev/null) || PLAN=./.espalier-migrate-plan
+rm -f "$PLAN"   # a plan from an earlier run is stale by definition
+
 NEEDS_V01_V02=no
 NEEDS_V03_V04=no
 NEEDS_V04_V05=no
@@ -1440,6 +1437,13 @@ elif [ -d "espalier" ]; then
      || ! grep -qF 'reqs_path: pending' espalier/skills/espalier-grill/SKILL.md 2>/dev/null \
      || ! grep -qF -- '- Section-Approval:' espalier/skills/espalier/stages/1-2-requirements.md 2>/dev/null \
      || ! grep -qF 'SPEC FIRST: run your Spec Compliance Review' espalier/skills/espalier/stages/4-panel.md 2>/dev/null \
+     || { grep -q '^3\. For each file, check against:' espalier/agents/harness-reviewer.md 2>/dev/null \
+          && grep -q '^## Deviation Review (every round)' espalier/agents/harness-reviewer.md 2>/dev/null \
+          && ! grep -qF '## Spec Compliance Review (first' espalier/agents/harness-reviewer.md 2>/dev/null \
+          && ! grep -qF 'v0.32.0-reviewer-spec-step' espalier/.migrations-skipped 2>/dev/null; } \
+     || { grep -q '^- Severity by exploit, not by field name:' espalier/agents/harness-security.md 2>/dev/null \
+          && ! grep -qF -- '- Which actor may perform which state transition is a policy.' espalier/agents/harness-security.md 2>/dev/null \
+          && ! grep -qF 'v0.32.0-auditor-transition-policy' espalier/.migrations-skipped 2>/dev/null; } \
      || ! grep -q '^section-approval:' espalier/.espalier-config 2>/dev/null; then
     NEEDS_V0320_PATCH=yes
   fi
@@ -1547,9 +1551,22 @@ if [ "$NEEDS_V01_V02" = no ] && [ "$NEEDS_V03_V04" = no ] \
   echo "Already fully up to date. Nothing to do."
   exit 0
 fi
+
+# Persist the plan for the later Bash calls (scratch file — see above).
+{
+  echo "# scratch file written by /espalier-migrate Step 1 — safe to delete"
+  echo "PLAN_HEAD=$(git rev-parse HEAD 2>/dev/null)"
+  set | grep -E '^NEEDS_V[0-9A-Z_]*=(yes|no)$'
+  echo 'DOCTOR_CADENCE=weekly'
+  echo 'WITH_CODEX_FLAG=""'
+  echo 'WITH_COPILOT_FLAG=""'
+  echo 'CODEOWNERS_FLAGS=""'
+} > "$PLAN"
+echo "PLAN ($PLAN): $(grep '=yes$' "$PLAN" | sed 's/=yes$//' | tr '\n' ' ')"
 ```
 
-Report the detected plan to the user (which migration(s) will run).
+Report the detected plan to the user (which migration(s) will run) — the
+`PLAN (…):` line lists the flags that are `yes`.
 
 ### Step 2: Locate migration scripts
 
@@ -1586,6 +1603,11 @@ if [ -z "$PLUGIN_DIR" ]; then
   echo "Or set ESPALIER_PLUGIN_DIR to your espalier-engineering checkout." >&2
   exit 1
 fi
+
+# Record it in the plan file — Steps 3 and 6 run in later Bash calls.
+PLAN=$(git rev-parse --git-path espalier-migrate-plan 2>/dev/null) || PLAN=./.espalier-migrate-plan
+[ -f "$PLAN" ] || { echo "ERROR: no plan file ($PLAN) — run Step 1 first." >&2; exit 1; }
+printf 'PLUGIN_DIR=%q\n' "$PLUGIN_DIR" >> "$PLAN"
 ```
 
 The probe is the NEWEST migration script, so a plugin that predates the current
@@ -1598,9 +1620,12 @@ migration script is added.
 ### Step 3: Show dry-run preview for each applicable migration
 
 Run the dry-run for each needed migration, in order, and surface the output
-verbatim:
+verbatim. Run the block whole — its first two lines load the plan file, and
+without them every test below is false and nothing runs:
 
 ```bash
+PLAN=$(git rev-parse --git-path espalier-migrate-plan 2>/dev/null) || PLAN=./.espalier-migrate-plan
+[ -f "$PLAN" ] && . "$PLAN" && [ -n "${PLUGIN_DIR:-}" ] && [ "${PLAN_HEAD:-}" = "$(git rev-parse HEAD 2>/dev/null)" ] || { echo "MIGRATION PLAN MISSING OR STALE ($PLAN): nothing was run. Re-run Step 1 and Step 2 from the project root, then this block."; exit 1; }
 [ "$NEEDS_V01_V02" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.1-to-v0.2.sh" --dry-run --plugin-dir="$PLUGIN_DIR/skills/espalier-init"
 [ "$NEEDS_V03_V04" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.3-to-v0.4.sh" --dry-run
 [ "$NEEDS_V04_V05" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.4-to-v0.5.sh" --dry-run --plugin-dir="$PLUGIN_DIR"
@@ -1623,7 +1648,7 @@ verbatim:
 [ "$NEEDS_V0132_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.13.1-to-v0.13.2.sh" --dry-run --plugin-dir="$PLUGIN_DIR"
 [ "$NEEDS_V0140_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.13.2-to-v0.14.0.sh" --dry-run --plugin-dir="$PLUGIN_DIR" $WITH_CODEX_FLAG
 [ "$NEEDS_V0150_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.14.0-to-v0.15.0.sh" --dry-run --plugin-dir="$PLUGIN_DIR" $WITH_COPILOT_FLAG
-[ "$NEEDS_V0160_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.15.0-to-v0.16.0.sh" --dry-run --plugin-dir="$PLUGIN_DIR" $CODEOWNERS_FLAGS
+[ "$NEEDS_V0160_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.15.0-to-v0.16.0.sh" --dry-run --plugin-dir="$PLUGIN_DIR" $(printf '%s' "$CODEOWNERS_FLAGS")
 [ "$NEEDS_V0170_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.16.0-to-v0.17.0.sh" --dry-run --plugin-dir="$PLUGIN_DIR"
 [ "$NEEDS_V0180_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.17.0-to-v0.18.0.sh" --dry-run --plugin-dir="$PLUGIN_DIR"
 [ "$NEEDS_V0190_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.18.0-to-v0.19.0.sh" --dry-run --plugin-dir="$PLUGIN_DIR"
@@ -1644,6 +1669,7 @@ verbatim:
 [ "$NEEDS_V0300_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.29.0-to-v0.30.0.sh" --dry-run --plugin-dir="$PLUGIN_DIR"
 [ "$NEEDS_V0310_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.30.0-to-v0.31.0.sh" --dry-run --plugin-dir="$PLUGIN_DIR"
 [ "$NEEDS_V0320_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.31.0-to-v0.32.0.sh" --dry-run --plugin-dir="$PLUGIN_DIR"
+true   # a dry-run that refused is surfaced above; it is not this block's exit code
 ```
 
 A dry-run for a step whose prerequisite has not been applied yet may refuse with
@@ -1737,6 +1763,27 @@ Cache the literal flag string as `$CODEOWNERS_FLAGS` and substitute it into
 the Step 3 dry-run and Step 6 apply commands (it expands to nothing when
 empty).
 
+### Step 4e: Record the answers in the plan file
+
+A variable set in one Bash call is gone in the next, so "cache" in Steps
+4–4d means: append the answer to the plan file. The file already carries the
+defaults (`weekly`, and three empty flags). Append ONLY the lines whose
+answer differs from the default, each with the real value, in one call — the
+four lines below show the form, they are not values to copy:
+
+```bash
+PLAN=$(git rev-parse --git-path espalier-migrate-plan 2>/dev/null) || PLAN=./.espalier-migrate-plan
+[ -f "$PLAN" ] || { echo "ERROR: no plan file ($PLAN) — run Step 1 first."; exit 1; }
+cat >> "$PLAN" <<'ANSWERS'
+DOCTOR_CADENCE=monthly
+WITH_CODEX_FLAG=--with-codex
+WITH_COPILOT_FLAG=--with-copilot
+CODEOWNERS_FLAGS="--codeowners-rules=@platform-team --codeowners-wiki=@docs-team"
+ANSWERS
+```
+
+No answer differs, or the run is unattended: skip this step.
+
 ### Step 5: Confirm with the user
 
 Use `AskUserQuestion`:
@@ -1753,53 +1800,73 @@ Options:
 ### Step 6: Apply migration(s) in order
 
 Apply each needed migration IN ORDER. Never reorder — each assumes the prior
-completed.
+completed. Run the block whole, in ONE Bash call: its first two lines load
+the plan file (without them every test is false and nothing is applied), and
+`run_step` stops the chain at the first script that exits non-zero, naming
+it — no later step runs. For Step 5's option 2 ("only the next one"), change
+the block's `ONLY_NEXT=no` line to `ONLY_NEXT=yes` and nothing else.
 
 ```bash
-[ "$NEEDS_V01_V02" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.1-to-v0.2.sh" --yes --plugin-dir="$PLUGIN_DIR/skills/espalier-init"
-[ "$NEEDS_V03_V04" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.3-to-v0.4.sh" --yes
-[ "$NEEDS_V04_V05" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.4-to-v0.5.sh" --yes --plugin-dir="$PLUGIN_DIR" --doctor-cadence="$DOCTOR_CADENCE"
-[ "$NEEDS_V05_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.5.2-to-v0.5.3.sh" --yes
-[ "$NEEDS_V05_V06" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.5-to-v0.6.sh" --yes --plugin-dir="$PLUGIN_DIR"
-[ "$NEEDS_V06_V07" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.6-to-v0.7.sh" --yes --plugin-dir="$PLUGIN_DIR"
-[ "$NEEDS_V07_V08" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.7-to-v0.8.sh" --yes --plugin-dir="$PLUGIN_DIR"
-[ "$NEEDS_V08_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.8-to-v0.8.1.sh" --yes
-[ "$NEEDS_V082_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.8.1-to-v0.8.2.sh" --yes --plugin-dir="$PLUGIN_DIR"
-[ "$NEEDS_V09_MINOR" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.8.2-to-v0.9.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
-[ "$NEEDS_V091_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.9.0-to-v0.9.1.sh" --yes --plugin-dir="$PLUGIN_DIR"
-[ "$NEEDS_V092_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.9.1-to-v0.9.2.sh" --yes --plugin-dir="$PLUGIN_DIR"
-[ "$NEEDS_V093_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.9.2-to-v0.9.3.sh" --yes --plugin-dir="$PLUGIN_DIR"
-[ "$NEEDS_V094_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.9.3-to-v0.9.4.sh" --yes --plugin-dir="$PLUGIN_DIR"
-[ "$NEEDS_V0100_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.9.6-to-v0.10.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
-[ "$NEEDS_V0110_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.10.0-to-v0.11.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
-[ "$NEEDS_V0120_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.11.0-to-v0.12.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
-[ "$NEEDS_V0130_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.12.0-to-v0.13.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
-[ "$NEEDS_V0131_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.13.0-to-v0.13.1.sh" --yes --plugin-dir="$PLUGIN_DIR"
-[ "$NEEDS_V0132_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.13.1-to-v0.13.2.sh" --yes --plugin-dir="$PLUGIN_DIR"
-[ "$NEEDS_V0140_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.13.2-to-v0.14.0.sh" --yes --plugin-dir="$PLUGIN_DIR" $WITH_CODEX_FLAG
-[ "$NEEDS_V0150_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.14.0-to-v0.15.0.sh" --yes --plugin-dir="$PLUGIN_DIR" $WITH_COPILOT_FLAG
-[ "$NEEDS_V0160_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.15.0-to-v0.16.0.sh" --yes --plugin-dir="$PLUGIN_DIR" $CODEOWNERS_FLAGS
-[ "$NEEDS_V0170_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.16.0-to-v0.17.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
-[ "$NEEDS_V0180_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.17.0-to-v0.18.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
-[ "$NEEDS_V0190_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.18.0-to-v0.19.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
-[ "$NEEDS_V0200_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.19.0-to-v0.20.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
-[ "$NEEDS_V0210_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.20.0-to-v0.21.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
-[ "$NEEDS_V0211_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.21.0-to-v0.21.1.sh" --yes --plugin-dir="$PLUGIN_DIR"
-[ "$NEEDS_V0220_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.21.1-to-v0.22.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
-[ "$NEEDS_V0221_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.22.0-to-v0.22.1.sh" --yes --plugin-dir="$PLUGIN_DIR"
-[ "$NEEDS_V0230_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.22.1-to-v0.23.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
-[ "$NEEDS_V0231_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.23.0-to-v0.23.1.sh" --yes --plugin-dir="$PLUGIN_DIR"
-[ "$NEEDS_V0240_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.23.1-to-v0.24.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
-[ "$NEEDS_V0250_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.24.0-to-v0.25.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
-[ "$NEEDS_V0260_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.25.1-to-v0.26.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
-[ "$NEEDS_V0270_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.26.0-to-v0.27.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
-[ "$NEEDS_V0280_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.27.0-to-v0.28.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
-[ "$NEEDS_V0281_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.28.0-to-v0.28.1.sh" --yes --plugin-dir="$PLUGIN_DIR"
-[ "$NEEDS_V0290_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.28.1-to-v0.29.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
-[ "$NEEDS_V0300_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.29.0-to-v0.30.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
-[ "$NEEDS_V0310_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.30.0-to-v0.31.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
-[ "$NEEDS_V0320_PATCH" = yes ] && bash "$PLUGIN_DIR/scripts/migrate-v0.31.0-to-v0.32.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
+PLAN=$(git rev-parse --git-path espalier-migrate-plan 2>/dev/null) || PLAN=./.espalier-migrate-plan
+[ -f "$PLAN" ] && . "$PLAN" && [ -n "${PLUGIN_DIR:-}" ] && [ "${PLAN_HEAD:-}" = "$(git rev-parse HEAD 2>/dev/null)" ] || { echo "MIGRATION PLAN MISSING OR STALE ($PLAN): nothing was run. Re-run Step 1 and Step 2 from the project root, then this block."; exit 1; }
+ONLY_NEXT=no
+run_step() {
+  "$@" || { echo "MIGRATION STOPPED: this step exited non-zero, no later step was run: $*"; exit 1; }
+  [ "$ONLY_NEXT" = yes ] && { rm -f "$PLAN"; echo "MIGRATION: one step applied, stopping as asked. Re-run /espalier-migrate for the rest."; exit 0; }
+  return 0
+}
+[ "$NEEDS_V01_V02" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.1-to-v0.2.sh" --yes --plugin-dir="$PLUGIN_DIR/skills/espalier-init"
+[ "$NEEDS_V03_V04" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.3-to-v0.4.sh" --yes
+[ "$NEEDS_V04_V05" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.4-to-v0.5.sh" --yes --plugin-dir="$PLUGIN_DIR" --doctor-cadence="$DOCTOR_CADENCE"
+[ "$NEEDS_V05_PATCH" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.5.2-to-v0.5.3.sh" --yes
+[ "$NEEDS_V05_V06" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.5-to-v0.6.sh" --yes --plugin-dir="$PLUGIN_DIR"
+[ "$NEEDS_V06_V07" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.6-to-v0.7.sh" --yes --plugin-dir="$PLUGIN_DIR"
+[ "$NEEDS_V07_V08" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.7-to-v0.8.sh" --yes --plugin-dir="$PLUGIN_DIR"
+[ "$NEEDS_V08_PATCH" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.8-to-v0.8.1.sh" --yes
+[ "$NEEDS_V082_PATCH" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.8.1-to-v0.8.2.sh" --yes --plugin-dir="$PLUGIN_DIR"
+[ "$NEEDS_V09_MINOR" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.8.2-to-v0.9.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
+[ "$NEEDS_V091_PATCH" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.9.0-to-v0.9.1.sh" --yes --plugin-dir="$PLUGIN_DIR"
+[ "$NEEDS_V092_PATCH" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.9.1-to-v0.9.2.sh" --yes --plugin-dir="$PLUGIN_DIR"
+[ "$NEEDS_V093_PATCH" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.9.2-to-v0.9.3.sh" --yes --plugin-dir="$PLUGIN_DIR"
+[ "$NEEDS_V094_PATCH" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.9.3-to-v0.9.4.sh" --yes --plugin-dir="$PLUGIN_DIR"
+[ "$NEEDS_V0100_PATCH" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.9.6-to-v0.10.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
+[ "$NEEDS_V0110_PATCH" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.10.0-to-v0.11.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
+[ "$NEEDS_V0120_PATCH" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.11.0-to-v0.12.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
+[ "$NEEDS_V0130_PATCH" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.12.0-to-v0.13.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
+[ "$NEEDS_V0131_PATCH" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.13.0-to-v0.13.1.sh" --yes --plugin-dir="$PLUGIN_DIR"
+[ "$NEEDS_V0132_PATCH" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.13.1-to-v0.13.2.sh" --yes --plugin-dir="$PLUGIN_DIR"
+[ "$NEEDS_V0140_PATCH" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.13.2-to-v0.14.0.sh" --yes --plugin-dir="$PLUGIN_DIR" $WITH_CODEX_FLAG
+[ "$NEEDS_V0150_PATCH" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.14.0-to-v0.15.0.sh" --yes --plugin-dir="$PLUGIN_DIR" $WITH_COPILOT_FLAG
+[ "$NEEDS_V0160_PATCH" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.15.0-to-v0.16.0.sh" --yes --plugin-dir="$PLUGIN_DIR" $(printf '%s' "$CODEOWNERS_FLAGS")
+[ "$NEEDS_V0170_PATCH" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.16.0-to-v0.17.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
+[ "$NEEDS_V0180_PATCH" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.17.0-to-v0.18.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
+[ "$NEEDS_V0190_PATCH" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.18.0-to-v0.19.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
+[ "$NEEDS_V0200_PATCH" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.19.0-to-v0.20.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
+[ "$NEEDS_V0210_PATCH" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.20.0-to-v0.21.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
+[ "$NEEDS_V0211_PATCH" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.21.0-to-v0.21.1.sh" --yes --plugin-dir="$PLUGIN_DIR"
+[ "$NEEDS_V0220_PATCH" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.21.1-to-v0.22.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
+[ "$NEEDS_V0221_PATCH" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.22.0-to-v0.22.1.sh" --yes --plugin-dir="$PLUGIN_DIR"
+[ "$NEEDS_V0230_PATCH" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.22.1-to-v0.23.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
+[ "$NEEDS_V0231_PATCH" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.23.0-to-v0.23.1.sh" --yes --plugin-dir="$PLUGIN_DIR"
+[ "$NEEDS_V0240_PATCH" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.23.1-to-v0.24.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
+[ "$NEEDS_V0250_PATCH" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.24.0-to-v0.25.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
+[ "$NEEDS_V0260_PATCH" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.25.1-to-v0.26.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
+[ "$NEEDS_V0270_PATCH" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.26.0-to-v0.27.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
+[ "$NEEDS_V0280_PATCH" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.27.0-to-v0.28.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
+[ "$NEEDS_V0281_PATCH" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.28.0-to-v0.28.1.sh" --yes --plugin-dir="$PLUGIN_DIR"
+[ "$NEEDS_V0290_PATCH" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.28.1-to-v0.29.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
+[ "$NEEDS_V0300_PATCH" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.29.0-to-v0.30.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
+[ "$NEEDS_V0310_PATCH" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.30.0-to-v0.31.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
+[ "$NEEDS_V0320_PATCH" = yes ] && run_step bash "$PLUGIN_DIR/scripts/migrate-v0.31.0-to-v0.32.0.sh" --yes --plugin-dir="$PLUGIN_DIR"
+rm -f "$PLAN"; echo "MIGRATION CHAIN COMPLETE: every needed step exited 0."
 ```
+
+The block's last line is one of four. `MIGRATION CHAIN COMPLETE` or
+`MIGRATION: one step applied` — go on. `MIGRATION STOPPED: …` or
+`MIGRATION PLAN MISSING OR STALE` — the chain did NOT finish: surface the
+named script's output, skip the "After the v0.31.0 / v0.32.0 step" questions
+for any step that did not run, and go to Step 7's "If anything failed". Never
+report the migration as applied without the `COMPLETE` line.
 
 Each script's verification block prints `X passed, Y failed`. Surface every
 script's output to the user.
@@ -1900,7 +1967,10 @@ If anything failed:
 ```
 1. Inspect the diff: git diff
 2. Restore from backup: .claude/settings.json.v0.3.bak (v0.3→v0.4 only)
-3. Re-run /espalier-migrate (every script is idempotent)
+3. Fix the cause, then re-run the Step 6 block as it is (the plan file is
+   still in place; every script is idempotent, so the steps that already
+   ran pass through). A fresh /espalier-migrate would stop at Step 0 while
+   the half-applied changes are uncommitted.
 ```
 
 On success:

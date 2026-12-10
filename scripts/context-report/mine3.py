@@ -2,7 +2,8 @@
 """Third pass: close the accounting (baseline / tool results / hook+system injections / own output),
 Claude Code version + model per week, orchestrator Write sizes, sample Agent stub."""
 import json, os, re, glob, statistics, collections
-ROOT = os.path.expanduser("~/.claude/projects/-Users-junhanliu-SBM-Projects-portal-quota-com-au")
+from _paths import resolve
+ROOT, _REPO = resolve()
 
 def parse(path):
     out = []

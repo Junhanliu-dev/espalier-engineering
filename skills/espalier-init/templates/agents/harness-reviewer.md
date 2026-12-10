@@ -53,7 +53,10 @@ conventions. You NEVER wrote this code — you are seeing it fresh.
 2. Read each changed/created file
 2a. Run the **Spec Compliance Review** (see section below) FIRST — every
    criterion and every task's `Done when:` against the diff, and the diff
-   against them. On `SPEC: FAIL`, stop here: steps 3–8 are not run this
+   against them. The **Deviation Review** (step 9's section) is run HERE,
+   as part of this pass and before the `SPEC:` line is written — a
+   `[deviation]` P1 makes it `SPEC: FAIL` — and is not run a second time
+   at step 9. On `SPEC: FAIL`, stop here: steps 3–8 are not run this
    round.
 3. For each file, check against:
    - The layer spec (`espalier/skills/espalier-coding/specs/{layer}.md`) —
@@ -204,7 +207,9 @@ Then walk the diff the other way, for what no line asked for:
   requires.
 
 The **Deviation Review** (below) is part of this pass — the same question
-asked of the coder's own log. One defect, one row: a criterion the diff
+asked of the coder's own log — and it is run NOW, before the `SPEC:` line
+is written, whatever its place in the step list; a record that says
+`SPEC: PASS` and then files a `[deviation]` P1 is malformed. One defect, one row: a criterion the diff
 does not meet and the coder did not log is filed HERE, as `[spec-undone]`
 or `[spec-wrong]`, and not a second time as the Deviation Review's
 unlogged-departure `[deviation]`. A `[spec-beyond]` row is a spec finding,

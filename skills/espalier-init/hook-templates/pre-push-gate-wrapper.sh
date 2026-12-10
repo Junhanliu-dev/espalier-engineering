@@ -43,9 +43,23 @@ print(' '.join(str(x) for x in c) if isinstance(c, list) else c)
 # possibly `git -C dir push`) command. Strip quoted SPANS first (not whole lines)
 # so `echo "git push"` doesn't trigger but `git commit -m "git push docs" && git push`
 # still does.
+#
+# The shapes that must dispatch (each one skipped the gate before v0.32):
+#   git push; echo done      git push&&echo ok      (git push)      `git push`
+#   git -c k=v push          git --git-dir X push   /usr/bin/git push
+#   bash -c "git push"       eval "git push"
+# `git stash push` and a quoted mention stay undispatched.
+PUSH_RE='(^|[];&|(){}`/[:space:]])git([[:space:]]+(-[Cc][[:space:]]*[^[:space:]]+|--(git-dir|work-tree|namespace|exec-path|config-env|super-prefix)[[:space:]]+[^[:space:]]+|--?[[:alnum:]][^[:space:]]*))*[[:space:]]+push([];&|(){}`[:space:]]|$)'
 STRIPPED=$(printf '%s\n' "$COMMAND" | sed -E "s/\"[^\"]*\"//g; s/'[^']*'//g")
-if printf '%s\n' "$STRIPPED" \
-   | grep -qE '(^|[;&|[:space:]])git([[:space:]]+(-C[[:space:]]*[^[:space:]]+|--?[[:alnum:]][^[:space:]]*))*[[:space:]]+push([[:space:]]|$)'; then
+IS_PUSH=no
+printf '%s\n' "$STRIPPED" | grep -qE "$PUSH_RE" && IS_PUSH=yes
+# A command handed to a shell as a string (`bash -c "…"`, `sh -lc '…'`,
+# `eval "…"`) hides its push inside the quotes the strip above removes. For
+# those, drop the quote CHARACTERS and look again.
+if [ "$IS_PUSH" = no ] && printf '%s\n' "$COMMAND" | grep -qE '(^|[];&|(){}`/[:space:]])((ba|z|da|k)?sh[[:space:]]+(-[[:alnum:]-]+[[:space:]]+)*-[[:alnum:]]*c|eval)[[:space:]]'; then
+  printf '%s\n' "$COMMAND" | tr -d "\"'" | grep -qE "$PUSH_RE" && IS_PUSH=yes
+fi
+if [ "$IS_PUSH" = yes ]; then
   # Run the gate from the repo root so its relative espalier/ paths resolve
   # regardless of the cwd the push was invoked from. Prefer the git toplevel;
   # fall back to CLAUDE_PROJECT_DIR (Claude Code only — Codex doesn't set it,

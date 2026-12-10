@@ -30,6 +30,13 @@ for arg in "$@"; do
 done
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+
+# A bare CI container has no git identity, and the fixtures' `git pull` /
+# merge commits need one. Set only when none is configured; any `-c
+# user.name=…` a test passes still wins over these.
+if ! git config user.email >/dev/null 2>&1; then
+  export GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=user.email GIT_CONFIG_VALUE_0=suite@example.test GIT_CONFIG_KEY_1=user.name GIT_CONFIG_VALUE_1=suite
+fi
 BOOTSTRAP="$SCRIPT_DIR/bootstrap-espalier.sh"
 PLUGIN_DIR="$(cd "$SCRIPT_DIR/../skills/espalier-init" && pwd)"
 
@@ -42,6 +49,19 @@ N_ALL=75      # claude + codex + copilot
 PASS=0
 FAIL=0
 FAILED_TESTS=()
+
+# skip NAME — a test that could not run here (a missing git tag in a shallow
+# clone, a python3 without tomllib). Counted and listed in the summary: a
+# green run with skips says so. REQUIRE_ALL=1 turns any skip into a failure.
+SKIP=0
+SKIPPED_TESTS=()
+skip() {
+  echo "  SKIP $1"
+  SKIP=$((SKIP + 1))
+  SKIPPED_TESTS+=("$1")
+}
+# tomllib arrived in Python 3.11; stock macOS ships 3.9.
+HAVE_TOMLLIB=no; python3 -c 'import tomllib' >/dev/null 2>&1 && HAVE_TOMLLIB=yes
 
 assert() {
   local name=$1 cmd=$2
@@ -183,6 +203,21 @@ exit 0
 EOF
 }
 
+# ─── Test 0: every shipped script parses ──────────────────────────────────
+# 22 of the migration scripts have no fixture test of their own, and the
+# migrate skill still dispatches every one of them; a syntax error in any is
+# caught here at least.
+echo "Test 0: every shipped shell script parses (bash -n)"
+BAD_SYNTAX=""
+for _sh in "$SCRIPT_DIR"/migrate-*.sh "$SCRIPT_DIR"/bootstrap-espalier.sh "$SCRIPT_DIR"/../skills/espalier-init/hook-templates/*.sh; do
+  [ -f "$_sh" ] || continue
+  bash -n "$_sh" 2>/dev/null || BAD_SYNTAX="$BAD_SYNTAX $(basename "$_sh")"
+done
+N_MIGRATIONS=$(ls "$SCRIPT_DIR"/migrate-*.sh 2>/dev/null | wc -l | tr -d ' ')
+assert "0a every migration script, the bootstrap script and every hook template passes bash -n (bad:${BAD_SYNTAX:- none})" "[ -z '$BAD_SYNTAX' ]"
+assert "0b the migrate skill names every migration script that ships, and ships every one it names" \
+  "[ \"\$(ls '$SCRIPT_DIR'/migrate-*.sh | xargs -n1 basename | sort)\" = \"\$(grep -oE 'migrate-v[0-9.]+-to-v[0-9.]+\\.sh' '$SCRIPT_DIR/../skills/espalier-migrate/SKILL.md' | sort -u)\" ]"
+
 # ─── Test 1: --dry-run is a no-op ─────────────────────────────────────────
 echo "Test 1: --dry-run"
 TMP=$(mktemp -d -t smoke1.XXXX)
@@ -259,8 +294,35 @@ make_smoke_repo "$TMP"
 simulate_llm_writes "$TMP" typescript
 ( cd "$TMP" && bash "$BOOTSTRAP" --lang=typescript --merge-decision=ask-later --plugin-dir="$PLUGIN_DIR" --yes --force >/dev/null 2>&1 )
 FORCE_OUT=$( cd "$TMP" && bash "$BOOTSTRAP" --lang=typescript --merge-decision=ask-later --plugin-dir="$PLUGIN_DIR" --yes --force 2>&1 )
-assert "--force does NOT trigger re-run path"   "echo \"\$FORCE_OUT\" | grep -qv 'Existing complete install'"
+assert "--force does NOT trigger re-run path"   "! echo \"\$FORCE_OUT\" | grep -q 'Existing complete install'"
 assert "--force re-run left no nested symlinks" "[ -z \"\$(find '$TMP/espalier/skills' -mindepth 2 -maxdepth 2 -type l)\" ]"
+# 4b: --force keeps a customised pure copy as <file>.pre-v0.force.bak (ignored
+# by git), once; an untouched file gets no backup.
+printf '\n# local rule\n' >> "$TMP/espalier/pipeline.md"
+FORCE_BAK=$( cd "$TMP" && bash "$BOOTSTRAP" --lang=typescript --merge-decision=ask-later --plugin-dir="$PLUGIN_DIR" --yes --force 2>&1 )
+FORCE_BAK2=$( cd "$TMP" && bash "$BOOTSTRAP" --lang=typescript --merge-decision=ask-later --plugin-dir="$PLUGIN_DIR" --yes --force 2>&1 )
+assert "4b --force backs up a customised pure copy before replacing it; the backup is git-ignored; a second --force makes no new backup" \
+  "grep -q 'local rule' '$TMP/espalier/pipeline.md.pre-v0.force.bak' && ! grep -q 'local rule' '$TMP/espalier/pipeline.md' \
+   && echo \"\$FORCE_BAK\" | grep -q \"differs from the plugin's copy\" && ! echo \"\$FORCE_BAK2\" | grep -q \"differs from the plugin's copy\" \
+   && [ -z \"\$( cd '$TMP' && git status --porcelain --ignored=no | grep '\\.bak' )\" ] && [ ! -f '$TMP/espalier/skills/espalier/SKILL.md.pre-v0.force.bak' ]"
+[ "$KEEP" != "yes" ] && rm -rf "$TMP"
+
+# 4c: a first install that cannot merge .claude/settings.json is not marked
+# complete, so the same command repairs it once the file is fixed.
+TMP=$(mktemp -d -t smoke4c.XXXX)
+make_smoke_repo "$TMP"
+simulate_llm_writes "$TMP" typescript
+mkdir -p "$TMP/.claude" && printf '{' > "$TMP/.claude/settings.json"
+BADSET=$( cd "$TMP" && bash "$BOOTSTRAP" --lang=typescript --merge-decision=ask-later --plugin-dir="$PLUGIN_DIR" --yes 2>&1 ); BADSET_RC=$?
+BADSET_MARK=no; [ -f "$TMP/espalier/.merge-hook-decision" ] && BADSET_MARK=yes
+printf '{"permissions":{"allow":["Bash(ls:*)"]}}' > "$TMP/.claude/settings.json"
+FIXSET=$( cd "$TMP" && bash "$BOOTSTRAP" --lang=typescript --merge-decision=ask-later --plugin-dir="$PLUGIN_DIR" --yes 2>&1 ); FIXSET_RC=$?
+assert "4c unparseable settings.json: exit 1, 'NOT marking the install complete', no completion marker; after the file is fixed the same command installs fully ($N_CLAUDE/$N_CLAUDE) and keeps the user's permissions key" \
+  "[ $BADSET_RC -ne 0 ] && echo \"\$BADSET\" | grep -q 'NOT marking the install complete' && [ '$BADSET_MARK' = no ] \
+   && [ $FIXSET_RC -eq 0 ] && ! echo \"\$FIXSET\" | grep -q 'Existing complete install' && echo \"\$FIXSET\" | grep -q 'Validation: $N_CLAUDE/$N_CLAUDE passed' \
+   && grep -q 'Bash(ls:\\*)' '$TMP/.claude/settings.json'"
+assert "4d --help prints the whole header, through its last flag" \
+  "bash '$BOOTSTRAP' --help 2>&1 | grep -q -- '--ignore-drift-reason' && bash '$BOOTSTRAP' --help 2>&1 | grep -q -- '--greenfield'"
 [ "$KEEP" != "yes" ] && rm -rf "$TMP"
 
 # ─── Test 5: --copy-only debug flag still works ──────────────────────────
@@ -424,8 +486,12 @@ assert "14m validation total is $N_CODEX"      "echo \"\$P_OUT\" | grep -q 'Vali
 assert "14n codex checks ran"                "echo \"\$P_OUT\" | grep -qF '[47/$N_CODEX] OK'"
 assert "14o CLAUDE.md section still written" "grep -q '## Espalier' '$TMP/CLAUDE.md'"
 # TOML sanity: python tomllib parses the generated config + agent files.
+if [ "$HAVE_TOMLLIB" = yes ]; then
 assert "14p config.toml parses"              "python3 -c 'import tomllib; tomllib.load(open(\"$TMP/.codex/config.toml\",\"rb\"))'"
 assert "14q agent toml parses"               "python3 -c 'import tomllib; tomllib.load(open(\"$TMP/.codex/agents/harness-coder.toml\",\"rb\"))'"
+else
+  skip "14p/14q/25e TOML parse checks (python3 has no tomllib — needs Python 3.11+)"
+fi
 # Idempotent re-run: no duplicate hook block, agent tomls preserved.
 echo "# user tuning marker" >> "$TMP/.codex/agents/harness-coder.toml"
 ( cd "$TMP" && bash "$BOOTSTRAP" --wire-only --lang=typescript --plugin-dir="$PLUGIN_DIR" --platforms=claude,codex --yes >/dev/null 2>&1 )
@@ -757,7 +823,7 @@ assert "25a map skill copied"            "grep -q '^name: espalier-map' '$TMP/es
 assert "25b map skill linked (all three)" "[ -L '$TMP/.claude/skills/espalier-map' ] && [ -L '$TMP/.agents/skills/espalier-map' ] && [ -L '$TMP/.github/skills/espalier-map' ]"
 assert "25c map-guard executable"        "[ -x '$TMP/espalier/hooks/map-guard.sh' ]"
 assert "25d settings.json map-guard entry" "grep -q 'map-guard' '$TMP/.claude/settings.json'"
-assert "25e codex map-guard block"       "grep -q 'ESPALIER MAP GUARD v1' '$TMP/.codex/config.toml' && python3 -c 'import tomllib; tomllib.load(open(\"$TMP/.codex/config.toml\",\"rb\"))'"
+assert "25e codex map-guard block"       "grep -q 'ESPALIER MAP GUARD v1' '$TMP/.codex/config.toml' && { [ '$HAVE_TOMLLIB' = no ] || python3 -c 'import tomllib; tomllib.load(open(\"$TMP/.codex/config.toml\",\"rb\"))'; }"
 assert "25f copilot gates map-guard"     "grep -q 'map-guard' '$TMP/.github/hooks/espalier-gates.json' && python3 -c 'import json; json.load(open(\"$TMP/.github/hooks/espalier-gates.json\"))'"
 assert "25g max-open-tickets key"        "grep -q '^max-open-tickets: 9' '$TMP/espalier/.espalier-config'"
 assert "25h checks 59+60 pass"           "echo \"\$M25_OUT\" | grep -qF '[59/$N_ALL] OK' && echo \"\$M25_OUT\" | grep -qF '[60/$N_ALL] OK'"
@@ -932,6 +998,8 @@ if [ "${CUR:-0}" -lt 3 ]; then
   sed -i '' 's/^- Current Stage:.*/- Current Stage: 3/' "$STATE" 2>/dev/null \
     || sed -i 's/^- Current Stage:.*/- Current Stage: 3/' "$STATE"
 else
+  # a PASSED ticket carries work: one with no commit is ESCALATED at reap (26w2)
+  echo gamma > gamma.txt && git add gamma.txt && git -c user.email=t@t -c user.name=t commit -qm "feat: gamma" >/dev/null 2>&1
   printf 'PASSED\n' > "$OUT"
 fi
 FAKECLI2
@@ -963,6 +1031,74 @@ assert "26y watch --once renders a frame" \
   "echo \"\$W26\" | grep -q 'read-only view' && echo \"\$W26\" | grep -q 'PASSED     g'"
 assert "26z watch mutates nothing" \
   "[ \"\$(cat '$MPS/plan/state.json')\" = \"\$S26_BEFORE\" ]"
+# 26w2-w6: review fixes in the engine — a PASSED with no commits is not a pass,
+# an escalation that is resolved unblocks its dependents, the outcome sentinel
+# can never be committed, and merge refuses a ticket that did not pass.
+cat > "$TMP/bin/claude" << 'FAKECLI3'
+#!/bin/bash
+# empty-pass stub: reports PASSED without committing anything
+OUT=$(printf '%s' "${2:-}" | grep -o 'espalier/changes/[^ ]*\.maprun-outcome' | head -1)
+printf 'PASSED\n' > "$OUT"
+FAKECLI3
+chmod +x "$TMP/bin/claude"
+mkdir -p "$TMP/espalier/maps/mx/plan"
+for s in eps zeta; do
+  mkdir -p "$TMP/espalier/changes/feat/2026-01-03-$s"
+  printf -- '---\ncharted_from: maps/mx\n---\n# req %s\n' "$s" > "$TMP/espalier/changes/feat/2026-01-03-$s/requirements.md"
+  printf '# Pipeline State\n\n## Status\n- Current Stage: 0\n- Status: FILED\n' > "$TMP/espalier/changes/feat/2026-01-03-$s/pipeline-state.md"
+done
+cat > "$TMP/espalier/maps/mx/plan/plan.json" << 'PLAN26X'
+{
+  "map": "mx", "integration_branch": "feat/mx", "base_branch": "main",
+  "concurrency": 2, "worktree_root": "../wt26x",
+  "worker_platform": "claude", "worker_mode": "session", "model": "opus",
+  "workspaces": [], "union_merge": [], "worker_env": {"CI": "1"},
+  "verify": {"commands": [{"name": "smoke", "run": "true"}]},
+  "tickets": [
+    {"key": "e", "slug": "2026-01-03-eps", "name": "Eps", "deps": [], "requirement": "feat: eps"},
+    {"key": "z", "slug": "2026-01-03-zeta", "name": "Zeta", "deps": ["e"], "requirement": "feat: zeta"}
+  ]
+}
+PLAN26X
+( cd "$TMP" && git add -A >/dev/null 2>&1 && git -c user.email=t@t -c user.name=t commit -qm "mx fixture" )
+MPX="$TMP/espalier/maps/mx"
+( cd "$TMP" && python3 espalier/hooks/maprun.py "$MPX" init >/dev/null 2>&1 )
+( cd "$TMP" && PATH="$TMP/bin:$PATH" bash espalier/hooks/maprun-dispatch.sh "$MPX" e >/dev/null 2>&1 )
+ESENT="$TMP/../wt26x/mx/e/espalier/changes/feat/2026-01-03-eps/.maprun-outcome"
+for i in $(seq 1 25); do [ -f "$ESENT" ] && break; sleep 1; done
+sleep 1
+R26X=$( cd "$TMP" && python3 espalier/hooks/maprun.py "$MPX" reap 2>&1 )
+assert "26w2 a PASSED outcome with no commit on the ticket branch is reaped as ESCALATED, not PASSED" \
+  "echo \"\$R26X\" | grep -q 'e: → ESCALATED' && ! echo \"\$R26X\" | grep -q 'e: → PASSED'"
+M26X=$( cd "$TMP" && bash espalier/hooks/maprun-merge.sh "$MPX" e 2>&1 ); M26X_RC=$?
+assert "26w3 maprun-merge.sh refuses a ticket that is not PASSED (exit 1, nothing merged)" \
+  "[ $M26X_RC -eq 1 ] && ! git -C '$TMP' log --format=%s feat/mx 2>/dev/null | grep -q '^merge(e)'"
+S26X=$( cd "$TMP" && python3 espalier/hooks/maprun.py "$MPX" status 2>&1 )
+U26X=$( cd "$TMP" && python3 espalier/hooks/maprun.py "$MPX" mark e MERGED 2>&1 )
+assert "26w4 the dependent is BLOCKED while the escalation stands; resolving it (mark e MERGED) unblocks it and lifts the halt — the frontier is z again" \
+  "echo \"\$S26X\" | grep -q 'BLOCKED' && echo \"\$U26X\" | grep -q 'unblocked: z' \
+   && [ \"\$( cd '$TMP' && python3 espalier/hooks/maprun.py '$MPX' frontier )\" = 'z' ] && ! ( cd '$TMP' && python3 espalier/hooks/maprun.py '$MPX' status | grep -qi '^ *halted' )"
+# 26w7: a worker still running past max_worker_seconds is stopped, with its
+# children, and ESCALATED — a loop that keeps writing is never "silent".
+printf '#!/bin/bash\n# hanging stub: writes forever, never reports\nwhile :; do echo working; sleep 1; done\n' > "$TMP/bin/claude"
+chmod +x "$TMP/bin/claude"
+( cd "$TMP" && PATH="$TMP/bin:$PATH" bash espalier/hooks/maprun-dispatch.sh "$MPX" z >/dev/null 2>&1 )
+PID26W7=""; for i in $(seq 1 20); do PID26W7=$(python3 -c "import json;print(json.load(open('$MPX/plan/state.json'))['tickets']['z'].get('pid') or '')" 2>/dev/null); [ -n "$PID26W7" ] && break; sleep 1; done
+python3 -c "
+import json; p='$MPX/plan/state.json'; s=json.load(open(p))
+s['tickets']['z']['started_epoch'] -= 30000; json.dump(s, open(p, 'w'))"
+R26W7=$( cd "$TMP" && python3 espalier/hooks/maprun.py "$MPX" reap 2>&1 )
+sleep 1
+assert "26w7 a worker past max_worker_seconds (default 21600) is stopped and ESCALATED; its process is gone" \
+  "[ -n '$PID26W7' ] && echo \"\$R26W7\" | grep -q 'z: → ESCALATED' && echo \"\$R26W7\" | grep -q 'max_worker_seconds' && ! kill -0 '$PID26W7' 2>/dev/null"
+assert "26w5 the outcome sentinel is excluded in the shared info/exclude and is in no commit of the ticket branch" \
+  "grep -qxF '.maprun-*' '$TMP/.git/info/exclude' && ! git -C '$TMP' log --name-only --format= feat/2026-01-03-eps 2>/dev/null | grep -q 'maprun-outcome'"
+printf '{not json' > "$MPX/plan/state.json"
+C26X=$( cd "$TMP" && python3 espalier/hooks/maprun.py "$MPX" status 2>&1 ); C26X_RC=$?
+( cd "$TMP" && python3 espalier/hooks/maprun.py "$MPX" init --force >/dev/null 2>&1 ); C26X_INIT=$?
+assert "26w6 an unreadable state.json is reported (no traceback, non-zero exit) and 'init --force' reseeds it" \
+  "[ $C26X_RC -ne 0 ] && echo \"\$C26X\" | grep -q 'unreadable' && ! echo \"\$C26X\" | grep -q 'Traceback' && [ $C26X_INIT -eq 0 ] && ( cd '$TMP' && python3 espalier/hooks/maprun.py '$MPX' frontier >/dev/null 2>&1 )"
+[ "$KEEP" != "yes" ] && rm -rf "$TMP/../wt26x"
 [ "$KEEP" != "yes" ] && rm -rf "$TMP/../wt26s" "$TMP"   # worktrees FIRST — $TMP/.. is unresolvable once $TMP is gone
 
 # 26p-t: migration v0.18.0 → v0.19.0 fixture.
@@ -1091,6 +1227,15 @@ assert "27g shared config never poisoned by the integration worktree" \
 assert "27h poisoned shared pushurl healed by maprun-integration.sh" \
   "[ -z \"\$(git -C '$TMP' config remote.origin.pushurl 2>/dev/null)\" ]"
 
+# final opens nothing without a passing verify of the branch's current head
+F27N=$( cd "$TMP" && PATH="$TMP/bin:$PATH" bash espalier/hooks/maprun-pr.sh "$MP27" final 2>&1 ); F27N_RC=$?
+( cd "$TMP" && bash espalier/hooks/maprun-verify.sh "$MP27" >/dev/null 2>&1 )
+I27=$(git -C "$TMP" rev-parse feat/m27)
+git -C "$TMP" update-ref refs/heads/feat/m27 "$(git -C "$TMP" -c user.email=t@t -c user.name=t commit-tree "$I27^{tree}" -p "$I27" -m "fix after verify")"
+F27S=$( cd "$TMP" && PATH="$TMP/bin:$PATH" bash espalier/hooks/maprun-pr.sh "$MP27" final 2>&1 ); F27S_RC=$?
+assert "27i0 final refuses with no verify report, and with a passing report for an older head (exit 1, no assembly PR created either time)" \
+  "[ $F27N_RC -eq 1 ] && echo \"\$F27N\" | grep -q 'no passing verify report' && [ $F27S_RC -eq 1 ] && echo \"\$F27S\" | grep -q 're-run maprun-verify.sh' && ! grep -q 'map(m27)' '$GH_LOG'"
+( cd "$TMP" && bash espalier/hooks/maprun-verify.sh "$MP27" >/dev/null 2>&1 )
 F27=$( cd "$TMP" && PATH="$TMP/bin:$PATH" bash espalier/hooks/maprun-pr.sh "$MP27" final 2>&1 )
 assert "27i final opens the assembly PR against the base branch" \
   "grep -q 'pr create' '$GH_LOG' && grep -q -- '--base main' '$GH_LOG' && grep -q 'map(m27)' '$GH_LOG'"
@@ -2094,7 +2239,7 @@ assert "35e rules track + measurement: Writing Contract (scout-prompts + checkli
    && grep -qF '\"resumed\")' '$HTPL35/espalier-stats.sh' \
    && grep -qF 'STAGE_LABEL_FALLBACK' '$HTPL35/maprun.py' \
    && grep -qF 'r\"^### (\\d+)\\. (.+?)\\s*\$\"' '$HTPL35/maprun.py' \
-   && for fn in report_archive contract_extract req_shape_check grep_only_files scoped_docs rule_bullets contract_drift_lines exit_gate; do grep -q \"^\$fn()\" '$HTPL35/drift-helpers.sh' || exit 1; done"
+   && ( for fn in report_archive contract_extract req_shape_check grep_only_files scoped_docs rule_bullets contract_drift_lines exit_gate; do grep -q \"^\$fn()\" '$HTPL35/drift-helpers.sh' || exit 1; done )"
 
 # 35f: fresh installs — claude-only and all-platform totals, checks 64-65 live,
 # grep-only-paths written with its comment.
@@ -2171,7 +2316,7 @@ seed_v024_install() {  # DIR — a v0.24.0-shaped install with stub LLM files
   ( cd "$dir" && git add -A >/dev/null && git -c user.email=t@t -c user.name=t commit -qm v024 >/dev/null )
 }
 if [ -z "$V024_REF" ]; then
-  echo "  SKIP 35h-m (no v0.24.0 ref in this clone — shallow checkout?)"
+  skip "35h-m (no v0.24.0 ref in this clone — shallow checkout?)"
 else
   TMP=$(mktemp -d -t smoke35m.XXXX)
   make_smoke_repo "$TMP"
@@ -2317,8 +2462,9 @@ assert "35n re-run after skip-with-record is a no-op" "echo \"\$M250_SKIP2\" | g
 # 35o-r: the router + stage files + agent mode files (v0.25.1's scope, folded
 # into v0.25.0): templates, a fresh install (check 66, the skill symlink
 # resolves to a directory holding stages/), and the migration's mode swaps.
+T35CAT=$(mktemp -t t35cat.XXXX)   # outside the repo: a killed run must not leave a file in the tree
 assert "35o router template names every stage file; each stage file holds its procedure; every mode file is named on a prompt line; the agent bodies keep heading + pointer; every historical marker phrase still resolves in the router" \
-  "for f in 1-2-requirements 3-coding 4-panel 5-6-contract 7-10-delivery; do grep -qF \"stages/\$f.md\" '$TPL35/skills/espalier.md' && [ -f '$TPL35/skills/espalier-stages/'\$f.md ] || exit 1; done \
+  "( for f in 1-2-requirements 3-coding 4-panel 5-6-contract 7-10-delivery; do grep -qF \"stages/\$f.md\" '$TPL35/skills/espalier.md' && [ -f '$TPL35/skills/espalier-stages/'\$f.md ] || exit 1; done ) \
    && grep -qF '### Requirements Approval Gate' '$TPL35/skills/espalier-stages/1-2-requirements.md' \
    && grep -qF '### Stage 3 Entry: Context Pack' '$TPL35/skills/espalier-stages/3-coding.md' \
    && grep -qF 'Stage 4 is a **review panel**' '$TPL35/skills/espalier-stages/4-panel.md' \
@@ -2327,13 +2473,14 @@ assert "35o router template names every stage file; each stage file holds its pr
    && grep -qF '### Stage 8.5' '$TPL35/skills/espalier-stages/7-10-delivery.md' \
    && ! grep -qF '### Stage 8.5' '$TPL35/skills/espalier.md' \
    && grep -qF '**Sequencing (HARD RULE, both modes):**' '$TPL35/skills/espalier.md' \
-   && for m in fix-round simplification re-review repo-audit stage6-abuse-coverage; do [ -f '$TPL35/agents/modes/'\$m.md ] || exit 1; done \
-   && cat '$TPL35'/skills/espalier-stages/*.md '$TPL35/skills/espalier-fix.md' '$TPL35/skills/espalier-audit.md' > '$TPL35/../../../.t35cat' \
-   && for m in fix-round simplification re-review repo-audit stage6-abuse-coverage; do grep -qF \"modes/\$m.md\" '$TPL35/../../../.t35cat' || exit 1; done; rm -f '$TPL35/../../../.t35cat' \
+   && ( for m in fix-round simplification re-review repo-audit stage6-abuse-coverage; do [ -f '$TPL35/agents/modes/'\$m.md ] || exit 1; done ) \
+   && cat '$TPL35'/skills/espalier-stages/*.md '$TPL35/skills/espalier-fix.md' '$TPL35/skills/espalier-audit.md' > '$T35CAT' \
+   && ( for m in fix-round simplification re-review repo-audit stage6-abuse-coverage; do grep -qF \"modes/\$m.md\" '$T35CAT' || exit 1; done ) \
    && grep -qF 'modes/fix-round.md' '$TPL35/agents/harness-coder.md' && grep -qF '## Fix Rounds: Fix the Class, Not the Instance' '$TPL35/agents/harness-coder.md' && ! grep -qF 'Enumerate the siblings' '$TPL35/agents/harness-coder.md' \
    && grep -qF 'modes/re-review.md' '$TPL35/agents/harness-reviewer.md' && ! grep -qF 'Delta read scope' '$TPL35/agents/harness-reviewer.md' \
    && grep -qF 'modes/repo-audit.md' '$TPL35/agents/harness-security.md' && grep -qF '## Repo-Audit Mode' '$TPL35/agents/harness-security.md' && ! grep -qF 'Batch verdict' '$TPL35/agents/harness-security.md' \
-   && for ph in 'gardener rota' 'Stage 3 Entry: Context Pack' 'Advance ONLY when EVERY record' 'Stage 5/6 (folded)' 'FIX ROUND {n}:' 'HANDOFF: true' 'simplify_from' 'charted_from' 'conv_fold' 'Requirements Approval Gate'; do grep -qF -- \"\$ph\" '$TPL35/skills/espalier.md' || exit 1; done"
+   && ( for ph in 'gardener rota' 'Stage 3 Entry: Context Pack' 'Advance ONLY when EVERY record' 'Stage 5/6 (folded)' 'FIX ROUND {n}:' 'HANDOFF: true' 'simplify_from' 'charted_from' 'conv_fold' 'Requirements Approval Gate'; do grep -qF -- \"\$ph\" '$TPL35/skills/espalier.md' || exit 1; done )"
+rm -f "$T35CAT"
 assert "35p pipeline.md is the contract: ten frozen headings + 8.5, a Procedure line per stage (11 incl. 8.5), the recipes live in espalier-prune, the maintenance note stays" \
   "[ \"\$(grep -c '^### [0-9]*\\. ' '$TPL35/pipeline.md')\" -eq 10 ] && grep -q '^### 8.5 Doc Drift Check' '$TPL35/pipeline.md' \
    && [ \"\$(grep -cF -- '- **Procedure:** espalier skill' '$TPL35/pipeline.md')\" -eq 11 ] \
@@ -2409,9 +2556,9 @@ assert "36b router + stage files + pipeline + fix SKILL: contract_gaps routing, 
    && ! grep -qF 'parse-drift-blocks.py \"\$REV\"' '$TPL36/skills/espalier-fix.md' && ! grep -qF 'git worktree add --detach' '$TPL36/skills/espalier-fix.md' \
    && grep -qF -- '- Verify: \`. espalier/hooks/drift-helpers.sh && exit_gate' '$TPL36/skills/espalier-stages/3-coding.md' && grep -qF 'exit_gate espalier/changes/fix/{slug} {test files}' '$TPL36/skills/espalier-fix.md' \
    && grep -qF 'abuse test (tamper → rejected → store unchanged) for every' '$TPL36/skills/espalier-stages/3-coding.md' && grep -qF '4. The abuse test (tamper → rejected → store unchanged) for every' '$TPL36/skills/espalier-fix.md' \
-   && for ph in 'gardener rota' 'Stage 3 Entry: Context Pack' 'Advance ONLY when EVERY record' 'Stage 5/6 (folded)' 'FIX ROUND {n}:' 'HANDOFF: true' 'Requirements Approval Gate'; do grep -qF -- \"\$ph\" '$TPL36/skills/espalier.md' || exit 1; done"
+   && ( for ph in 'gardener rota' 'Stage 3 Entry: Context Pack' 'Advance ONLY when EVERY record' 'Stage 5/6 (folded)' 'FIX ROUND {n}:' 'HANDOFF: true' 'Requirements Approval Gate'; do grep -qF -- \"\$ph\" '$TPL36/skills/espalier.md' || exit 1; done )"
 assert "36c hook templates: the seven helpers + _gate_scope_line defined; the push hook's build ∥ lint section (serial sections gone; 3-way section kept); stats rows" \
-  "for fn in contract_gaps certificate_write record_commits drift_index stage85_drift backlink_all regression_verify _gate_scope_line _reg_last _backlink_one; do grep -q \"^\$fn()\" '$HTPL36/drift-helpers.sh' || exit 1; done \
+  "( for fn in contract_gaps certificate_write record_commits drift_index stage85_drift backlink_all regression_verify _gate_scope_line _reg_last _backlink_one; do grep -q \"^\$fn()\" '$HTPL36/drift-helpers.sh' || exit 1; done ) \
    && grep -q '^gate_build_lint_section()' '$HTPL36/pre-push-gate.sh' && ! grep -q '^gate_build_section()' '$HTPL36/pre-push-gate.sh' && ! grep -q '^gate_lint_section()' '$HTPL36/pre-push-gate.sh' && grep -q '^gate_parallel_section()' '$HTPL36/pre-push-gate.sh' \
    && grep -qF 'contract phases: covered-at-Stage-3' '$HTPL36/espalier-stats.sh' && grep -qF 'session boundaries chosen' '$HTPL36/espalier-stats.sh'"
 
@@ -2478,7 +2625,7 @@ seed_v0251_install() {  # DIR — a v0.25.1-shaped install with stub LLM files
   ( cd "$dir" && git add -A >/dev/null && git -c user.email=t@t -c user.name=t commit -qm v0251 >/dev/null )
 }
 if [ -z "$V0251_REF" ]; then
-  echo "  SKIP 36g-m (no v0.25.1 ref in this clone — shallow checkout?)"
+  skip "36g-m (no v0.25.1 ref in this clone — shallow checkout?)"
 else
   TMP=$(mktemp -d -t smoke36m.XXXX)
   make_smoke_repo "$TMP"
@@ -2632,7 +2779,7 @@ assert "37b router + stage files + pipeline + fix / grill / requirements SKILLs:
    && ( for ph in 'gardener rota' 'Stage 3 Entry: Context Pack' 'Advance ONLY when EVERY record' 'Stage 5/6 (folded)' 'FIX ROUND {n}:' 'HANDOFF: true' 'Requirements Approval Gate' 'Session-Boundary'; do grep -qF -- \"\$ph\" '$TPL37/skills/espalier.md' || exit 1; done ) \
    && ( for ph in 'contract_gaps' 'certificate_write' 'regression_verify' 'backlink_all' 'contract covered at Stage 3'; do grep -qF -- \"\$ph\" '$TPL37/skills/espalier-fix.md' || exit 1; done )"
 assert "37c hook templates: the three helpers + _md_section defined; req_shape_check knows References; stats deviations row" \
-  "for fn in deviations_list open_question_append delivery_brief _md_section; do grep -q \"^\$fn()\" '$HTPL37/drift-helpers.sh' || exit 1; done \
+  "( for fn in deviations_list open_question_append delivery_brief _md_section; do grep -q \"^\$fn()\" '$HTPL37/drift-helpers.sh' || exit 1; done ) \
    && grep -qF '|references|' '$HTPL37/drift-helpers.sh' \
    && grep -qF 'changes-with-logged-deviations' '$HTPL37/espalier-stats.sh'"
 
@@ -2698,7 +2845,7 @@ seed_v0260_install() {  # DIR — a v0.26.0-shaped install with stub LLM files
   ( cd "$dir" && git add -A >/dev/null && git -c user.email=t@t -c user.name=t commit -qm v0260 >/dev/null )
 }
 if [ -z "$V0260_REF" ]; then
-  echo "  SKIP 37g-l (no v0.26.0 ref in this clone — shallow checkout?)"
+  skip "37g-l (no v0.26.0 ref in this clone — shallow checkout?)"
 else
   TMP=$(mktemp -d -t smoke37m.XXXX)
   make_smoke_repo "$TMP"
@@ -2909,7 +3056,7 @@ seed_v0270_install() {  # DIR — a v0.27.0-shaped install with stub LLM files
   ( cd "$dir" && git add -A >/dev/null && git -c user.email=t@t -c user.name=t commit -qm v0270 >/dev/null )
 }
 if [ -z "$V0270_REF" ]; then
-  echo "  SKIP 38g-l (no v0.27.0 ref in this clone — shallow checkout?)"
+  skip "38g-l (no v0.27.0 ref in this clone — shallow checkout?)"
 else
   TMP=$(mktemp -d -t smoke38m.XXXX)
   make_smoke_repo "$TMP"
@@ -3114,7 +3261,7 @@ seed_v0280_install() {  # DIR — a v0.28.0-shaped install with stub LLM files
   ( cd "$dir" && git add -A >/dev/null && git -c user.email=t@t -c user.name=t commit -qm v0280 >/dev/null )
 }
 if [ -z "$V0280_REF" ]; then
-  echo "  SKIP 39e-k (no v0.28.0 ref in this clone — shallow checkout?)"
+  skip "39e-k (no v0.28.0 ref in this clone — shallow checkout?)"
 else
   TMP=$(mktemp -d -t smoke39m.XXXX)
   make_smoke_repo "$TMP"
@@ -3344,7 +3491,7 @@ seed_v0281_install() {  # DIR — a v0.28.1-shaped install (fresh bootstrap, the
   ( cd "$dir" && git add -A >/dev/null && gitq commit -qm v0281 >/dev/null )
 }
 if [ -z "$V0281_REF40" ]; then
-  echo "  SKIP 40k-p (no v0.28.1 ref in this clone — shallow checkout?)"
+  skip "40k-p (no v0.28.1 ref in this clone — shallow checkout?)"
 else
   TMP=$(mktemp -d -t smoke40m.XXXX)
   seed_v0281_install "$TMP"
@@ -3368,6 +3515,9 @@ else
   # …and #43 (v0.32.0 quick lane + triage): the router, pipeline.md and
   # drift-helpers.sh it refreshes are the CURRENT templates, and
   # stages/triage.md + stages/quick.md are what validation check 74 reads.
+  # the smoke stub auditor has none of the stock shape #43 anchors on (a real
+  # one has since v0.25.0): give it the v0.31.0 file, as a real install has
+  git -C "$SCRIPT_DIR/.." show "$(git -C "$SCRIPT_DIR/.." rev-parse -q --verify v0.31.0 >/dev/null && echo v0.31.0 || echo HEAD):skills/espalier-init/templates/agents/harness-security.md" > "$TMP/espalier/agents/harness-security.md"
   M320_CHAIN40=$( cd "$TMP" && bash "$SCRIPT_DIR/migrate-v0.31.0-to-v0.32.0.sh" --yes --plugin-dir="$SCRIPT_DIR/.." 2>&1 ); M320_CHAIN40_RC=$?
   assert "40k2t chain: #43 applies after #42 on the same install (exit 0; stages/triage.md and stages/quick.md land, a triage key is present, no skip record)" \
     "[ $M320_CHAIN40_RC -eq 0 ] && [ -f '$TMP/espalier/skills/espalier/stages/triage.md' ] && [ -f '$TMP/espalier/skills/espalier/stages/quick.md' ] && grep -q '^triage: ' '$TMP/espalier/.espalier-config' && ! grep -qF 'v0.32.0-' '$TMP/espalier/.migrations-skipped' 2>/dev/null"
@@ -3632,12 +3782,17 @@ I41="$TMP/inside"; make_smoke_repo "$I41"; simulate_llm_writes "$I41" typescript
 mkdir -p "$TMP/espalier-main/inside" && echo foreign > "$TMP/espalier-main/inside/README.md"
 FO41_RC=$( cd "$I41" && bash espalier/hooks/espalier-outside.sh repot-out "$I41" >/dev/null 2>&1; echo $? )
 RO41B_RC=$( cd "$I41" && bash espalier/hooks/espalier-outside.sh repot-out "$I41" --name=inside2 >/dev/null 2>&1; echo $? )
-chmod 000 "$TMP/espalier-main/inside2/espalier/pipeline.md"
-RI41B_RC=$( cd "$I41" && bash espalier/hooks/espalier-outside.sh repot-in "$I41" >/dev/null 2>&1; echo $? )
-chmod 644 "$TMP/espalier-main/inside2/espalier/pipeline.md"
+# root reads a chmod-000 file, so the copy cannot be made to fail: that half is skipped
+UID41=$(id -u); RI41B_RC=skipped
+if [ "$UID41" != 0 ]; then
+  chmod 000 "$TMP/espalier-main/inside2/espalier/pipeline.md"
+  RI41B_RC=$( cd "$I41" && bash espalier/hooks/espalier-outside.sh repot-in "$I41" >/dev/null 2>&1; echo $? )
+  chmod 644 "$TMP/espalier-main/inside2/espalier/pipeline.md"
+fi
 assert "41k4 repot-out refuses a foreign non-empty folder with no origin (exit 3) and the tree stays inside; with --name it moves; a failed repot-in copy leaves the symlink in place and no partial dir" \
   "[ '$FO41_RC' = 3 ] && [ -f '$TMP/espalier-main/inside/README.md' ] && [ '$RO41B_RC' = 0 ] && [ -L '$I41/espalier' ] \
-   && [ '$RI41B_RC' != 0 ] && [ -L '$I41/espalier' ] && [ ! -d '$I41/.espalier.repot-in.tmp' ]"
+   && { [ '$UID41' = 0 ] || { [ '$RI41B_RC' != 0 ] && [ -L '$I41/espalier' ] && [ ! -d '$I41/.espalier.repot-in.tmp' ]; }; }"
+[ "$UID41" = 0 ] && skip "41k4 failed-copy half (running as root: chmod 000 cannot make the copy fail)"
 [ "$KEEP" != "yes" ] && rm -rf "$TMP"
 
 # 41l-p: migration v0.29.0 → v0.30.0 on a REAL v0.29.0 install — every file this
@@ -3668,7 +3823,7 @@ seed_v0290_install() {  # DIR — a v0.29.0-shaped install (fresh bootstrap, the
   ( cd "$dir" && git add -A >/dev/null && gitq commit -qm v0290 >/dev/null )
 }
 if [ -z "$V0290_REF41" ]; then
-  echo "  SKIP 41l-p (no v0.29.0 ref in this clone — shallow checkout?)"
+  skip "41l-p (no v0.29.0 ref in this clone — shallow checkout?)"
 else
   TMP=$(mktemp -d -t smoke41m.XXXX)
   seed_v0290_install "$TMP"
@@ -3836,10 +3991,14 @@ hook-templates/drift-helpers.sh:espalier/hooks/drift-helpers.sh
 templates/scout-prompts.md:espalier/.scout-prompts.md
 templates/skills/espalier-prune.md:espalier/skills/espalier-prune/SKILL.md"
 fresh_gate42() {  # the CURRENT gate template with the seed's commands and the migration's no-op — minus the v0.32 count fallback on both sides of the diff: #43 adds it, this test stops at #42, and #42's own splice from the template may already carry one
-  grep -v 'node --test / TAP' "$HTPL42/pre-push-gate.sh" | sed -e 's|{build_command}|touch .built42|g' -e 's|{lint_command}|touch .linted42|g' -e "s|{typecheck_command}|$NOOP42|g" -e "s|{test_command}|echo '3 passed'|g"
+  # The gate as v0.31.0 shipped it (the tag's template): v0.32 changed the
+  # gate again (#43's anchored edits), and this test stops at #42. Without
+  # the tag (shallow clone) the current template stands in.
+  { git -C "$SCRIPT_DIR/.." show "v0.31.0:skills/espalier-init/hook-templates/pre-push-gate.sh" 2>/dev/null || cat "$HTPL42/pre-push-gate.sh"; } \
+    | grep -vE 'node --test / TAP|cargo: the LAST test binary' | sed -e 's|{build_command}|touch .built42|g' -e 's|{lint_command}|touch .linted42|g' -e "s|{typecheck_command}|$NOOP42|g" -e "s|{test_command}|echo '3 passed'|g"
 }
 if [ -z "$V0300_REF42" ]; then
-  echo "  SKIP 42f-m (no v0.30.0 ref in this clone — shallow checkout?)"
+  skip "42f-m (no v0.30.0 ref in this clone — shallow checkout?)"
 else
   TMP=$(mktemp -d -t smoke42m.XXXX)
   seed_v0300_install "$TMP"
@@ -3865,7 +4024,7 @@ else
      && [ -f '$TMP/espalier/skills/espalier/stages/7-10-delivery.md.pre-v0.31.bak' ] && [ -f '$TMP/espalier/.scout-prompts.md.pre-v0.31.bak' ] \
      && ! grep -qF 'v0.31.0-' '$TMP/espalier/.migrations-skipped' 2>/dev/null"
   assert "42h the gate: byte-identical to a fresh v0.31.0 gate carrying the same commands (run_typecheck a no-op, the discovered build / lint / test bodies intact), executable, parseable, backed up" \
-    "diff <(fresh_gate42) <(grep -v 'node --test / TAP' '$TMP/espalier/hooks/pre-push-gate.sh') >/dev/null && [ -x '$TMP/espalier/hooks/pre-push-gate.sh' ] && bash -n '$TMP/espalier/hooks/pre-push-gate.sh' \
+    "diff <(fresh_gate42) <(grep -vE 'node --test / TAP|cargo: the LAST test binary' '$TMP/espalier/hooks/pre-push-gate.sh') >/dev/null && [ -x '$TMP/espalier/hooks/pre-push-gate.sh' ] && bash -n '$TMP/espalier/hooks/pre-push-gate.sh' \
      && grep -q 'touch .built42' '$TMP/espalier/hooks/pre-push-gate.sh' && grep -q \"echo '3 passed'\" '$TMP/espalier/hooks/pre-push-gate.sh' \
      && [ -f '$TMP/espalier/hooks/pre-push-gate.sh.pre-v0.31.bak' ] && ! grep -q 'run_typecheck' '$TMP/espalier/hooks/pre-push-gate.sh.pre-v0.31.bak'"
   assert "42i config: both keys appended 'off' exactly once under one comment block, every earlier key still there" \
@@ -4026,8 +4185,9 @@ assert "43c2 re-bootstrap leaves the knowledge store alone: the project's entry 
 assert "43c re-run with all platforms: total $N_ALL, the key still once (a re-bootstrap appends nothing twice)" \
   "echo \"\$M43_ALL\" | grep -q 'Validation: $N_ALL/$N_ALL passed' && echo \"\$M43_ALL\" | grep -qF '[74/$N_ALL] OK   triage' \
    && [ \"\$(grep -c '^triage:' '$TMP/espalier/.espalier-config')\" -eq 1 ]"
-# a real init writes the reviewer from the current template (the smoke stub is not one)
+# a real init writes the reviewer and the auditor from the current templates (the smoke stubs are not)
 sed 's/{project_name}/Smoke43/g' "$TPL43/agents/harness-reviewer.md" > "$TMP/espalier/agents/harness-reviewer.md"
+sed 's/{project_name}/Smoke43/g' "$TPL43/agents/harness-security.md" > "$TMP/espalier/agents/harness-security.md"
 M320_FRESH=$( cd "$TMP" && bash "$MIGRATE320" --yes --plugin-dir="$SCRIPT_DIR/.." 2>&1 ); M320_FRESH_RC=$?
 assert "43d fresh install: detection floor v0.32.0 + 'Already fully up to date'; the migration has nothing to do, writes no backup and leaves 'triage: on' alone" \
   "( cd '$TMP' && bash '$DETECT43' 2>&1 | grep -q 'floor: NEEDS_V0320_PATCH' ) && ( cd '$TMP' && bash '$DETECT43' 2>&1 | grep -q 'Already fully up to date' ) \
@@ -4080,7 +4240,9 @@ templates/skills/espalier-stages/7-10-delivery.md:espalier/skills/espalier/stage
 templates/skills/espalier-fix.md:espalier/skills/espalier-fix/SKILL.md
 templates/skills/espalier-prune.md:espalier/skills/espalier-prune/SKILL.md
 templates/skills/espalier-simplify.md:espalier/skills/espalier-simplify/SKILL.md
-templates/skills/espalier-ask.md:espalier/skills/espalier-ask/SKILL.md"
+templates/skills/espalier-ask.md:espalier/skills/espalier-ask/SKILL.md
+hook-templates/pre-push-gate-wrapper.sh:espalier/hooks/pre-push-gate-wrapper.sh
+templates/agents/modes/wiki-sweep.md:espalier/agents/modes/wiki-sweep.md"
 seed_v0310_install() {  # DIR — a v0.31.0-shaped install (fresh bootstrap, then the v0.31.0 files over it)
   local dir="$1" pair
   show43() { git -C "$SCRIPT_DIR/.." show "${V0310_REF43}:skills/espalier-init/$1"; }
@@ -4091,6 +4253,7 @@ seed_v0310_install() {  # DIR — a v0.31.0-shaped install (fresh bootstrap, the
   done
   # the reviewer is written at init from the template (project name filled in)
   show43 templates/agents/harness-reviewer.md | sed 's/{project_name}/Smoke43/g' > "$dir/espalier/agents/harness-reviewer.md"
+  show43 templates/agents/harness-security.md | sed 's/{project_name}/Smoke43/g' > "$dir/espalier/agents/harness-security.md"
   rm -f "$dir/espalier/skills/espalier/stages/triage.md" "$dir/espalier/skills/espalier/stages/quick.md"
   rm -rf "$dir/espalier/knowledge"
   grep -v '^- Status: IN_PROGRESS$' "$dir/espalier/changes/_template/pipeline-state.md" > "$dir/st43.tmp" && mv "$dir/st43.tmp" "$dir/espalier/changes/_template/pipeline-state.md"
@@ -4098,7 +4261,7 @@ seed_v0310_install() {  # DIR — a v0.31.0-shaped install (fresh bootstrap, the
   ( cd "$dir" && git add -A >/dev/null && gitq commit -qm v0310 >/dev/null )
 }
 if [ -z "$V0310_REF43" ]; then
-  echo "  SKIP 43f-n (no v0.31.0 ref in this clone — shallow checkout?)"
+  skip "43f-n (no v0.31.0 ref in this clone — shallow checkout?)"
 else
   TMP=$(mktemp -d -t smoke43m.XXXX)
   seed_v0310_install "$TMP"
@@ -4174,21 +4337,82 @@ else
     "[ \"\$(grep -c '^triage: off$' '$TMP/espalier/.espalier-config')\" -eq 1 ] && [ \"\$(grep -c '^triage:' '$TMP/espalier/.espalier-config')\" -eq 1 ] \
      && [ \"\$(grep -c 'Lane triage (v0.32)' '$TMP/espalier/.espalier-config')\" -eq 1 ] && [ '$OPT43M' = off ] \
      && grep -q '^max-code-rounds: 3$' '$TMP/espalier/.espalier-config' && grep -q '^ci-verify: off$' '$TMP/espalier/.espalier-config' && grep -q '^canonical-branch: ' '$TMP/espalier/.espalier-config'"
-  # 43i: the simple lane changes in ONE place — its reviewer gate reads the
-  # SPEC line, as the quick lane's does; nothing else differs from the
-  # v0.31.0 file, and the helpers carry no promotion function.
-  SIMPLE43_DIFF=$( git -C "$SCRIPT_DIR/.." show "${V0310_REF43}:skills/espalier-init/templates/skills/espalier-stages/simple.md" | diff - "$TMP/espalier/skills/espalier/stages/simple.md" | grep -c '^[<>]' )
-  assert "43i the migrated install: stages/simple.md is the current template, reads the reviewer's SPEC line, and differs from the v0.31.0 tag's by that one gate sentence only (2 lines out, 4 in); drift-helpers.sh defines no triage_promote" \
+  # 43i: the simple lane changes in TWO places — its reviewer gate reads the
+  # SPEC line, as the quick lane's does, and its SIMPLE MODE prompt line tells
+  # the lone reviewer to check abuse-test coverage itself (the panel prompt
+  # defers that to a contract review this lane never runs); nothing else
+  # differs from the v0.31.0 file, and the helpers carry no promotion function.
+  assert "43i the migrated install: stages/simple.md is the current template, reads the reviewer's SPEC line, and still carries the settled simple-mode rules (nothing is ever committed, the coder runs no git, no security auditor, Approve commits nothing); drift-helpers.sh defines no triage_promote" \
     "cmp -s '$TPL43/skills/espalier-stages/simple.md' '$TMP/espalier/skills/espalier/stages/simple.md' \
-     && grep -qF 'line read first' '$TMP/espalier/skills/espalier/stages/simple.md' && [ '$SIMPLE43_DIFF' -eq 6 ] \
+     && grep -qF 'line read first' '$TMP/espalier/skills/espalier/stages/simple.md' && grep -qF 'defers abuse-test coverage does NOT apply' '$TMP/espalier/skills/espalier/stages/simple.md' \
+     && grep -qF 'nothing is ever committed in this mode' '$TMP/espalier/skills/espalier/stages/simple.md' && grep -qF 'SIMPLE MODE: do NOT run git at all' '$TMP/espalier/skills/espalier/stages/simple.md' \
+     && grep -qF 'SIMPLE MODE: there is no security auditor' '$TMP/espalier/skills/espalier/stages/simple.md' && grep -qF 'I commit nothing' '$TMP/espalier/skills/espalier/stages/simple.md' \
      && ! grep -q 'triage_promote' '$TMP/espalier/hooks/drift-helpers.sh'"
+  # 43i2: the whole-repo review fixes reach a migrated install — the push
+  # wrapper that catches every spelling of `git push` (still executable), the
+  # sweep mode file's spec-correction rule, the gate's zero-count correction
+  # after each count line, the reviewer's deviation review inside the spec
+  # step, and the helpers Stage 3 now calls.
+  assert "43i2 the migrated install carries the review fixes: the push wrapper matches by PUSH_RE and is executable; wiki-sweep.md has the spec-correction rule; the gate has the zero-count correction after each count line; the reviewer runs the Deviation Review inside step 2a; drift-helpers.sh defines report_combine; Stage 3 records Base-Ref and TASK-DONE; Stage 7 reads the push target" \
+    "grep -qF 'PUSH_RE=' '$TMP/espalier/hooks/pre-push-gate-wrapper.sh' && [ -x '$TMP/espalier/hooks/pre-push-gate-wrapper.sh' ] \
+     && grep -qF 'Spec corrections are required patches' '$TMP/espalier/agents/modes/wiki-sweep.md' \
+     && [ \"\$(grep -c 'node --test / TAP' '$TMP/espalier/hooks/pre-push-gate.sh')\" -eq \"\$(grep -c 'cargo: the LAST test binary' '$TMP/espalier/hooks/pre-push-gate.sh')\" ] \
+     && grep -qF 'is run HERE' '$TMP/espalier/agents/harness-reviewer.md' \
+     && grep -q '^report_combine()' '$TMP/espalier/hooks/drift-helpers.sh' \
+     && grep -qF 'print \"- Base-Ref: \" b' '$TMP/espalier/skills/espalier/stages/3-coding.md' && grep -qF '3 TASK-DONE' '$TMP/espalier/skills/espalier/stages/3-coding.md' \
+     && grep -qF 'The push target is read before the' '$TMP/espalier/skills/espalier/stages/7-10-delivery.md'"
+  # 43i3: every pure copy the review fixes touched (the migration's own
+  # REVIEW_FIXES table: template | installed path | marker) is byte-identical
+  # to its template on the migrated install, and each marker is in its template.
+  RF43_BAD=""
+  while IFS='|' read -r rf_tpl rf_dst rf_mark; do
+    [ -n "$rf_tpl" ] || continue
+    grep -qF -- "$rf_mark" "$SCRIPT_DIR/../skills/espalier-init/$rf_tpl" 2>/dev/null || RF43_BAD="$RF43_BAD marker:$rf_tpl"
+    [ -f "$TMP/$rf_dst" ] || continue
+    cmp -s "$SCRIPT_DIR/../skills/espalier-init/$rf_tpl" "$TMP/$rf_dst" || RF43_BAD="$RF43_BAD differs:$rf_dst"
+  done <<RF43
+$(awk "/^REVIEW_FIXES='/{on=1; sub(/^REVIEW_FIXES='/, \"\")} on{ if (\$0 ~ /^review_fix_rows\\(\\)/) exit; print }" "$MIGRATE320" | sed -e "s/'\\\\''/'/g" -e "s/'\$//")
+RF43
+  RF43_N=$(awk "/^REVIEW_FIXES='/{on=1} on && /^review_fix_rows\\(\\)/{exit} on" "$MIGRATE320" | grep -c '|')
+  assert "43i3 every review-fix row of the migration ($RF43_N rows): the marker is in the template and the migrated file is byte-identical to it (bad:${RF43_BAD:- none})" \
+    "[ -z '$RF43_BAD' ] && [ '$RF43_N' -ge 39 ]"
+  # 43i6: the auditor (written at init) gains the transition-policy rule by
+  # anchored insert: the migrated file is the current template with the
+  # project's name, and its backup is the v0.31.0 file without the rule.
+  assert "43i6 the migrated auditor is the current template with the project's name: the transition-by-role rule sits once, before 'Severity by exploit'; the backup lacks it" \
+    "sed 's/{project_name}/Smoke43/g' '$TPL43/agents/harness-security.md' | cmp -s - '$TMP/espalier/agents/harness-security.md' \
+     && [ \"\$(grep -c '^- Which actor may perform which state transition is a policy' '$TMP/espalier/agents/harness-security.md')\" -eq 1 ] \
+     && awk '/^- Which actor may perform which state transition/{a=NR} /^- Severity by exploit, not by field name:/{b=NR} END{exit !(a && b && a < b)}' '$TMP/espalier/agents/harness-security.md' \
+     && [ -f '$TMP/espalier/agents/harness-security.md.pre-v0.32.bak' ] && ! grep -qF 'Which actor may perform' '$TMP/espalier/agents/harness-security.md.pre-v0.32.bak'"
+  # 43i5: a second run after the user edits a refreshed file keeps the FIRST
+  # backup (the pre-migration file), not the post-migration copy.
+  BAK43_SUM=$(cksum < "$TMP/espalier/pipeline.md.pre-v0.32.bak")
+  printf '\n# a later edit by the user\n' >> "$TMP/espalier/skills/espalier/stages/quick.md"; printf '\n# edit\n' >> "$TMP/espalier/pipeline.md"
   M320_RERUN=$( cd "$TMP" && bash "$MIGRATE320" --yes --plugin-dir="$SCRIPT_DIR/.." 2>&1 )
+  assert "43i5 a re-run after a user edit: still a no-op (markers present), the user's edit stands, the first backup is unchanged" \
+    "echo \"\$M320_RERUN\" | grep -qi 'nothing to do' && grep -q 'a later edit by the user' '$TMP/espalier/skills/espalier/stages/quick.md' && [ \"\$(cksum < '$TMP/espalier/pipeline.md.pre-v0.32.bak')\" = '$BAK43_SUM' ]"
   assert "43j re-run is a no-op" "echo \"\$M320_RERUN\" | grep -qi 'nothing to do'"
   assert "43k validate-only passes on the migrated install (check 74 live; claude-only total $N_CLAUDE)" \
     "( cd '$TMP' && bash '$BOOTSTRAP' --validate-only --plugin-dir='$PLUGIN_DIR' 2>&1 | grep -qF '[74/$N_CLAUDE] OK   triage' ) \
      && ( cd '$TMP' && bash '$BOOTSTRAP' --validate-only --plugin-dir='$PLUGIN_DIR' 2>&1 | grep -q 'Validation: $N_CLAUDE/$N_CLAUDE passed' )"
   assert "43l migrate-skill detection on the migrated install: floor v0.32.0, 'Already fully up to date'" \
     "( cd '$TMP' && bash '$DETECT43' 2>&1 | grep -q 'floor: NEEDS_V0320_PATCH' ) && ( cd '$TMP' && bash '$DETECT43' 2>&1 | grep -q 'Already fully up to date' )"
+  [ "$KEEP" != "yes" ] && rm -rf "$TMP"
+
+  # 43i4: the gate's review fixes arrive by anchored edit. The seed above
+  # carries a stub gate (no anchors — left alone by design), so this install
+  # gets the gate v0.31.0 shipped, with a project's commands filled in.
+  TMP=$(mktemp -d -t smoke43g.XXXX)
+  seed_v0310_install "$TMP"
+  sub43() { sed -e 's|{build_command}|touch .built43|g' -e 's|{lint_command}|touch .linted43|g' -e 's|{typecheck_command}|true|g' -e "s|{test_command}|echo '3 passed'|g"; }
+  git -C "$SCRIPT_DIR/.." show "${V0310_REF43}:skills/espalier-init/hook-templates/pre-push-gate.sh" | sub43 > "$TMP/espalier/hooks/pre-push-gate.sh"; chmod +x "$TMP/espalier/hooks/pre-push-gate.sh"
+  ( cd "$TMP" && git add -A >/dev/null && gitq commit -qm gate43 >/dev/null )
+  ( cd "$TMP" && bash "$MIGRATE320" --yes --plugin-dir="$SCRIPT_DIR/.." >/dev/null 2>&1 ); G43_RC=$?
+  assert "43i4 a real v0.31.0 gate, migrated: byte-identical to the current gate template carrying the same commands (the Base-Ref block, the line-naming secret scan, the stderr reminder, both count fallbacks), executable, parseable, backed up" \
+    "[ $G43_RC -eq 0 ] && diff <(sub43 < '$HTPL43/pre-push-gate.sh') '$TMP/espalier/hooks/pre-push-gate.sh' >/dev/null \
+     && grep -qF 'is not a commit in this repo' '$TMP/espalier/hooks/pre-push-gate.sh' && grep -qF 'SECRET_HITS=' '$TMP/espalier/hooks/pre-push-gate.sh' \
+     && [ -x '$TMP/espalier/hooks/pre-push-gate.sh' ] && bash -n '$TMP/espalier/hooks/pre-push-gate.sh' && [ -f '$TMP/espalier/hooks/pre-push-gate.sh.pre-v0.32.bak' ] \
+     && ! grep -qF 'SECRET_HITS=' '$TMP/espalier/hooks/pre-push-gate.sh.pre-v0.32.bak'"
   [ "$KEEP" != "yes" ] && rm -rf "$TMP"
 
   # 43m: a value the user already set survives — `triage: on` before the
@@ -4246,12 +4470,23 @@ echo ""
 echo "═══════════════════════════════════════════"
 echo "  Tests passed: $PASS"
 echo "  Tests failed: $FAIL"
+[ "$SKIP" -gt 0 ] && echo "  Tests skipped: $SKIP   (not run here — see the SKIP lines; REQUIRE_ALL=1 makes a skip a failure)"
 echo "═══════════════════════════════════════════"
+if [ "$SKIP" -gt 0 ]; then
+  echo "Skipped:"
+  for t in "${SKIPPED_TESTS[@]}"; do
+    echo "  - $t"
+  done
+fi
 if [ "$FAIL" -gt 0 ]; then
   echo "Failed tests:"
   for t in "${FAILED_TESTS[@]}"; do
     echo "  - $t"
   done
+  exit 1
+fi
+if [ "$SKIP" -gt 0 ] && [ "${REQUIRE_ALL:-0}" = 1 ]; then
+  echo "REQUIRE_ALL=1: $SKIP skipped test group(s) count as a failure."
   exit 1
 fi
 exit 0
